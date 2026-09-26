@@ -1,0 +1,131 @@
+using System.Text;
+using System.Text.Json.Serialization;
+using Clinic.Api.BackgroundJobs;
+using Clinic.Api.Common;
+using Clinic.Api.Data;
+using Clinic.Api.Hubs;
+using Clinic.Api.Services;
+using Clinic.Api.Services.Admin;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+
+var builder = WebApplication.CreateBuilder(args);
+var config = builder.Configuration;
+
+// ---------- Cấu hình ----------
+builder.Services.Configure<ClinicOptions>(config.GetSection(ClinicOptions.SectionName));
+builder.Services.Configure<JwtOptions>(config.GetSection(JwtOptions.SectionName));
+var jwt = config.GetSection(JwtOptions.SectionName).Get<JwtOptions>()!;
+var clinic = config.GetSection(ClinicOptions.SectionName).Get<ClinicOptions>()!;
+
+// ---------- CSDL ----------
+// SplitQuery: các query Include nhiều collection (ClsOrders + ClsFiles) tách thành nhiều SELECT thay vì JOIN tích Descartes
+builder.Services.AddDbContext<ClinicDbContext>(o => o.UseSqlServer(config.GetConnectionString("Default"),
+    sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+
+// ---------- Xác thực JWT (dùng cho cả REST và SignalR) ----------
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+{
+    o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true, ValidIssuer = jwt.Issuer,
+        ValidateAudience = true, ValidAudience = jwt.Audience,
+        ValidateLifetime = true, ClockSkew = TimeSpan.FromMinutes(1),
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+    };
+    // SignalR (WebSocket) không gửi header Authorization → nhận token qua query string access_token
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            var token = ctx.Request.Query["access_token"];
+            if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                ctx.Token = token;
+            return Task.CompletedTask;
+        }
+    };
+});
+builder.Services.AddAuthorization();
+
+// ---------- MVC / JSON / Swagger ----------
+builder.Services.AddControllers().AddJsonOptions(o =>
+{
+    o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()); // enum trả về dạng chữ: "Waiting", "Morning"
+    o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    o.JsonSerializerOptions.Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping; // tiếng Việt đọc được khi debug
+});
+builder.Services.Configure<ApiBehaviorOptions>(o =>
+{
+    // Lỗi validate model → cùng định dạng { code, message } như AppException
+    o.InvalidModelStateResponseFactory = ctx =>
+    {
+        var msg = ctx.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).FirstOrDefault() ?? "Dữ liệu không hợp lệ";
+        return new BadRequestObjectResult(new { code = ErrorCode.Validation, message = msg });
+    };
+});
+builder.Services.AddSignalR();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(o =>
+{
+    o.SwaggerDoc("v1", new OpenApiInfo { Title = "Clinic Queue API", Version = "v1" });
+    o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        In = ParameterLocation.Header, Name = "Authorization", Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT",
+        Description = "Dán token nhận được từ /api/auth/login"
+    });
+    o.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        { new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } }, Array.Empty<string>() }
+    });
+});
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(clinic.Cors).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+
+// ---------- Dịch vụ ứng dụng ----------
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<CurrentUser>();
+builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddSingleton<SessionTime>();
+builder.Services.AddScoped<IRealtimeNotifier, RealtimeNotifier>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<SettingsService>();
+builder.Services.AddScoped<StaffAccountService>();
+builder.Services.AddScoped<MasterDataService>();
+builder.Services.AddScoped<ShiftService>();
+builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<QueueService>();
+builder.Services.AddScoped<CheckinService>();
+builder.Services.AddScoped<ExamService>();
+builder.Services.AddScoped<FileService>();
+builder.Services.AddScoped<PatientRecordService>();
+builder.Services.AddScoped<PatientService>();
+builder.Services.AddHostedService<ExpireAppointmentsJob>();
+builder.Services.AddHostedService<RecheckReminderJob>();
+
+var app = builder.Build();
+
+// ---------- Khởi tạo CSDL: áp dụng migration + seed ----------
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+    await db.Database.MigrateAsync();
+    if (clinic.SeedDemoData)
+        await DbSeeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<IClock>());
+}
+
+// ---------- Pipeline ----------
+app.UseMiddleware<ErrorHandlingMiddleware>();
+app.UseSwagger();
+app.UseSwaggerUI();
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+app.MapHub<QueueHub>("/hubs/queue");
+
+app.Run();
+
+public partial class Program { } // cho WebApplicationFactory trong test

@@ -1,0 +1,22 @@
+using Clinic.Api.Dtos;
+using Clinic.Api.Models;
+using Clinic.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Clinic.Api.Controllers;
+
+/// <summary>TN-02: Check-in & cấp số.</summary>
+[ApiController]
+[Route("api/reception")]
+[Authorize(Roles = "Reception,Admin")]
+public class ReceptionController(CheckinService checkin) : ControllerBase
+{
+    /// <summary>Quét QR (token) hoặc nhập tay (code). Trả về số thứ tự + bác sĩ được phân, hoặc lỗi kèm lý do cụ thể.</summary>
+    [HttpPost("checkin")]
+    public Task<CheckinResult> Checkin(CheckinRequest req) => checkin.Checkin(req);
+
+    /// <summary>Lịch hẹn chờ check-in của buổi (mặc định buổi hiện tại).</summary>
+    [HttpGet("pending")]
+    public Task<List<PendingAppointmentDto>> Pending([FromQuery] DateOnly? date, [FromQuery] Session? session) => checkin.Pending(date, session);
+}
