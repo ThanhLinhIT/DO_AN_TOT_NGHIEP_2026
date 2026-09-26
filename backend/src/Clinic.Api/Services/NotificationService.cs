@@ -1,0 +1,61 @@
+using Clinic.Api.Common;
+using Clinic.Api.Data;
+using Clinic.Api.Dtos;
+using Clinic.Api.Hubs;
+using Clinic.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Clinic.Api.Services;
+
+/// <summary>
+/// Thông báo cho bệnh nhân (PRD mục 8, NFR-03): lưu bảng Notifications rồi đẩy realtime qua SignalR.
+/// Gửi thông báo là chức năng hỗ trợ — lỗi đẩy realtime/FCM không được làm hỏng nghiệp vụ chính (SRS 9.2),
+/// nên mọi lỗi đẩy được nuốt và ghi log.
+/// </summary>
+public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime, IClock clock, ILogger<NotificationService> logger)
+{
+    /// <summary>Tạo thông báo và đẩy realtime. Gọi SAU khi nghiệp vụ chính đã SaveChanges thành công.</summary>
+    public async Task<NotificationDto> Send(int patientId, NotificationType type, string title, string body, int? visitId = null, int? appointmentId = null)
+    {
+        var n = new Notification { PatientId = patientId, Type = type, Title = title, Body = body, VisitId = visitId, AppointmentId = appointmentId, CreatedAt = clock.Now };
+        db.Notifications.Add(n);
+        await db.SaveChangesAsync();
+        var dto = ToDto(n);
+        try { await realtime.NotifyPatient(patientId, dto); }
+        catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được thông báo realtime cho bệnh nhân {PatientId}", patientId); }
+        return dto;
+    }
+
+    /// <summary>Báo cho bệnh nhân biết lượt khám / lịch hẹn của mình vừa đổi trạng thái → app gọi lại API lấy snapshot.</summary>
+    public async Task PushVisitChanged(int patientId, int visitId, VisitStatus status)
+    {
+        try { await realtime.VisitChanged(patientId, new { visitId, status = status.ToString() }); }
+        catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được VisitChanged cho bệnh nhân {PatientId}", patientId); }
+    }
+
+    public async Task PushQueueChanged(int doctorId)
+    {
+        try { await realtime.QueueChanged(doctorId); }
+        catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được QueueChanged cho bác sĩ {DoctorId}", doctorId); }
+    }
+
+    public async Task<List<NotificationDto>> List(int patientId, int take = 50)
+        => (await db.Notifications.Where(n => n.PatientId == patientId).OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).Take(take).ToListAsync())
+            .Select(ToDto).ToList();
+
+    public async Task MarkRead(int patientId, int id)
+    {
+        var n = await db.Notifications.FirstOrDefaultAsync(x => x.Id == id && x.PatientId == patientId) ?? throw AppException.NotFound("thông báo");
+        n.IsRead = true;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task MarkAllRead(int patientId)
+    {
+        await db.Notifications.Where(n => n.PatientId == patientId && !n.IsRead).ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+    }
+
+    public static NotificationDto ToDto(Notification n) => new(n.Id, n.Type, n.Title, n.Body, n.VisitId, n.AppointmentId, n.IsRead, n.CreatedAt);
+}
+
+public record NotificationDto(int Id, NotificationType Type, string Title, string Body, int? VisitId, int? AppointmentId, bool IsRead, DateTime CreatedAt);

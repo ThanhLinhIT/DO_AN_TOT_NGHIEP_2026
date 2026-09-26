@@ -1,0 +1,78 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Clinic.Api.Common;
+using Clinic.Api.Data;
+using Clinic.Api.Dtos;
+using Clinic.Api.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Clinic.Api.Services;
+
+/// <summary>BN-01, TN-01, BS-01: đăng ký bệnh nhân, đăng nhập theo vai trò, cấp JWT.</summary>
+public class AuthService(ClinicDbContext db, IOptions<JwtOptions> jwt, IClock clock)
+{
+    private static readonly PasswordHasher<User> Hasher = new();
+    private readonly JwtOptions _jwt = jwt.Value;
+
+    public static string HashPassword(string password) => Hasher.HashPassword(null!, password);
+
+    public static string NormalizePhone(string phone) => new(phone.Where(char.IsDigit).ToArray());
+
+    /// <summary>FR-BN-01: đăng ký bằng SĐT chưa tồn tại, đăng nhập được ngay.</summary>
+    public async Task<AuthResponse> RegisterPatient(RegisterRequest req)
+    {
+        var phone = NormalizePhone(req.Phone);
+        if (await db.Users.AnyAsync(u => u.Phone == phone))
+            throw new AppException(ErrorCode.PhoneExists, "Số điện thoại đã được đăng ký, vui lòng đăng nhập");
+
+        var user = new User { Phone = phone, FullName = req.FullName.Trim(), Role = UserRole.Patient, PasswordHash = HashPassword(req.Password), CreatedAt = clock.Now };
+        user.Patient = new Patient { FullName = user.FullName };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return IssueToken(user, null);
+    }
+
+    /// <summary>FR-BN-02 / FR-TN-01 / FR-BS-01: xác thực SĐT + mật khẩu; tài khoản khóa bị từ chối (FR-QT-01).</summary>
+    public async Task<AuthResponse> Login(LoginRequest req)
+    {
+        var phone = NormalizePhone(req.Phone);
+        var user = await db.Users.Include(u => u.Patient).Include(u => u.Doctor).ThenInclude(d => d!.Specialty)
+            .FirstOrDefaultAsync(u => u.Phone == phone);
+        if (user == null || Hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
+            throw new AppException(ErrorCode.InvalidCredentials, "Số điện thoại hoặc mật khẩu không đúng");
+        if (!user.IsActive)
+            throw new AppException(ErrorCode.AccountLocked, "Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên", 403);
+        return IssueToken(user, user.Doctor?.Specialty?.Name);
+    }
+
+    public async Task<MeResponse> Me(int userId)
+    {
+        var user = await db.Users.Include(u => u.Patient).Include(u => u.Doctor).ThenInclude(d => d!.Specialty)
+            .FirstOrDefaultAsync(u => u.Id == userId) ?? throw AppException.NotFound("tài khoản");
+        return ToMe(user, user.Doctor?.Specialty?.Name);
+    }
+
+    private AuthResponse IssueToken(User user, string? specialtyName)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimNames.UserId, user.Id.ToString()),
+            new(ClaimTypes.Name, user.FullName),
+            new(ClaimTypes.Role, user.Role.ToString()),
+        };
+        if (user.Patient != null) claims.Add(new Claim(ClaimNames.PatientId, user.Patient.Id.ToString()));
+        if (user.Doctor != null) claims.Add(new Claim(ClaimNames.DoctorId, user.Doctor.Id.ToString()));
+
+        var expires = DateTime.UtcNow.AddHours(_jwt.ExpireHours);
+        var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.Key)), SecurityAlgorithms.HmacSha256);
+        var token = new JwtSecurityToken(_jwt.Issuer, _jwt.Audience, claims, expires: expires, signingCredentials: creds);
+        return new AuthResponse(new JwtSecurityTokenHandler().WriteToken(token), expires, ToMe(user, specialtyName));
+    }
+
+    private static MeResponse ToMe(User u, string? specialtyName)
+        => new(u.Id, u.Phone, u.FullName, u.Role, u.Patient?.Id, u.Doctor?.Id, specialtyName);
+}
