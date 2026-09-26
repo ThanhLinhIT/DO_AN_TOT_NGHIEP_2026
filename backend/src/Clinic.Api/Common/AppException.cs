@@ -1,0 +1,57 @@
+namespace Clinic.Api.Common;
+
+/// <summary>Mã lỗi nghiệp vụ trả về cho client (docs/01-kien-truc-backend.md mục 7).</summary>
+public static class ErrorCode
+{
+    public const string Validation = "VALIDATION";
+    public const string NotFound = "NOT_FOUND";
+    public const string Forbidden = "FORBIDDEN";
+    public const string Conflict = "CONFLICT";
+
+    // Auth / tài khoản
+    public const string PhoneExists = "PHONE_EXISTS";
+    public const string InvalidCredentials = "INVALID_CREDENTIALS";
+    public const string AccountLocked = "ACCOUNT_LOCKED";
+
+    // Đặt lịch
+    public const string QuotaFull = "QUOTA_FULL";
+    public const string DuplicateBooking = "DUPLICATE_BOOKING";
+    public const string NoShift = "NO_SHIFT";
+    public const string PastSession = "PAST_SESSION";
+
+    // Check-in
+    public const string QrNotFound = "QR_NOT_FOUND";
+    public const string QrUsed = "QR_USED";
+    public const string QrWrongSession = "QR_WRONG_SESSION";
+    public const string QrExpired = "QR_EXPIRED";
+    public const string QrCancelled = "QR_CANCELLED";
+    public const string NoDoctorOnDuty = "NO_DOCTOR_ON_DUTY";
+
+    // Hàng đợi / khám
+    public const string AlreadyCalling = "ALREADY_CALLING";
+    public const string InvalidState = "INVALID_STATE";
+    public const string ConclusionRequired = "CONCLUSION_REQUIRED";
+    public const string ExamLocked = "EXAM_LOCKED";
+    public const string AttachExpired = "ATTACH_EXPIRED";
+    public const string FileType = "FILE_TYPE";
+    public const string FileTooLarge = "FILE_TOO_LARGE";
+
+    // Quản trị
+    public const string ShiftConflict = "SHIFT_CONFLICT";
+    public const string QuotaBelowBooked = "QUOTA_BELOW_BOOKED";
+    public const string NoReceiverDoctor = "NO_RECEIVER_DOCTOR";
+}
+
+/// <summary>
+/// Lỗi nghiệp vụ có mã. Service ném ra, <see cref="ErrorHandlingMiddleware"/> đổi thành JSON { code, message }.
+/// Mặc định HTTP 400; NotFound → 404, Forbidden → 403, Conflict → 409.
+/// </summary>
+public class AppException(string code, string message, int statusCode = 400) : Exception(message)
+{
+    public string Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+
+    public static AppException NotFound(string what) => new(ErrorCode.NotFound, $"Không tìm thấy {what}", 404);
+    public static AppException Forbidden(string message = "Bạn không có quyền thực hiện thao tác này") => new(ErrorCode.Forbidden, message, 403);
+    public static AppException Conflict(string message) => new(ErrorCode.Conflict, message, 409);
+}
