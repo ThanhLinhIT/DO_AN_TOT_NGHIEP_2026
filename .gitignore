@@ -1,0 +1,75 @@
+# ===== .NET (backend) =====
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+.vs/
+TestResults/
+[Tt]est[Rr]esult*/
+coverage*.json
+coverage*.xml
+*.coverage
+*.nupkg
+*.snupkg
+**/packages/*
+!**/packages/build/
+project.lock.json
+artifacts/
+publish/
+*.pubxml
+*.publishproj
+
+# File upload + dữ liệu runtime
+**/App_Data/
+*.mdf
+*.ldf
+*.ndf
+
+# Cấu hình / bí mật cục bộ (appsettings.json chỉ chứa giá trị dev mẫu)
+appsettings.*.local.json
+appsettings.Local.json
+secrets.json
+.env
+.env.*
+!.env.example
+
+# ===== Node / Vite (web) =====
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+.eslintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ===== Logs =====
+logs/
+*.log
+
+# ===== Editor / OS =====
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.sw?
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+
+# ===== Bản thiết kế prototype (không đưa lên repo) =====
+/QLPhongKham/
+
+# ===== Claude Code (cấu hình cá nhân) =====
+.claude/settings.local.json
