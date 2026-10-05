@@ -3,14 +3,13 @@ using Clinic.Api.Data;
 using Clinic.Api.Dtos;
 using Clinic.Api.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Clinic.Api.Services.Admin;
 
 /// <summary>QT-01: tạo, sửa, khóa tài khoản nhân viên tiếp nhận và bác sĩ.</summary>
-public class StaffAccountService(ClinicDbContext db, IClock clock)
+public class StaffAccountService(ClinicDbContext db, IClock clock, IMemoryCache cache)
 {
-    public const string DefaultPassword = "clinic@2026";
-
     public async Task<List<StaffAccountDto>> List()
         => (await db.Users.Where(u => u.Role == UserRole.Reception || u.Role == UserRole.Doctor)
             .Include(u => u.Doctor).ThenInclude(d => d!.Specialty)
@@ -28,7 +27,7 @@ public class StaffAccountService(ClinicDbContext db, IClock clock)
         var user = new User
         {
             Phone = phone, FullName = req.FullName.Trim(), Role = req.Role, CreatedAt = clock.Now,
-            PasswordHash = AuthService.HashPassword(req.Password ?? DefaultPassword),
+            PasswordHash = AuthService.HashPassword(req.Password),
         };
         if (req.Role == UserRole.Doctor)
             user.Doctor = await FreeDoctor(req.DoctorId);
@@ -63,6 +62,7 @@ public class StaffAccountService(ClinicDbContext db, IClock clock)
         var user = await Load(id);
         user.IsActive = active;
         await db.SaveChangesAsync();
+        cache.Remove(SecuritySetup.ActiveCacheKey(id)); // token của tài khoản bị khóa hết hiệu lực ngay ở request kế tiếp
         return ToDto(user);
     }
 

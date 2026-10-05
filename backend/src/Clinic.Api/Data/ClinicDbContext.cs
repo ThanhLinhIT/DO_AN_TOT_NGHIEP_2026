@@ -21,6 +21,7 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
     public DbSet<ClsService> ClsServices => Set<ClsService>();
     public DbSet<ClsOrder> ClsOrders => Set<ClsOrder>();
     public DbSet<ClsFile> ClsFiles => Set<ClsFile>();
+    public DbSet<ClsFileContent> ClsFileContents => Set<ClsFileContent>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
@@ -99,6 +100,8 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("UX_Appointments_Code");
             e.HasIndex(x => x.QrToken).IsUnique().HasDatabaseName("UX_Appointments_QrToken");
             e.HasIndex(x => new { x.SpecialtyId, x.Date, x.Session, x.Status }).HasDatabaseName("IX_Appointments_Slot");
+            // Danh sách chờ check-in của quầy (Status + Date + Session) và job chuyển "Hết hạn" (Status = Booked, Date <= hôm nay)
+            e.HasIndex(x => new { x.Status, x.Date, x.Session }).HasDatabaseName("IX_Appointments_Status_Date");
             // BR-01: mỗi bệnh nhân giữ tối đa 1 lịch hẹn "Đã đặt lịch" cho mỗi chuyên khoa
             e.HasIndex(x => new { x.PatientId, x.SpecialtyId }).IsUnique()
                 .HasFilter($"[Status] = {(int)AppointmentStatus.Booked}")
@@ -137,6 +140,8 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             e.Property(x => x.WeightKg).HasPrecision(5, 1);
             e.Property(x => x.HeightCm).HasPrecision(5, 1);
             e.HasIndex(x => x.VisitId).IsUnique().HasDatabaseName("UX_ExamRecords_VisitId");
+            // Job nhắc tái khám: chỉ index các phiếu có hẹn và chưa nhắc — index nhỏ, không phình theo số lượt khám
+            e.HasIndex(x => x.RecheckDate).HasFilter("[RecheckDate] IS NOT NULL AND [RecheckReminded] = 0").HasDatabaseName("IX_ExamRecords_RecheckDue");
             e.HasOne(x => x.Visit).WithOne(v => v.Exam).HasForeignKey<ExamRecord>(x => x.VisitId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -161,11 +166,18 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
         b.Entity<ClsFile>(e =>
         {
             e.Property(x => x.FileName).HasMaxLength(255).IsRequired();
-            e.Property(x => x.StoredName).HasMaxLength(80).IsRequired();
+            e.Property(x => x.StoredName).HasMaxLength(80);
             e.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
             e.HasIndex(x => x.VisitId).HasDatabaseName("IX_ClsFiles_Visit");
             e.HasOne(x => x.Visit).WithMany(v => v.ClsFiles).HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<ClsFileContent>(e =>
+        {
+            e.HasKey(x => x.ClsFileId);
+            e.Property(x => x.Data).IsRequired(); // varbinary(max)
+            e.HasOne(x => x.File).WithOne(f => f.Content).HasForeignKey<ClsFileContent>(x => x.ClsFileId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // ---------- Thông báo & cấu hình ----------

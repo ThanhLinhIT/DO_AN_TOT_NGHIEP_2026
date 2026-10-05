@@ -7,6 +7,7 @@ using Clinic.Api.Hubs;
 using Clinic.Api.Services;
 using Clinic.Api.Services.Admin;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -20,6 +21,7 @@ builder.Services.Configure<ClinicOptions>(config.GetSection(ClinicOptions.Sectio
 builder.Services.Configure<JwtOptions>(config.GetSection(JwtOptions.SectionName));
 var jwt = config.GetSection(JwtOptions.SectionName).Get<JwtOptions>()!;
 var clinic = config.GetSection(ClinicOptions.SectionName).Get<ClinicOptions>()!;
+SecuritySetup.ValidateJwtKey(jwt, builder.Environment);
 
 // ---------- CSDL ----------
 // SplitQuery: các query Include nhiều collection (ClsOrders + ClsFiles) tách thành nhiều SELECT thay vì JOIN tích Descartes
@@ -45,10 +47,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
             if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
                 ctx.Token = token;
             return Task.CompletedTask;
-        }
+        },
+        // Khóa tài khoản có hiệu lực ngay, không chờ token hết hạn (FR-QT-01)
+        OnTokenValidated = SecuritySetup.RejectInactiveUser,
     };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddMemoryCache();
+builder.Services.AddAuthRateLimit();
 
 // ---------- MVC / JSON / Swagger ----------
 builder.Services.AddControllers().AddJsonOptions(o =>
@@ -112,15 +118,38 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
     await db.Database.MigrateAsync();
+    // File KQ CLS của bản cũ (lưu trên đĩa) → chuyển vào CSDL; không còn file cũ thì không làm gì
+    await LegacyFileImporter.ImportAsync(db, clinic.UploadDir, app.Logger);
     if (clinic.SeedDemoData)
+    {
+        // Dữ liệu mẫu có mật khẩu công khai — không được bật trên môi trường thật
+        if (!app.Environment.IsDevelopment())
+            app.Logger.LogWarning("Clinic:SeedDemoData đang bật ngoài môi trường Development — tài khoản mẫu có mật khẩu công khai.");
         await DbSeeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<IClock>());
+    }
+    else
+    {
+        await DbSeeder.EnsureInitialAdminAsync(db, clinic.InitialAdmin, scope.ServiceProvider.GetRequiredService<IClock>(), app.Logger);
+    }
 }
 
 // ---------- Pipeline ----------
+// Chạy sau reverse proxy (IIS / Nginx): lấy IP thật của máy trạm cho giới hạn đăng nhập và scheme https
+app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
 app.UseMiddleware<ErrorHandlingMiddleware>();
-app.UseSwagger();
-app.UseSwaggerUI();
+app.UseSecurityHeaders();
+if (app.Environment.IsDevelopment())
+{
+    // Swagger chỉ mở khi phát triển — môi trường thật không công khai danh sách API
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+else
+{
+    app.UseHsts();
+}
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

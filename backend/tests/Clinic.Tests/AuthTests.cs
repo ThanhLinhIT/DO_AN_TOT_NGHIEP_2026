@@ -54,4 +54,25 @@ public class AuthTests
         var ex = await Assert.ThrowsAsync<AppException>(() => svc.Login(new LoginRequest(phone, "123456")));
         Assert.Equal(ErrorCode.AccountLocked, ex.Code);
     }
+
+    [Fact] // Đăng nhập bằng SĐT chưa đăng ký → cùng mã lỗi với sai mật khẩu (không lộ SĐT nào đã có tài khoản)
+    public async Task Unknown_phone_same_error_as_wrong_password()
+    {
+        using var db = DbFixture.CreateContext();
+        var ex = await Assert.ThrowsAsync<AppException>(() => Service(db).Login(new LoginRequest(T.NextPhone(), "bat-ky")));
+        Assert.Equal(ErrorCode.InvalidCredentials, ex.Code);
+    }
+
+    [Theory] // Triển khai thật: khóa JWT mẫu hoặc quá ngắn → dừng khởi động
+    [InlineData("Production", "doi-khoa-nay-truoc-khi-trien-khai-that-32-ky-tu-tro-len", false)]
+    [InlineData("Production", "ngan", false)]
+    [InlineData("Production", "khoa-ngau-nhien-du-dai-cho-hmac-sha256-0123456789", true)]
+    [InlineData("Development", "doi-khoa-nay-truoc-khi-trien-khai-that-32-ky-tu-tro-len", true)]
+    public void Jwt_key_validated_at_startup(string environment, string key, bool ok)
+    {
+        var env = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = environment };
+        var act = () => SecuritySetup.ValidateJwtKey(new JwtOptions { Key = key }, env);
+        if (ok) act();
+        else Assert.Throws<InvalidOperationException>(act);
+    }
 }

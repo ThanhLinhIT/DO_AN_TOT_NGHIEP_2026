@@ -5,13 +5,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Clinic.Api.Services;
 
-/// <summary>Đọc/ghi tham số vận hành (QT-02). Giá trị đọc từ DB mỗi lần nên đổi cấu hình áp dụng ngay (FR-QT-04/05).</summary>
+/// <summary>
+/// Đọc/ghi tham số vận hành (QT-02). Service là Scoped: bảng cấu hình (vài dòng) được đọc một lần cho mỗi request
+/// rồi dùng lại cho mọi khóa — một thao tác hàng đợi cần 3–4 khóa. Request sau đọc lại từ DB nên đổi cấu hình
+/// vẫn áp dụng ngay (FR-QT-04/05).
+/// </summary>
 public class SettingsService(ClinicDbContext db)
 {
+    private Dictionary<string, string>? _values;
+
     public async Task<int> GetInt(string key)
     {
-        var s = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Key == key);
-        var raw = s?.Value ?? SettingKeys.Defaults.GetValueOrDefault(key) ?? "0";
+        var values = await Load();
+        var raw = values.GetValueOrDefault(key) ?? "0";
         return int.TryParse(raw, out var v) ? v : 0;
     }
 
@@ -21,12 +27,8 @@ public class SettingsService(ClinicDbContext db)
     public Task<int> MaxFileMb() => GetInt(SettingKeys.MaxFileMb);
     public Task<int> RecheckReminderDays() => GetInt(SettingKeys.RecheckReminderDays);
 
-    public async Task<Dictionary<string, string>> GetAll()
-    {
-        var all = await db.SystemSettings.AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value);
-        foreach (var (k, v) in SettingKeys.Defaults) all.TryAdd(k, v);
-        return all;
-    }
+    /// <summary>Toàn bộ cấu hình (giá trị trong DB, thiếu khóa nào lấy mặc định). Trả bản sao để nơi gọi không sửa được bộ nhớ đệm.</summary>
+    public async Task<Dictionary<string, string>> GetAll() => new(await Load());
 
     public async Task<Dictionary<string, string>> Update(Dictionary<string, string> values)
     {
@@ -42,6 +44,15 @@ public class SettingsService(ClinicDbContext db)
             else row.Value = n.ToString();
         }
         await db.SaveChangesAsync();
+        _values = null;
         return await GetAll();
+    }
+
+    private async Task<Dictionary<string, string>> Load()
+    {
+        if (_values != null) return _values;
+        var all = await db.SystemSettings.AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value);
+        foreach (var (k, v) in SettingKeys.Defaults) all.TryAdd(k, v);
+        return _values = all;
     }
 }

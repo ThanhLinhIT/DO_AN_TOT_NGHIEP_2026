@@ -9,11 +9,25 @@ public class ClinicOptions
     public const string SectionName = "Clinic";
 
     public Dictionary<string, SessionWindow> Sessions { get; set; } = new();
+    /// <summary>
+    /// Thư mục file KQ CLS của phiên bản cũ (lưu trên đĩa). File mới lưu trong CSDL; thư mục này chỉ được đọc
+    /// lúc khởi động để chuyển file cũ vào CSDL (LegacyFileImporter).
+    /// </summary>
     public string UploadDir { get; set; } = "App_Data/uploads";
-    public bool SeedDemoData { get; set; } = true;
+    /// <summary>Tạo dữ liệu demo (mật khẩu công khai). Mặc định tắt; chỉ bật trong appsettings.Development / appsettings.json.</summary>
+    public bool SeedDemoData { get; set; }
+    /// <summary>Tài khoản quản trị đầu tiên khi triển khai thật (không seed demo).</summary>
+    public InitialAdminOptions? InitialAdmin { get; set; }
     /// <summary>Giả lập thời điểm hiện tại khi demo (ví dụ "2026-09-15T08:00"). null = giờ thật.</summary>
     public DateTime? DemoNow { get; set; }
     public string[] Cors { get; set; } = [];
+
+    public class InitialAdminOptions
+    {
+        public string Phone { get; set; } = "";
+        public string FullName { get; set; } = "Quản trị viên";
+        public string Password { get; set; } = "";
+    }
 
     public class SessionWindow
     {

@@ -28,6 +28,30 @@ public static class DbSeeder
         await db.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Môi trường thật (không seed dữ liệu demo): tạo bảng cấu hình mặc định và tài khoản quản trị đầu tiên
+    /// từ cấu hình Clinic:InitialAdmin (đặt qua biến môi trường). Chỉ chạy khi chưa có tài khoản quản trị nào.
+    /// </summary>
+    public static async Task EnsureInitialAdminAsync(ClinicDbContext db, ClinicOptions.InitialAdminOptions? admin, IClock clock, ILogger logger)
+    {
+        await SeedSettings(db);
+        await db.SaveChangesAsync();
+        if (await db.Users.AnyAsync(u => u.Role == UserRole.Admin)) return;
+
+        if (admin is null || string.IsNullOrWhiteSpace(admin.Phone) || admin.Password.Length < 8)
+        {
+            logger.LogWarning("Chưa có tài khoản quản trị. Đặt Clinic__InitialAdmin__Phone và Clinic__InitialAdmin__Password (≥ 8 ký tự) rồi khởi động lại.");
+            return;
+        }
+        db.Users.Add(new User
+        {
+            Phone = AuthService.NormalizePhone(admin.Phone), FullName = admin.FullName, Role = UserRole.Admin,
+            PasswordHash = AuthService.HashPassword(admin.Password), CreatedAt = clock.Now,
+        });
+        await db.SaveChangesAsync();
+        logger.LogInformation("Đã tạo tài khoản quản trị đầu tiên. Xóa biến môi trường mật khẩu sau khi đăng nhập và đổi mật khẩu.");
+    }
+
     /// <summary>Hồ sơ hành chính + tiền sử cho bệnh nhân demo (chỉ điền khi còn trống — không ghi đè dữ liệu người dùng đã sửa).</summary>
     private static async Task EnrichDemoPatients(ClinicDbContext db)
     {

@@ -18,6 +18,10 @@ public class AuthService(ClinicDbContext db, IOptions<JwtOptions> jwt, IClock cl
     private static readonly PasswordHasher<User> Hasher = new();
     private readonly JwtOptions _jwt = jwt.Value;
 
+    // Hash giả để so mật khẩu khi không tìm thấy tài khoản: thời gian phản hồi như nhau,
+    // không dò được số điện thoại nào đã đăng ký qua tốc độ trả lời
+    private static readonly string DummyHash = Hasher.HashPassword(null!, Guid.NewGuid().ToString());
+
     public static string HashPassword(string password) => Hasher.HashPassword(null!, password);
 
     public static string NormalizePhone(string phone) => new(phone.Where(char.IsDigit).ToArray());
@@ -42,7 +46,8 @@ public class AuthService(ClinicDbContext db, IOptions<JwtOptions> jwt, IClock cl
         var phone = NormalizePhone(req.Phone);
         var user = await db.Users.Include(u => u.Patient).Include(u => u.Doctor).ThenInclude(d => d!.Specialty)
             .FirstOrDefaultAsync(u => u.Phone == phone);
-        if (user == null || Hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
+        var passwordOk = Hasher.VerifyHashedPassword(user!, user?.PasswordHash ?? DummyHash, req.Password) != PasswordVerificationResult.Failed;
+        if (user == null || !passwordOk)
             throw new AppException(ErrorCode.InvalidCredentials, "Số điện thoại hoặc mật khẩu không đúng");
         if (!user.IsActive)
             throw new AppException(ErrorCode.AccountLocked, "Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên", 403);

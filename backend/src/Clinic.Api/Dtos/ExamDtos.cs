@@ -7,12 +7,12 @@ namespace Clinic.Api.Dtos;
 /// <summary>Nội dung khám — lưu nháp nhiều lần khi Đang khám / Chờ KQ CLS; khóa sau Hoàn tất (BR-10).</summary>
 public record ExamRequest(
     [MaxLength(2000)] string? Symptoms,
-    [MaxLength(2000)] string? Diagnosis,
+    [MaxLength(1000)] string? Diagnosis,
     [MaxLength(2000)] string? Conclusion,
     [MaxLength(2000)] string? Advice,
     [MaxLength(4000)] string? Prescription,
     DateOnly? RecheckDate,
-    [MaxLength(500)] string? RecheckNote,
+    [MaxLength(300)] string? RecheckNote,
     // Sinh hiệu (tùy chọn) — ngưỡng chặn lỗi nhập liệu, không phải ngưỡng lâm sàng
     [Range(20, 250, ErrorMessage = "Mạch phải trong khoảng 20–250 lần/phút")] int? Pulse = null,
     [Range(30.0, 45.0, ErrorMessage = "Nhiệt độ phải trong khoảng 30–45 °C")] decimal? Temperature = null,
@@ -30,6 +30,9 @@ public record ExamDto(
     decimal? WeightKg, decimal? HeightCm, decimal? Bmi);
 
 public record ClsFileDto(int Id, string FileName, string ContentType, long SizeBytes, DateTime UploadedAt);
+
+/// <summary>Nội dung file để xem trên giao diện: base64 của byte gốc, ContentType đã chuẩn hoá (PDF/JPG/PNG).</summary>
+public record ClsFileContentDto(int Id, string FileName, string ContentType, long SizeBytes, string Base64);
 
 /// <summary>Lượt khám đầy đủ: thông tin hàng đợi + nội dung khám + file CLS. Dùng cho màn khám của bác sĩ và lịch sử.</summary>
 public record VisitDetailDto(

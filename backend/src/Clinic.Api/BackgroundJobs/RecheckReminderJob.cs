@@ -40,10 +40,12 @@ public class RecheckReminderJob(IServiceScopeFactory scopes, ILogger<RecheckRemi
                         && e.Visit.Status == VisitStatus.Done)
             .ToListAsync();
 
+        // Đánh dấu cả nhóm trong một lần ghi, trước khi gửi — lỗi giữa chừng không gửi trùng
+        foreach (var e in due) e.RecheckReminded = true;
+        if (due.Count > 0) await db.SaveChangesAsync();
+
         foreach (var e in due)
         {
-            e.RecheckReminded = true;
-            await db.SaveChangesAsync(); // đánh dấu trước khi gửi để không gửi trùng nếu lỗi giữa chừng
             var v = e.Visit;
             var when = e.RecheckDate == today ? "hôm nay" : $"ngày {e.RecheckDate:dd/MM/yyyy}";
             await notify.Send(v.PatientId, NotificationType.RecheckReminder, "Nhắc lịch tái khám",

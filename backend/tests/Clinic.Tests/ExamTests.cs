@@ -117,26 +117,32 @@ public class ExamTests
         var v1 = ids[0];
         var userId = s.Db.Doctors.Single(x => x.Id == d).UserId ?? 0;
         var content = Encoding.UTF8.GetBytes("%PDF-1.4 fake");
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
 
-        var badType = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "ketqua.exe", "application/octet-stream", content.Length, new MemoryStream(content)));
+        var badType = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "ketqua.exe", content.Length, new MemoryStream(content)));
         Assert.Equal(ErrorCode.FileType, badType.Code);
-        var tooBig = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "ketqua.pdf", "application/pdf", 11L * 1024 * 1024, new MemoryStream(content)));
+        var tooBig = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "ketqua.pdf", 11L * 1024 * 1024, new MemoryStream(content)));
         Assert.Equal(ErrorCode.FileTooLarge, tooBig.Code);
+        // Đổi tên file HTML thành .png → bị chặn theo nội dung (chống XSS qua file tải lên)
+        var html = Encoding.UTF8.GetBytes("<html><script>alert(1)</script></html>");
+        var spoofed = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "anh.png", html.Length, new MemoryStream(html)));
+        Assert.Equal(ErrorCode.FileType, spoofed.Code);
 
-        var f1 = await s.Files.Attach(d, userId, v1, "ketqua.pdf", "application/pdf", content.Length, new MemoryStream(content));
+        var f1 = await s.Files.Attach(d, userId, v1, "ketqua.pdf", content.Length, new MemoryStream(content));
+        Assert.Equal("application/pdf", f1.ContentType);
         Assert.Equal("ketqua.pdf", f1.FileName);
         Assert.DoesNotContain(s.Db.Notifications, n => n.Type == NotificationType.ClsFileAdded); // đang khám → không cần báo
 
         await s.Exam.Complete(d, v1, Exam("Bình thường"));
         // Bổ sung sau Hoàn tất, còn trong hạn 7 ngày → được + thông báo bệnh nhân
         s.Clock.Now = s.Clock.Now.AddDays(3);
-        var f2 = await s.Files.Attach(d, userId, v1, "sieu-am.JPG", "image/jpeg", content.Length, new MemoryStream(content));
+        var f2 = await s.Files.Attach(d, userId, v1, "sieu-am.JPG", jpeg.Length, new MemoryStream(jpeg));
         Assert.Contains(s.Db.Notifications, n => n.Type == NotificationType.ClsFileAdded && n.VisitId == v1);
         Assert.Equal(2, (await s.Exam.Get(d, v1)).ClsFiles.Count);
 
         // Quá hạn → ATTACH_EXPIRED cả thêm lẫn xoá
         s.Clock.Now = s.Clock.Now.AddDays(5);
-        var expired = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "muon.png", "image/png", content.Length, new MemoryStream(content)));
+        var expired = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "muon.png", content.Length, new MemoryStream(content)));
         Assert.Equal(ErrorCode.AttachExpired, expired.Code);
         var expiredDel = await Assert.ThrowsAsync<AppException>(() => s.Files.Delete(d, f2.Id));
         Assert.Equal(ErrorCode.AttachExpired, expiredDel.Code);
@@ -145,9 +151,9 @@ public class ExamTests
         // Bệnh nhân chủ tải được file của mình; bệnh nhân khác thì không (BR-13)
         var owner = s.Db.Visits.Single(v => v.Id == v1).PatientId;
         var other = await T.Patient(s.Db);
-        var (file, path) = await s.Files.Open(FakeUser.Patient(owner), f1.Id);
-        Assert.True(File.Exists(path));
+        var file = await s.Files.Open(FakeUser.Patient(owner), f1.Id);
         Assert.Equal("application/pdf", file.ContentType);
+        Assert.Equal(content, Convert.FromBase64String(file.Base64)); // nội dung đọc từ CSDL đúng từng byte
         var denied = await Assert.ThrowsAsync<AppException>(() => s.Files.Open(FakeUser.Patient(other.Id), f1.Id));
         Assert.Equal(ErrorCode.NotFound, denied.Code);
     }
@@ -238,5 +244,35 @@ public class ExamTests
             await RecheckReminderJob.RunOnce(s.Db, s.Settings, s.Notify, s.Clock);
             return s.Db.Notifications.Count(n => n.PatientId == patientId && n.Type == NotificationType.RecheckReminder);
         }
+    }
+
+    [Fact] // File của bản cũ (lưu trên đĩa) được chuyển vào CSDL lúc khởi động; chạy lại không làm gì thêm
+    public async Task Legacy_disk_files_imported_into_database()
+    {
+        var s = new Stack();
+        var (d, ids) = await ExaminingScenario(s, 1);
+        var userId = s.Db.Doctors.Single(x => x.Id == d).UserId ?? 0;
+        var dir = Path.Combine(Path.GetTempPath(), "clinic-legacy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var bytes = Encoding.UTF8.GetBytes("%PDF-1.4 legacy");
+        var stored = Guid.NewGuid().ToString("N") + ".pdf";
+        await File.WriteAllBytesAsync(Path.Combine(dir, stored), bytes);
+        var legacy = new ClsFile
+        {
+            VisitId = ids[0], FileName = "cu.pdf", StoredName = stored, ContentType = "text/html", // ContentType client gửi ở bản cũ
+            SizeBytes = bytes.Length, UploadedAt = s.Clock.Now, UploadedByUserId = userId,
+        };
+        s.Db.ClsFiles.Add(legacy);
+        await s.Db.SaveChangesAsync();
+
+        await Clinic.Api.Data.LegacyFileImporter.ImportAsync(s.Db, dir, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        await Clinic.Api.Data.LegacyFileImporter.ImportAsync(s.Db, dir, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+        Assert.Null(legacy.StoredName);
+        Assert.Equal("application/pdf", legacy.ContentType);
+        var owner = s.Db.Visits.Single(v => v.Id == ids[0]).PatientId;
+        var view = await s.Files.Open(FakeUser.Patient(owner), legacy.Id);
+        Assert.Equal(bytes, Convert.FromBase64String(view.Base64));
+        Directory.Delete(dir, true);
     }
 }

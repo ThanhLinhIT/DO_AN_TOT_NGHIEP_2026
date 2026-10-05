@@ -34,7 +34,7 @@ public class Stack
         Queue = new QueueService(Db, Clock, st, Settings, Notify);
         Checkin = new CheckinService(Db, Clock, st, Queue, Notify);
         Exam = new ExamService(Db, Clock, Settings, Queue, Notify);
-        Files = new FileService(Db, Clock, Microsoft.Extensions.Options.Options.Create(T.Options()), Settings, Exam, Notify);
+        Files = new FileService(Db, Clock, Settings, Exam, Notify);
         Records = new PatientRecordService(Db, Clock);
         Patient = new PatientService(Db, Clock, st, Queue, Exam, Records);
     }

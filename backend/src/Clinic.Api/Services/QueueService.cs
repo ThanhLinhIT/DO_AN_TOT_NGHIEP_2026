@@ -42,26 +42,26 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
     private async Task<Session?> LatestSessionWithVisits(int doctorId, DateOnly day)
         => await db.Visits.Where(v => v.DoctorId == doctorId && v.Date == day).OrderByDescending(v => v.Session).Select(v => (Session?)v.Session).FirstOrDefaultAsync();
 
-    /// <summary>Số người "Đang chờ" của một bác sĩ trong buổi — tiêu chí cân bằng tải (BR-05).</summary>
-    public Task<int> WaitingCount(int doctorId, DateOnly date, Session session)
-        => db.Visits.CountAsync(v => v.DoctorId == doctorId && v.Date == date && v.Session == session && v.Status == VisitStatus.Waiting);
-
     /// <summary>
     /// BR-05: trong các bác sĩ đang trực (không nghỉ đột xuất) của chuyên khoa, chọn người ít "Đang chờ" nhất; hòa → Id nhỏ hơn.
     /// Phải gọi bên trong transaction Serializable để hai lần check-in đồng thời không cùng chọn một bác sĩ vì đọc số liệu cũ.
     /// </summary>
     public async Task<(Doctor doctor, string reason)?> PickLeastLoadedDoctor(int specialtyId, DateOnly date, Session session, int? excludeDoctorId = null)
     {
-        var onDuty = await db.Shifts.Include(s => s.Doctor)
+        // Một truy vấn: bác sĩ đang trực kèm số người chờ (subquery đếm theo IX_Visits_Queue), không đếm lặp từng bác sĩ
+        var loads = await db.Shifts
             .Where(s => s.Date == date && s.Session == session && !s.IsOnLeave && s.Doctor.IsActive && s.Doctor.SpecialtyId == specialtyId && s.DoctorId != excludeDoctorId)
-            .Select(s => s.Doctor).OrderBy(d => d.Id).ToListAsync();
-        if (onDuty.Count == 0) return null;
+            .Select(s => new
+            {
+                s.Doctor,
+                Waiting = db.Visits.Count(v => v.DoctorId == s.DoctorId && v.Date == date && v.Session == session && v.Status == VisitStatus.Waiting),
+            })
+            .ToListAsync();
+        if (loads.Count == 0) return null;
 
-        var loads = new List<(Doctor d, int n)>();
-        foreach (var d in onDuty) loads.Add((d, await WaitingCount(d.Id, date, session)));
-        var min = loads.Min(x => x.n);
-        var tied = loads.Where(x => x.n == min).OrderBy(x => x.d.Id).ToList();
-        var picked = tied[0].d;
+        var min = loads.Min(x => x.Waiting);
+        var tied = loads.Where(x => x.Waiting == min).Select(x => x.Doctor).OrderBy(d => d.Id).ToList();
+        var picked = tied[0];
         var reason = tied.Count > 1
             ? $"{tied.Count} bác sĩ cùng có {min} người chờ — chọn mã nhỏ nhất ({picked.Code})."
             : $"BS {picked.Code} đang có ít người chờ nhất ({min} người).";
@@ -91,20 +91,21 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         var calledAhead = visits.Any(v => v.Status == VisitStatus.Called) ? 1 : 0;
         var waiting = visits.Where(v => v.Status == VisitStatus.Waiting).ToList();
 
-        for (var i = 0; i < waiting.Count; i++)
+        // Đánh dấu "đã báo sắp đến lượt" cho cả nhóm trong một lần ghi, trước khi gửi — lỗi giữa chừng không gửi trùng
+        var nearTurn = waiting
+            .Select((v, i) => (Visit: v, Ahead: i + calledAhead))
+            .Where(x => x.Ahead <= threshold && !x.Visit.NearTurnNotified)
+            .ToList();
+        foreach (var (v, _) in nearTurn) v.NearTurnNotified = true;
+        if (nearTurn.Count > 0) await db.SaveChangesAsync();
+
+        // Mọi lượt đang chờ đều được báo vị trí mới
+        foreach (var v in waiting) await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
+        foreach (var (v, ahead) in nearTurn)
         {
-            var v = waiting[i];
-            var ahead = i + calledAhead;
-            // Mọi lượt đang chờ đều được báo vị trí mới
-            await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
-            if (ahead <= threshold && !v.NearTurnNotified)
-            {
-                v.NearTurnNotified = true;
-                await db.SaveChangesAsync();
-                await notify.Send(v.PatientId, NotificationType.NearTurn, "Sắp đến lượt khám của bạn",
-                    ahead == 0 ? $"Bạn là người tiếp theo — vui lòng có mặt tại phòng khám của BS. {v.Doctor.FullName}."
-                               : $"Còn {ahead} người phía trước — vui lòng có mặt tại khu khám của BS. {v.Doctor.FullName}.", v.Id);
-            }
+            await notify.Send(v.PatientId, NotificationType.NearTurn, "Sắp đến lượt khám của bạn",
+                ahead == 0 ? $"Bạn là người tiếp theo — vui lòng có mặt tại phòng khám của BS. {v.Doctor.FullName}."
+                           : $"Còn {ahead} người phía trước — vui lòng có mặt tại khu khám của BS. {v.Doctor.FullName}.", v.Id);
         }
     }
 

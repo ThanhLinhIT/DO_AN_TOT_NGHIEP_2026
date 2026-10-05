@@ -31,7 +31,7 @@ public class DoctorExamController(ExamService exam, FileService files, MasterDat
     public async Task<ClsFileDto> Upload(int id, IFormFile file)
     {
         await using var stream = file.OpenReadStream();
-        return await files.Attach(me.RequireDoctorId(), me.UserId, id, file.FileName, file.ContentType, file.Length, stream);
+        return await files.Attach(me.RequireDoctorId(), me.UserId, id, file.FileName, file.Length, stream);
     }
 
     [HttpDelete("files/{id:int}")]
@@ -58,22 +58,12 @@ public class DoctorExamController(ExamService exam, FileService files, MasterDat
     public Task<List<ClsServiceDto>> ClsServices() => master.ClsServices(onlyActive: true);
 }
 
-/// <summary>Tải file KQ CLS — quyền kiểm tra trong FileService (bệnh nhân chỉ file của mình).</summary>
+/// <summary>Xem file KQ CLS: nội dung lấy từ CSDL, trả dạng base64 — quyền kiểm tra trong FileService (bệnh nhân chỉ file của mình).</summary>
 [ApiController]
 [Route("api/files")]
 [Authorize]
 public class FilesController(FileService files, CurrentUser me) : ControllerBase
 {
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> Download(int id, [FromQuery] bool inline = true)
-    {
-        var (f, path) = await files.Open(me, id);
-        var stream = System.IO.File.OpenRead(path);
-        if (inline)
-        {
-            Response.Headers.ContentDisposition = $"inline; filename=\"{Uri.EscapeDataString(f.FileName)}\"";
-            return File(stream, f.ContentType);
-        }
-        return File(stream, f.ContentType, f.FileName);
-    }
+    public Task<ClsFileContentDto> Get(int id) => files.Open(me, id);
 }

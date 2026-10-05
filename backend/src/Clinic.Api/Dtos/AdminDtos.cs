@@ -12,13 +12,14 @@ public record CreateStaffAccountRequest(
     [Required] UserRole Role,
     /// <summary>Bắt buộc khi Role = Doctor: hồ sơ bác sĩ được liên kết.</summary>
     int? DoctorId,
-    [MinLength(6, ErrorMessage = "Mật khẩu tối thiểu 6 ký tự")] string? Password);
+    // Không có mật khẩu mặc định: quản trị viên đặt mật khẩu riêng cho từng tài khoản
+    [Required(ErrorMessage = "Nhập mật khẩu ban đầu"), MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự")] string Password);
 
 public record UpdateStaffAccountRequest(
     [Required, RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0")] string Phone,
     [Required, MaxLength(120)] string FullName,
     int? DoctorId,
-    [MinLength(6, ErrorMessage = "Mật khẩu tối thiểu 6 ký tự")] string? NewPassword);
+    [MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự")] string? NewPassword);
 
 // ---------- QT-02: Chuyên khoa ----------
 public record SpecialtyDto(int Id, string Name, string? Description, bool IsActive, int ActiveDoctorCount);

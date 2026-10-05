@@ -121,12 +121,28 @@ public class ClsFile
     public int VisitId { get; set; }
     public Visit Visit { get; set; } = null!;
     public string FileName { get; set; } = "";
-    /// <summary>Tên file trên đĩa (GUID + đuôi), tránh trùng và tránh path traversal.</summary>
-    public string StoredName { get; set; } = "";
+    /// <summary>
+    /// Chỉ còn ở file tải lên khi hệ thống còn lưu trên đĩa (tên GUID trong Clinic:UploadDir).
+    /// LegacyFileImporter chuyển nội dung vào CSDL rồi đặt lại null.
+    /// </summary>
+    public string? StoredName { get; set; }
     public string ContentType { get; set; } = "";
     public long SizeBytes { get; set; }
     public DateTime UploadedAt { get; set; } = DateTime.Now;
     public int UploadedByUserId { get; set; }
+
+    public ClsFileContent? Content { get; set; }
+}
+
+/// <summary>
+/// Nội dung nhị phân của file CLS (varbinary(max)), tách bảng riêng khỏi ClsFiles:
+/// hàng đợi, lịch sử khám… Include(ClsFiles) chỉ đọc metadata, không kéo theo dữ liệu lớn.
+/// </summary>
+public class ClsFileContent
+{
+    public int ClsFileId { get; set; }
+    public ClsFile File { get; set; } = null!;
+    public byte[] Data { get; set; } = [];
 }
 
 /// <summary>Thông báo in-app cho bệnh nhân (PRD mục 8). Đẩy qua SignalR; FCM là kênh bổ sung.</summary>

@@ -82,6 +82,9 @@ namespace Clinic.Api.Data.Migrations
                         .HasDatabaseName("UX_Appointments_Patient_Specialty_Booked")
                         .HasFilter("[Status] = 1");
 
+                    b.HasIndex("Status", "Date", "Session")
+                        .HasDatabaseName("IX_Appointments_Status_Date");
+
                     b.HasIndex("SpecialtyId", "Date", "Session", "Status")
                         .HasDatabaseName("IX_Appointments_Slot");
 
@@ -110,7 +113,6 @@ namespace Clinic.Api.Data.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<string>("StoredName")
-                        .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
@@ -131,6 +133,20 @@ namespace Clinic.Api.Data.Migrations
                         .HasDatabaseName("IX_ClsFiles_Visit");
 
                     b.ToTable("ClsFiles");
+                });
+
+            modelBuilder.Entity("Clinic.Api.Models.ClsFileContent", b =>
+                {
+                    b.Property<int>("ClsFileId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("ClsFileId");
+
+                    b.ToTable("ClsFileContents");
                 });
 
             modelBuilder.Entity("Clinic.Api.Models.ClsOrder", b =>
@@ -323,6 +339,10 @@ namespace Clinic.Api.Data.Migrations
                         .HasColumnType("decimal(5,1)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RecheckDate")
+                        .HasDatabaseName("IX_ExamRecords_RecheckDue")
+                        .HasFilter("[RecheckDate] IS NOT NULL AND [RecheckReminded] = 0");
 
                     b.HasIndex("VisitId")
                         .IsUnique()
@@ -736,6 +756,17 @@ namespace Clinic.Api.Data.Migrations
                     b.Navigation("Visit");
                 });
 
+            modelBuilder.Entity("Clinic.Api.Models.ClsFileContent", b =>
+                {
+                    b.HasOne("Clinic.Api.Models.ClsFile", "File")
+                        .WithOne("Content")
+                        .HasForeignKey("Clinic.Api.Models.ClsFileContent", "ClsFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("File");
+                });
+
             modelBuilder.Entity("Clinic.Api.Models.ClsOrder", b =>
                 {
                     b.HasOne("Clinic.Api.Models.ClsService", "ClsService")
@@ -868,6 +899,11 @@ namespace Clinic.Api.Data.Migrations
             modelBuilder.Entity("Clinic.Api.Models.Appointment", b =>
                 {
                     b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("Clinic.Api.Models.ClsFile", b =>
+                {
+                    b.Navigation("Content");
                 });
 
             modelBuilder.Entity("Clinic.Api.Models.Doctor", b =>
