@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/Icon.jsx';
-import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, INPUT, Modal, SearchInput, Skeleton, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { Alert, AllergyTag, Button, Code, EmptyState, INPUT, Kbd, Modal, Panel, SearchInput, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { DataTable } from '../../ui/DataTable.jsx';
 import { api, describeError } from '../../lib/api.js';
 import { useHotkey, useLoad } from '../../lib/hooks.js';
 import { useQueueHub } from '../../lib/useQueueHub.js';
-import { ageGender, fmtDate, fmtDateTime, fmtPhone, fmtTime, queueNo, SESSION_LABEL } from '../../lib/format.js';
+import { ageGender, fmtDate, fmtDateTime, fmtPhone, fmtTime, GENDER_LABEL, queueNo, SESSION_LABEL } from '../../lib/format.js';
 
 /** Tiêu đề ngắn cho từng mã lỗi check-in; chi tiết lấy từ thông báo của máy chủ. */
 const CHECKIN_REASON = {
@@ -53,7 +54,7 @@ function CameraModal({ open, onClose, onDetect }) {
 
   return (
     <Modal open={open} onClose={onClose} width={560} title="Quét mã QR bằng camera" subtitle="Đưa mã QR trên điện thoại bệnh nhân vào giữa khung">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-[#0d253d]">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-md bg-[#0d253d]">
         <video ref={videoRef} muted playsInline className={cn('absolute inset-0 size-full object-cover', error && 'hidden')} />
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="relative size-52">
@@ -94,83 +95,33 @@ function PrintTicket({ r }) {
   );
 }
 
-/* ---------- Kết quả check-in ---------- */
-function ResultPanel({ result, onPrint }) {
-  if (!result) {
+/* ---------- Xem trước phiếu trên màn hình (đúng khổ 80mm) ---------- */
+function TicketPreview({ r }) {
+  if (!r) {
     return (
-      <EmptyState icon="pulse" title="Chưa có lượt check-in"
-        desc="Quét mã QR, nhập mã lịch hẹn hoặc chọn bệnh nhân ở danh sách lịch hẹn chờ. Số thứ tự và bác sĩ được phân sẽ hiển thị tại đây." />
-    );
-  }
-
-  if (!result.ok) {
-    return (
-      <div className="p-4">
-        <div role="alert" className="rounded-lg border border-danger/25 bg-danger-tint p-4">
-          <div className="flex items-start gap-3">
-            <Icon name="warning" size={20} strokeWidth={2} className="mt-0.5 shrink-0 text-danger" />
-            <div className="min-w-0">
-              <div className="text-base font-semibold">Check-in không thành công: {result.reason}</div>
-              <p className="mt-1 text-sm">{result.detail}</p>
-              <div className="mt-3 break-all font-mono text-xs text-ink-2">Mã đã nhập: {result.input}{result.ref && ` · ${result.ref}`}</div>
-            </div>
-          </div>
-        </div>
+      <div className="mx-auto w-[252px] rounded-[2px] border border-dashed border-line-strong bg-[#fbfcfd] px-4 py-10 text-center text-[13px] text-ink-3">
+        Chưa có phiếu.<br />Check-in một lịch hẹn để in số thứ tự.
       </div>
     );
   }
-
-  const r = result.data;
-  const info = ageGender(r.patientAge, r.patientGender);
+  const dash = 'my-2 border-t border-dashed border-[#9aa6b2]';
   return (
-    <div className="p-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-success/25 bg-success-tint py-2 pl-4 pr-2">
-        <Icon name="check" size={20} strokeWidth={2.2} className="shrink-0 text-success" />
-        <div className="min-w-0 flex-1 text-sm">
-          <span className="font-semibold">Check-in thành công.</span> Lịch hẹn <span className="font-mono">{r.appointmentCode}</span> đã vào hàng đợi.
-        </div>
-        <Button variant="secondary" size="sm" icon="invoice" onClick={onPrint} kbd="Ctrl+P">In phiếu</Button>
+    <div className="mx-auto w-[252px] bg-white px-4 pb-4 pt-3.5 text-center text-[#111] shadow-[0_1px_2px_rgba(0,0,0,.08),0_0_0_1px_#e1e6eb]" style={{ fontFamily: 'Arial, sans-serif' }}>
+      <div className="text-[13px] font-bold tracking-wide">PHÒNG KHÁM ĐA KHOA</div>
+      <div className="text-[10.5px]">PHIẾU SỐ THỨ TỰ KHÁM BỆNH</div>
+      <div className={dash} />
+      <div className="text-xs">{r.specialtyName.toUpperCase()}</div>
+      <div className="num text-[60px] font-extrabold leading-[1.05] tracking-tight">{queueNo(r.queueNumber)}</div>
+      <div className="text-[12.5px] font-bold">BS. {r.doctorName} ({r.doctorCode})</div>
+      <div className={dash} />
+      <div className="text-left font-mono text-[11px] leading-relaxed">
+        <div>BN : <b>{r.patientName.toUpperCase()}</b></div>
+        {(r.patientAge != null || r.patientGender) && <div>TT : {ageGender(r.patientAge, r.patientGender)}</div>}
+        <div>Mã : {r.appointmentCode}</div>
+        <div>Giờ: {fmtDateTime(r.checkedInAt)}</div>
       </div>
-
-      <div className="mt-4 grid grid-cols-[160px_minmax(0,1fr)] gap-3">
-        <div className="flex flex-col items-center justify-center gap-1 rounded-xl bg-primary p-4 text-center text-white">
-          <div className="text-xs text-white/80">Số thứ tự</div>
-          <div className="num text-[64px] font-light leading-none">{queueNo(r.queueNumber)}</div>
-          <div className="text-xs text-white/80">{r.specialtyName}</div>
-        </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="rounded-xl border border-line p-4">
-            <div className="text-xs font-medium text-ink-3">Bệnh nhân</div>
-            <div className="mt-2 flex items-center gap-3">
-              <Avatar name={r.patientName} size={32} />
-              <div className="min-w-0">
-                <div className="truncate text-base font-semibold">{r.patientName}</div>
-                {info && <div className="text-xs text-ink-2">{info}</div>}
-              </div>
-            </div>
-            {r.allergyNote && (
-              <div className="mt-3 flex items-center gap-2 rounded-md bg-danger-tint px-3 py-1.5 text-xs">
-                <Icon name="warning" size={14} className="text-danger" /><span><b className="font-semibold">Dị ứng:</b> {r.allergyNote}</span>
-              </div>
-            )}
-          </div>
-          <div className="flex-1 rounded-xl border border-line p-4">
-            <div className="text-xs font-medium text-ink-3">Bác sĩ được phân</div>
-            <div className="mt-2 flex items-center gap-3">
-              <Avatar name={r.doctorName} size={32} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-base font-semibold">BS. {r.doctorName}</div>
-                <div className="text-xs text-ink-2">{r.doctorTitle || r.specialtyName}</div>
-              </div>
-              <span className="font-mono text-sm text-ink-2">{r.doctorCode}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p className="mt-3 flex gap-2 text-xs leading-relaxed text-ink-2">
-        <Icon name="info" size={14} className="mt-px shrink-0 text-ink-3" />
-        <span>Phân bác sĩ tự động: {r.assignmentReason}</span>
-      </p>
+      <div className={dash} />
+      <div className="text-[10px] leading-snug">Theo dõi lượt khám trên ứng dụng. Có mặt khi được gọi — vắng mặt nhiều lần sẽ bị bỏ lượt.</div>
     </div>
   );
 }
@@ -178,9 +129,11 @@ function ResultPanel({ result, onPrint }) {
 export default function CheckinPage() {
   const [code, setCode] = useState('');
   const [camOpen, setCamOpen] = useState(false);
-  const [result, setResult] = useState(null);
+  const [ticket, setTicket] = useState(null);
+  const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [recent, setRecent] = useState([]);
+  const [tab, setTab] = useState('pending');
   const [q, setQ] = useState('');
   const inputRef = useRef(null);
   const busyRef = useRef(false);
@@ -197,8 +150,9 @@ export default function CheckinPage() {
 
   const focusInput = () => setTimeout(() => inputRef.current?.focus(), 0);
   useHotkey('F2', focusInput, { allowInInput: true });
+  useHotkey('F4', () => setCamOpen(true), { allowInInput: true });
   // Chỉ chiếm Ctrl+P khi có phiếu để in; ngoài ra để trình duyệt xử lý bình thường
-  useHotkey('ctrl+p', () => window.print(), { allowInInput: true, enabled: !!result?.ok });
+  useHotkey('ctrl+p', () => window.print(), { allowInInput: true, enabled: !!ticket });
 
   async function doCheckin(raw, kind) {
     const value = raw.trim();
@@ -212,14 +166,15 @@ export default function CheckinPage() {
       const data = await api.post('/reception/checkin', body);
       // Giữ Date (giờ máy) — toISOString() là giờ UTC, hiển thị sẽ lệch 7 tiếng
       const withTime = { ...data, checkedInAt: new Date() };
-      setResult({ ok: true, data: withTime });
-      setRecent((rs) => [withTime, ...rs].slice(0, 20));
+      setTicket(withTime);
+      setError(null);
+      setRecent((rs) => [withTime, ...rs].slice(0, 50));
       setCode('');
       showToast({ type: 'success', title: `Số ${queueNo(data.queueNumber)} · BS. ${data.doctorName}`, msg: `${data.patientName} đã vào hàng đợi.` });
       reloadPending();
     } catch (e) {
       const d = describeError(e);
-      setResult({ ok: false, input: value, reason: CHECKIN_REASON[e.code] || d.title, detail: d.message, ref: d.ref });
+      setError({ input: value, reason: CHECKIN_REASON[e.code] || d.title, detail: d.message, ref: d.ref });
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -229,103 +184,110 @@ export default function CheckinPage() {
 
   const list = pending.data || [];
   const kw = q.trim().toLowerCase();
-  const shown = kw ? list.filter((a) => a.patientName.toLowerCase().includes(kw) || a.code.toLowerCase().includes(kw) || (a.phone || '').includes(kw.replace(/\s/g, ''))) : list;
+  const kwDigits = kw.replace(/\s/g, '');
+  const match = (name, c, phone) => !kw || name.toLowerCase().includes(kw) || c.toLowerCase().includes(kw) || (kwDigits && (phone || '').includes(kwDigits));
+  const pendingShown = list.filter((a) => match(a.patientName, a.code, a.phone));
+  const recentShown = recent.filter((r) => match(r.patientName, r.appointmentCode, ''));
   const first = list[0];
 
+  const pendingCols = [
+    { key: 'code', label: 'Mã lịch hẹn', width: 140, render: (a) => <Code strong>{a.code}</Code> },
+    { key: 'patientName', label: 'Họ tên', sortable: true, render: (a) => <span className="font-medium">{a.patientName}</span> },
+    { key: 'age', label: 'Tuổi', width: 64, render: (a) => <span className="num">{a.patientAge ?? '—'}</span> },
+    { key: 'gender', label: 'Giới', width: 60, render: (a) => GENDER_LABEL[a.patientGender] || '—' },
+    { key: 'phone', label: 'Điện thoại', width: 124, render: (a) => <span className="num">{fmtPhone(a.phone) || '—'}</span> },
+    { key: 'specialtyName', label: 'Chuyên khoa', width: 150, sortable: true },
+    { key: 'act', label: '', width: 96, align: 'right', render: (a) => (
+      <Button size="sm" variant="outline" disabled={busy} onClick={(e) => { e.stopPropagation(); doCheckin(a.code, 'code'); }}>Check-in</Button>
+    ) },
+  ];
+  const recentCols = [
+    { key: 'queueNumber', label: 'STT', width: 60, render: (r) => <span className="num font-bold">{queueNo(r.queueNumber)}</span> },
+    { key: 'patientName', label: 'Họ tên', render: (r) => (
+      <span className="inline-flex items-center gap-2"><span className="font-medium">{r.patientName}</span>{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
+    ) },
+    { key: 'specialtyName', label: 'Chuyên khoa', width: 140 },
+    { key: 'doctor', label: 'Bác sĩ được phân', width: 220, render: (r) => <span><Code>{r.doctorCode}</Code> BS. {r.doctorName}</span> },
+    { key: 'time', label: 'Giờ', width: 64, render: (r) => <span className="num">{fmtTime(r.checkedInAt)}</span> },
+    { key: 'act', label: '', width: 90, align: 'right', render: (r) => (
+      <Button size="sm" variant="link" onClick={(e) => { e.stopPropagation(); setTicket(r); }}>Xem phiếu</Button>
+    ) },
+  ];
+
   return (
-    <div>
-      <div className="mb-6">
-        <h1 className="text-2xl">Check-in & cấp số thứ tự</h1>
-        <p className="mt-1 text-sm text-ink-2">
-          {first ? `Buổi ${SESSION_LABEL[first.session].toLowerCase()} ${fmtDate(first.date)} · ` : ''}
-          Còn <b className="font-semibold text-ink">{list.length}</b> lịch hẹn chờ · đã check-in tại quầy này <b className="font-semibold text-ink">{recent.length}</b>
-        </p>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Thanh quét mã — luôn sẵn sàng cho máy quét cầm tay (gõ mã + Enter) */}
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line bg-white px-5 py-2.5">
+        <div className="min-w-0">
+          <h1 className="text-lg">Check-in & cấp số</h1>
+          <div className="text-[12.5px] text-ink-2">
+            {first ? `Buổi ${SESSION_LABEL[first.session].toLowerCase()} ${fmtDate(first.date)} · ` : ''}{list.length} chờ · {recent.length} đã cấp số tại quầy này
+          </div>
+        </div>
+        <div className="flex-1" />
+        <form onSubmit={(e) => { e.preventDefault(); doCheckin(code); }} className="flex items-center gap-2">
+          <div className="relative">
+            <Kbd className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2">F2</Kbd>
+            <input id="checkin-code" ref={inputRef} autoFocus value={code} onChange={(e) => setCode(e.target.value)} readOnly={busy}
+              placeholder="Quét QR hoặc nhập mã lịch hẹn" aria-label="Mã QR hoặc mã lịch hẹn"
+              autoComplete="off" spellCheck={false}
+              className={cn(INPUT, 'h-[38px] w-[340px] pl-11 pr-3 font-mono text-sm tracking-wide placeholder:font-sans placeholder:tracking-normal')} />
+          </div>
+          <Button type="submit" size="lg" loading={busy} disabled={!code.trim()}>Check-in</Button>
+          <Button size="lg" variant="outline" kbd="F4" onClick={() => setCamOpen(true)}>Camera</Button>
+        </form>
       </div>
 
-      {/* Ô quét / nhập mã — luôn sẵn sàng cho máy quét cầm tay (gõ mã + Enter) */}
-      <Card className="mb-4 p-4">
-        <label htmlFor="checkin-code" className="mb-1.5 block text-[13px] font-medium text-ink-2">Mã QR hoặc mã lịch hẹn <span className="text-ink-3">(phím tắt F2)</span></label>
-        <form onSubmit={(e) => { e.preventDefault(); doCheckin(code); }} className="flex flex-wrap items-stretch gap-2">
-          <div className="relative min-w-[280px] flex-1">
-            <Icon name="search" size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-2" />
-            <input id="checkin-code" ref={inputRef} autoFocus value={code} onChange={(e) => setCode(e.target.value)} readOnly={busy}
-              placeholder="Quét mã QR hoặc nhập mã lịch hẹn rồi nhấn Enter"
-              autoComplete="off" spellCheck={false}
-              className={cn(INPUT, 'h-11 pl-11 pr-4 font-mono text-base placeholder:font-sans placeholder:text-sm')} />
-          </div>
-          <Button type="submit" size="xl" loading={busy} disabled={!code.trim()} icon="check">Check-in</Button>
-          <Button variant="secondary" size="xl" icon="eye" onClick={() => setCamOpen(true)}>Dùng camera</Button>
-        </form>
-      </Card>
-
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <Card pad={false}>
-            <CardHeader title="Kết quả check-in">
-              {result && <Button variant="ghost" size="sm" onClick={() => { setResult(null); focusInput(); }}>Xóa</Button>}
-            </CardHeader>
-            <ResultPanel result={result} onPrint={() => window.print()} />
-          </Card>
-
-          {recent.length > 0 && (
-            <Card pad={false}>
-              <CardHeader title="Vừa check-in tại quầy này"><Badge>{recent.length}</Badge></CardHeader>
-              <ul className="divide-y divide-line">
-                {recent.map((r) => (
-                  <li key={r.visitId} className="flex items-center gap-3 px-4 py-2.5">
-                    <span className="num w-10 text-lg font-semibold text-primary-dark">{queueNo(r.queueNumber)}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold">{r.patientName}</div>
-                      <div className="truncate text-xs text-ink-2">BS. {r.doctorName} · {r.specialtyName}</div>
-                    </div>
-                    <span className="num text-xs text-ink-3">{fmtTime(r.checkedInAt)}</span>
-                    <Button variant="ghost" size="sm" icon="invoice" onClick={() => { setResult({ ok: true, data: r }); setTimeout(() => window.print(), 50); }}>In lại</Button>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
+      {error && (
+        <div role="alert" className="flex shrink-0 items-center gap-2.5 border-b border-danger/20 bg-danger-tint px-5 py-2 text-[13.5px]">
+          <Icon name="warning" size={16} strokeWidth={2} className="shrink-0 text-danger" />
+          <span className="min-w-0"><b className="font-semibold text-danger">Check-in không thành công: {error.reason}.</b> {error.detail}</span>
+          <span className="break-all font-mono text-xs text-ink-2">Mã: {error.input}{error.ref && ` · ${error.ref}`}</span>
+          <div className="flex-1" />
+          <Button size="sm" variant="ghost" onClick={() => { setError(null); focusInput(); }}>Đóng</Button>
         </div>
+      )}
 
-        <Card pad={false} className="flex max-h-[calc(100vh-260px)] min-h-[360px] flex-col xl:sticky xl:top-0">
-          <CardHeader title="Lịch hẹn chờ check-in"><Badge>{list.length}</Badge></CardHeader>
-          <div className="border-b border-line p-3">
-            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, SĐT hoặc mã lịch hẹn…" className="w-full" />
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 px-5 py-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="flex min-h-0 min-w-0 flex-col rounded-md border border-line bg-white">
+          <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line pl-3.5 pr-2">
+            <Tabs className="flex-1 border-b-0" active={tab} onChange={setTab}
+              tabs={[{ id: 'pending', label: 'Chờ check-in', count: list.length }, { id: 'done', label: 'Đã check-in tại quầy', count: recent.length }]} />
+            <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, SĐT, mã lịch hẹn" className="w-60" />
           </div>
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-            {pending.loading ? (
-              <div className="space-y-3 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} h={44} />)}</div>
-            ) : pending.error ? (
-              <div className="p-4"><ErrorNotice error={pending.error} onRetry={reloadPending} /></div>
-            ) : shown.length === 0 ? (
-              <EmptyState compact icon={kw ? 'search' : 'calendar'} title={kw ? 'Không tìm thấy lịch hẹn' : 'Không còn lịch hẹn chờ'}
-                desc={kw ? 'Thử tìm bằng số điện thoại hoặc mã lịch hẹn.' : 'Tất cả lịch hẹn của buổi này đã được check-in.'} />
-            ) : (
-              <ul className="divide-y divide-line">
-                {shown.map((a) => (
-                  <li key={a.id}>
-                    <button type="button" onClick={() => doCheckin(a.code, 'code')} disabled={busy}
-                      className="group flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-hover disabled:opacity-60">
-                      <Avatar name={a.patientName} size={34} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold">{a.patientName}</div>
-                        <div className="truncate text-xs text-ink-2"><span className="font-mono">{a.code}</span>{a.phone ? ` · ${fmtPhone(a.phone)}` : ''}</div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1">
-                        <span className="text-xs text-ink-2">{a.specialtyName}</span>
-                        <span className="text-xs text-primary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">Check-in</span>
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+          {tab === 'pending' ? (
+            pending.error
+              ? <div className="p-3"><ErrorNotice error={pending.error} onRetry={reloadPending} /></div>
+              : <DataTable fill bare columns={pendingCols} rows={pendingShown} loading={pending.loading} rowKey={(a) => a.id}
+                  onRowClick={(a) => { setCode(a.code); focusInput(); }} selected={list.find((a) => a.code === code.trim().toUpperCase())?.id}
+                  rowLabel={(a) => `Chọn lịch hẹn ${a.code} — ${a.patientName}`}
+                  empty={<EmptyState title={kw && list.length ? 'Không tìm thấy lịch hẹn' : 'Không còn lịch hẹn chờ check-in trong buổi này'} />} />
+          ) : (
+            <DataTable fill bare columns={recentCols} rows={recentShown} rowKey={(r) => r.visitId}
+              onRowClick={setTicket} selected={ticket?.visitId}
+              empty={<EmptyState title="Chưa có lượt check-in nào tại quầy này" />} />
+          )}
+          <div className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-3">
+            Nhấn một dòng để đưa mã lên ô nhập, Enter để check-in.
           </div>
-        </Card>
+        </section>
+
+        <Panel title="Phiếu số thứ tự" className="min-h-0" bodyClassName="overflow-auto bg-[#f1f4f7]"
+          right={<Button size="sm" variant="outline" icon="invoice" disabled={!ticket} kbd="Ctrl+P" onClick={() => window.print()}>In phiếu</Button>}>
+          <TicketPreview r={ticket} />
+          {ticket && (
+            <div className="mt-3 px-1 text-xs leading-normal text-ink-2">
+              <b className="font-semibold">Phân bác sĩ tự động:</b> {ticket.assignmentReason}
+            </div>
+          )}
+          {ticket?.allergyNote && (
+            <div className="mt-2 px-1 text-xs text-danger"><b className="font-semibold">Dị ứng:</b> {ticket.allergyNote}</div>
+          )}
+        </Panel>
       </div>
 
       <CameraModal open={camOpen} onClose={() => { setCamOpen(false); focusInput(); }} onDetect={(t) => doCheckin(t, 'token')} />
-      <PrintTicket r={result?.ok ? result.data : null} />
+      <PrintTicket r={ticket} />
     </div>
   );
 }

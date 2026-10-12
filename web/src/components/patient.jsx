@@ -1,7 +1,7 @@
 // Thành phần hồ sơ bệnh nhân dùng chung: tiếp nhận, bác sĩ, quản trị.
 import { useEffect, useState } from 'react';
 import { Icon } from '../ui/Icon.jsx';
-import { Alert, Avatar, Badge, Button, Drawer, Field, Input, Modal, Select, Skeleton, StatusBadge, Tabs, Textarea, showToast, cn, ErrorNotice } from '../ui/kit.jsx';
+import { Alert, Badge, Button, Drawer, Field, Input, Modal, Select, Skeleton, StatusBadge, Tabs, Textarea, showToast, cn, ErrorNotice } from '../ui/kit.jsx';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { ageGender, fmtDate, fmtDateTime, fmtPhone, GENDER_LABEL, SESSION_LABEL, toDateOnly } from '../lib/format.js';
@@ -26,18 +26,17 @@ export function PatientSummary({ patientId, compact, onOpen, className }) {
   const p = rec.data;
   // Thẻ này mang cảnh báo dị ứng — lỗi tải phải hiện rõ, không để khung chờ mãi
   if (rec.error) return <ErrorNotice error={rec.error} onRetry={rec.reload} className={className} />;
-  if (!p) return <div className={cn('rounded-xl border border-line bg-white p-4 shadow-card', className)}><Skeleton h={48} /><Skeleton h={14} className="mt-3" /></div>;
+  if (!p) return <div className={cn('rounded-md border border-line bg-white p-3', className)}><Skeleton h={40} /><Skeleton h={14} className="mt-3" /></div>;
   return (
-    <div className={cn('overflow-hidden rounded-xl border border-line bg-white', className)}>
-      <div className="flex items-center gap-3 border-b border-line bg-subtle px-4 py-3">
-        <Avatar name={p.fullName} size={42} />
+    <div className={cn('overflow-hidden rounded-md border border-line bg-white', className)}>
+      <div className="flex items-center gap-3 border-b border-line bg-subtle px-3 py-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-semibold">{p.fullName}</div>
+          <div className="truncate text-[13.5px] font-semibold">{p.fullName}</div>
           <div className="text-xs text-ink-2"><span className="font-mono text-ink">{p.code}</span> · {ageGender(p.age, p.gender) || '—'}</div>
         </div>
         {onOpen && <Button size="sm" variant="outline" onClick={() => onOpen(p.id)}>Hồ sơ</Button>}
       </div>
-      <div className="space-y-3 p-4">
+      <div className="space-y-3 p-3">
         {p.allergyNote
           ? <Alert tone="danger" title="Dị ứng">{p.allergyNote}</Alert>
           : <div className="flex items-center gap-2 text-[13px] text-ink-2"><Icon name="check" size={15} className="text-success" />Không ghi nhận dị ứng</div>}
@@ -119,7 +118,7 @@ export function PatientEditModal({ open, record, onClose, onSaved }) {
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Hủy bỏ</Button><Button loading={busy} icon="check" onClick={save}>Lưu hồ sơ</Button></>}>
       {serverErr && <ErrorNotice error={serverErr} className="mb-4" />}
       <section>
-        <h4 className="mb-3 text-base font-semibold">Thông tin hành chính</h4>
+        <h4 className="mb-2.5 text-[13.5px] font-semibold">Thông tin hành chính</h4>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
           <Field label="Họ và tên" required error={err.fullName} className="sm:col-span-3"><Input value={f.fullName} onChange={set('fullName')} maxLength={120} data-autofocus /></Field>
           <Field label="Ngày sinh" error={err.dateOfBirth} className="sm:col-span-2"><Input type="date" value={f.dateOfBirth} onChange={set('dateOfBirth')} max={toDateOnly(new Date())} /></Field>
@@ -135,7 +134,7 @@ export function PatientEditModal({ open, record, onClose, onSaved }) {
         </div>
       </section>
       <section className="mt-6">
-        <h4 className="mb-3 text-base font-semibold">Người liên hệ khi cần</h4>
+        <h4 className="mb-2.5 text-[13.5px] font-semibold">Người liên hệ khi cần</h4>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
           <Field label="Họ tên" error={err.emergencyContactName} className="sm:col-span-3"><Input value={f.emergencyContactName} onChange={set('emergencyContactName')} maxLength={120} /></Field>
           <Field label="Quan hệ" className="sm:col-span-1">
@@ -145,7 +144,7 @@ export function PatientEditModal({ open, record, onClose, onSaved }) {
         </div>
       </section>
       <section className="mt-6">
-        <h4 className="mb-3 text-base font-semibold">Dị ứng & tiền sử</h4>
+        <h4 className="mb-2.5 text-[13.5px] font-semibold">Dị ứng & tiền sử</h4>
         <div className="grid grid-cols-1 gap-4">
           <Field label="Dị ứng" hint="Thuốc, thức ăn, hóa chất… — hiển thị cảnh báo đỏ ở mọi màn hình"><Input value={f.allergyNote} onChange={set('allergyNote')} maxLength={500} placeholder="VD: Penicillin, hải sản" /></Field>
           <Field label="Tiền sử bệnh bản thân" hint="Bệnh mạn tính, phẫu thuật, thuốc đang dùng"><Textarea value={f.medicalHistory} onChange={set('medicalHistory')} maxLength={2000} className="min-h-[76px]" /></Field>
@@ -170,7 +169,7 @@ export function VisitHistoryList({ patientId, onOpenVisit }) {
           <li key={h.id} className="relative">
             <span className="absolute -left-[27px] top-3 size-3 rounded-full border-2 border-primary bg-white" />
             <Wrap type={onOpenVisit ? 'button' : undefined} onClick={onOpenVisit ? () => onOpenVisit(h.id) : undefined}
-              className={cn('rounded-lg block w-full border border-line bg-white px-4 py-3 text-left', onOpenVisit && 'transition-colors hover:bg-hover')}>
+              className={cn('rounded-md block w-full border border-line bg-white px-4 py-3 text-left', onOpenVisit && 'transition-colors hover:bg-hover')}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[13px] font-semibold">{fmtDate(h.date)}</span>
                 <span className="text-xs text-ink-2">· Buổi {SESSION_LABEL[h.session].toLowerCase()} · {h.specialtyName} · BS. {h.doctorName}</span>
@@ -205,19 +204,19 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
       title={p ? p.fullName : 'Hồ sơ bệnh nhân'}
       subtitle={p && <span><span className="font-mono text-ink">{p.code}</span>{p.age != null || p.gender ? ` · ${ageGender(p.age, p.gender)}` : ''} · {fmtPhone(p.phone)}</span>}
       headerExtra={p && canEdit && <Button size="sm" variant="outline" icon="edit" onClick={() => setEditing(true)}>Sửa hồ sơ</Button>}>
-      {rec.error && <div className="p-6"><ErrorNotice error={rec.error} /></div>}
+      {rec.error && <div className="p-5"><ErrorNotice error={rec.error} /></div>}
       {!p && !rec.error && <div className="space-y-3 p-6"><Skeleton h={60} /><Skeleton h={120} /></div>}
       {p && (
         <>
-          <div className="px-6 pt-3">
+          <div className="px-5 pt-2">
             <Tabs tabs={[{ id: 'info', label: 'Thông tin hồ sơ' }, { id: 'visits', label: 'Lịch sử khám', count: p.visitCount }]} active={tab} onChange={setTab} />
           </div>
-          <div className="p-6">
+          <div className="p-5">
             {tab === 'info' ? (
               <div className="space-y-6">
                 {p.allergyNote ? <Alert tone="danger" title="Dị ứng">{p.allergyNote}</Alert> : <Alert tone="neutral">Không ghi nhận dị ứng.</Alert>}
                 <section>
-                  <h4 className="mb-3 text-base font-semibold">Hành chính</h4>
+                  <h4 className="mb-2.5 text-[13.5px] font-semibold">Hành chính</h4>
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
                     <Info label="Mã bệnh nhân" mono>{p.code}</Info>
                     <Info label="Ngày sinh">{p.dateOfBirth && `${fmtDate(p.dateOfBirth)} (${p.age} tuổi)`}</Info>
@@ -230,7 +229,7 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
                   </dl>
                 </section>
                 <section>
-                  <h4 className="mb-3 text-base font-semibold">Người liên hệ khi cần</h4>
+                  <h4 className="mb-2.5 text-[13.5px] font-semibold">Người liên hệ khi cần</h4>
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
                     <Info label="Họ tên">{p.emergencyContactName}</Info>
                     <Info label="Quan hệ">{p.emergencyContactRelation}</Info>
@@ -238,7 +237,7 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
                   </dl>
                 </section>
                 <section>
-                  <h4 className="mb-3 text-base font-semibold">Tiền sử</h4>
+                  <h4 className="mb-2.5 text-[13.5px] font-semibold">Tiền sử</h4>
                   <dl className="space-y-4">
                     <Info label="Tiền sử bệnh bản thân" pre>{p.medicalHistory}</Info>
                     <Info label="Tiền sử gia đình" pre>{p.familyHistory}</Info>

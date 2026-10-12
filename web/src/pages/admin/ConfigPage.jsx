@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, PageHeader, Skeleton, showToast, cn, ErrorNotice, Badge, INPUT } from '../../ui/kit.jsx';
+import { Button, Code, PageHeader, Skeleton, showToast, cn, ErrorNotice, INPUT } from '../../ui/kit.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
 
@@ -45,44 +45,57 @@ export default function ConfigPage() {
   }
 
   if (settings.error) return <ErrorNotice error={settings.error} onRetry={settings.reload} />;
-  if (!f) return <div className="max-w-3xl space-y-4"><Skeleton h={40} /><Skeleton h={180} /><Skeleton h={140} /></div>;
+  if (!f) return <div className="space-y-3"><Skeleton h={40} /><Skeleton h={260} /></div>;
 
+  const rows = DEFS.flatMap((g) => g.items.map((d, i) => ({ ...d, group: g.group, first: i === 0, span: g.items.length })));
   return (
-    <div className="max-w-3xl">
-      <PageHeader title="Cấu hình hệ thống" subtitle="Tham số vận hành hàng đợi, thông báo và tệp đính kèm."
+    <div>
+      <PageHeader crumb="Hệ thống" title="Tham số hệ thống" meta="Áp dụng ngay cho các buổi đang diễn ra"
         actions={<>
-          {changed.length > 0 && <Button variant="ghost" onClick={() => setF({ ...settings.data })}>Hoàn tác</Button>}
-          <Button icon="check" loading={busy === 'save'} disabled={!changed.length || anyErr} onClick={save}>Lưu cấu hình{changed.length ? ` (${changed.length})` : ''}</Button>
+          {changed.length > 0 && <Button variant="secondary" onClick={() => setF({ ...settings.data })}>Hoàn tác</Button>}
+          <Button loading={busy === 'save'} disabled={!changed.length || anyErr} onClick={save}>Lưu{changed.length ? ` (${changed.length})` : ''}</Button>
         </>} />
-      <div className="space-y-4">
-        {DEFS.map((g) => (
-          <Card key={g.group} pad={false}>
-            <div className="flex min-h-12 items-center border-b border-line px-4"><h3 className="text-base font-semibold">{g.group}</h3></div>
-            <div className="divide-y divide-line">
-              {g.items.map((d) => {
-                const err = errOf(d);
-                const dirty = String(f[d.key]) !== String(settings.data[d.key]);
-                return (
-                  <div key={d.key} className="flex flex-wrap items-center gap-4 p-4">
-                    <div className="min-w-[240px] flex-1">
-                      <label htmlFor={`cfg-${d.key}`} className="text-sm font-semibold">{d.label}{dirty && <Badge variant="yellow" size="sm" className="ml-2">đã sửa</Badge>}</label>
-                      <p className="mt-0.5 max-w-lg text-xs leading-snug text-ink-2">{d.desc}</p>
+      <div className="overflow-x-auto rounded-md border border-line bg-white">
+        <table className="w-full min-w-[900px] border-collapse text-[13.5px]">
+          <thead>
+            <tr className="h-[34px] bg-[#f4f7fa] text-left text-xs font-semibold text-ink-2">
+              <th className="w-[150px] border-b border-line px-3">Nhóm</th>
+              <th className="w-[190px] border-b border-line px-3">Mã tham số</th>
+              <th className="border-b border-line px-3">Tên · mô tả</th>
+              <th className="w-[170px] border-b border-line px-3">Giá trị</th>
+              <th className="w-[100px] border-b border-line px-3">Cho phép</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((d) => {
+              const err = errOf(d);
+              const dirty = String(f[d.key]) !== String(settings.data[d.key]);
+              return (
+                <tr key={d.key} className={cn('border-b border-line last:border-b-0', dirty && 'bg-warning-tint/60')}>
+                  {d.first && <td rowSpan={d.span} className="border-r border-line bg-white px-3 py-2.5 align-top text-[13px] font-medium text-ink-2">{d.group}</td>}
+                  <td className="px-3 py-2.5 align-top">
+                    <Code strong>{d.key}</Code>
+                    {dirty && <div className="mt-0.5 text-[11.5px] font-medium text-warning">Đã sửa · giá trị cũ {settings.data[d.key]}</div>}
+                  </td>
+                  <td className="px-3 py-2.5 align-top">
+                    <label htmlFor={`cfg-${d.key}`} className="font-medium">{d.label}</label>
+                    <p className="mt-0.5 max-w-xl text-xs leading-snug text-ink-2">{d.desc}</p>
+                  </td>
+                  <td className="px-3 py-2 align-top">
+                    <div className="relative w-36">
+                      <input id={`cfg-${d.key}`} type="number" min={d.min} max={d.max} value={f[d.key] ?? ''} onChange={(e) => setF((s) => ({ ...s, [d.key]: e.target.value }))}
+                        aria-invalid={!!err || undefined}
+                        className={cn(INPUT, 'num h-[30px] pl-2.5 pr-12 text-right font-medium', err && 'border-danger focus:border-danger focus:ring-danger/15')} />
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-ink-3">{d.unit}</span>
                     </div>
-                    <div className="w-40">
-                      <div className="relative">
-                        <input id={`cfg-${d.key}`} type="number" min={d.min} max={d.max} value={f[d.key] ?? ''} onChange={(e) => setF((s) => ({ ...s, [d.key]: e.target.value }))}
-                          aria-invalid={!!err || undefined}
-                          className={cn(INPUT, 'num h-9 pl-3 pr-14 text-right font-medium', err && 'border-danger focus:border-danger focus:ring-danger/15')} />
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-2">{d.unit}</span>
-                      </div>
-                      {err && <p className="mt-1 text-xs text-danger">{err}</p>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-        ))}
+                    {err && <p className="mt-1 text-xs text-danger">{err}</p>}
+                  </td>
+                  <td className="num px-3 py-2.5 align-top text-[13px] text-ink-2">{d.min} – {d.max}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

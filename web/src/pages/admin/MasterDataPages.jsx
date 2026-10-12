@@ -1,6 +1,6 @@
 // Danh mục: chuyên khoa, bác sĩ, dịch vụ CLS — một màn CRUD dùng cấu hình.
 import { useState } from 'react';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Modal, PageHeader, SearchInput, Select, Tabs, Textarea, Toggle, showToast, ErrorNotice } from '../../ui/kit.jsx';
+import { Button, Code, ConfirmDialog, Drawer, DotText, EmptyState, Field, Input, PageHeader, SearchInput, Select, Tabs, Textarea, Toggle, showToast, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable, ActiveCell } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
@@ -67,35 +67,39 @@ function CrudPage({ cfg, extra = {} }) {
 
   const columns = [
     ...cfg.columns,
-    { key: 'isActive', label: 'Trạng thái', render: (r) => <ActiveCell active={r.isActive} on="Hoạt động" off="Ngừng" /> },
-    { key: 'act', label: '', align: 'right', nowrap: true, render: (r) => (
-      <div className="inline-flex gap-0.5" onClick={(e) => e.stopPropagation()}>
-        <IconButton icon="edit" tip="Chỉnh sửa" onClick={() => open(r)} />
-        <IconButton icon={r.isActive ? 'lock' : 'unlock'} tip={r.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại'} danger={r.isActive} onClick={() => setToggleTarget(r)} />
-      </div>
+    { key: 'isActive', label: 'Trạng thái', width: 110, render: (r) => <ActiveCell active={r.isActive} on="Hoạt động" off="Ngừng" /> },
+    { key: 'act', label: '', align: 'right', width: 150, render: (r) => (
+      <span className="inline-flex gap-3" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="link" onClick={() => open(r)}>Sửa</Button>
+        <Button size="sm" variant={r.isActive ? 'dangerLink' : 'link'} onClick={() => setToggleTarget(r)}>{r.isActive ? 'Ngừng' : 'Kích hoạt lại'}</Button>
+      </span>
     ) },
   ];
+  const editing = modal?.id != null ? rows.find((r) => r.id === modal.id) : null;
 
   return (
     <div>
-      <PageHeader title={cfg.title} subtitle={cfg.subtitle} actions={<Button icon="plus" onClick={() => open(null)}>{cfg.addLabel}</Button>} />
-      <div className="mb-4"><Tabs tabs={tabs} active={tab} onChange={setTab} /></div>
-      <div className="mb-3 flex items-center gap-3">
-        <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={cfg.searchPlaceholder} />
-        <span className="ml-auto text-[13px] text-ink-2">{filtered.length} {cfg.entity.toLowerCase()}</span>
-      </div>
-      {list.error
-        ? <ErrorNotice error={list.error} onRetry={list.reload} />
-        : <DataTable columns={columns} rows={filtered} loading={list.loading} onRowClick={open} rowLabel={(r) => `Sửa ${r[cfg.nameKey]}`}
-          empty={<EmptyState compact title={kw ? 'Không tìm thấy kết quả' : `Chưa có ${cfg.entity.toLowerCase()}`} desc={kw ? 'Thử từ khóa khác.' : cfg.emptyDesc}
-            action={!kw && <Button icon="plus" onClick={() => open(null)}>{cfg.addLabel}</Button>} />} />}
+      <PageHeader crumb={cfg.crumb} title={cfg.title} meta={cfg.subtitle} actions={<Button icon="plus" onClick={() => open(null)}>{cfg.addLabel}</Button>} />
+      <section className="rounded-md border border-line bg-white">
+        <div className="flex h-10 items-center gap-3 border-b border-line pl-3.5 pr-2">
+          <Tabs className="flex-1 border-b-0" tabs={tabs} active={tab} onChange={setTab} />
+          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={cfg.searchPlaceholder} className="w-60" />
+        </div>
+        {list.error
+          ? <div className="p-3"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
+          : <DataTable bare columns={columns} rows={filtered} loading={list.loading} onRowClick={open} rowLabel={(r) => `Sửa ${r[cfg.nameKey]}`}
+            selected={modal?.id}
+            empty={<EmptyState title={kw ? 'Không tìm thấy kết quả' : `Chưa có ${cfg.entity.toLowerCase()}`} desc={kw ? 'thử từ khóa khác.' : cfg.emptyDesc}
+              action={!kw && <Button size="sm" variant="outline" icon="plus" onClick={() => open(null)}>{cfg.addLabel}</Button>} />} />}
+      </section>
 
-      <Modal open={!!modal} onClose={() => setModal(null)} width={520}
+      <Drawer open={!!modal} onClose={() => setModal(null)} width={440}
         title={modal?.id ? `Sửa ${cfg.entity.toLowerCase()}` : cfg.addLabel}
+        subtitle={editing ? editing[cfg.nameKey] : undefined}
         footer={<><Button variant="secondary" onClick={() => setModal(null)}>Hủy bỏ</Button>
-          <Button icon="check" loading={busy === 'save'} onClick={save}>{modal?.id ? 'Lưu thay đổi' : 'Thêm mới'}</Button></>}>
+          <Button loading={busy === 'save'} onClick={save}>{modal?.id ? 'Lưu thay đổi' : 'Thêm mới'}</Button></>}>
         {modal && (
-          <div className="space-y-4">
+          <div className="space-y-3.5 p-5">
             {serverErr && <ErrorNotice error={serverErr} />}
             {cfg.fields.map((f) => {
               const v = modal.data[f.key] ?? '';
@@ -108,16 +112,17 @@ function CrudPage({ cfg, extra = {} }) {
                 </Field>
               );
             })}
-            <div className="rounded-lg flex items-center justify-between border border-line bg-subtle px-3.5 py-3">
+            <div className="flex items-center justify-between gap-3 border-t border-line pt-3.5">
               <div>
-                <div className="text-sm font-semibold">Trạng thái hoạt động</div>
+                <div className="text-[13.5px] font-medium">Trạng thái hoạt động</div>
                 <div className="text-xs text-ink-2">{modal.data.isActive ? cfg.activeText : cfg.inactiveText}</div>
               </div>
               <Toggle checked={!!modal.data.isActive} onChange={(val) => setF('isActive', val)} label="Trạng thái hoạt động" />
             </div>
+            {editing && cfg.related && cfg.related(editing, extra)}
           </div>
         )}
-      </Modal>
+      </Drawer>
 
       <ConfirmDialog open={!!toggleTarget} onClose={() => setToggleTarget(null)} onConfirm={doToggle} busy={busy === 'toggle'}
         tone={toggleTarget?.isActive ? 'danger' : 'success'}
@@ -131,7 +136,7 @@ function CrudPage({ cfg, extra = {} }) {
 
 const SPECIALTY = {
   url: '/admin/specialties', entity: 'Chuyên khoa', nameKey: 'name',
-  title: 'Chuyên khoa', subtitle: 'Danh mục chuyên khoa bệnh nhân chọn khi đặt lịch trên ứng dụng.',
+  crumb: 'Danh mục', title: 'Chuyên khoa', subtitle: 'Hiển thị cho bệnh nhân khi đặt lịch',
   addLabel: 'Thêm chuyên khoa', searchPlaceholder: 'Tìm chuyên khoa…', searchKeys: ['name', 'description'],
   emptyDesc: 'Thêm chuyên khoa đầu tiên để bệnh nhân có thể đặt lịch.',
   activeText: 'Đang nhận đặt lịch', inactiveText: 'Ngừng nhận đặt lịch, ẩn khỏi ứng dụng bệnh nhân',
@@ -143,16 +148,17 @@ const SPECIALTY = {
     { key: 'description', label: 'Mô tả', type: 'textarea', max: 300, placeholder: 'Mô tả ngắn hiển thị trên ứng dụng' },
   ],
   columns: [
-    { key: 'name', label: 'Chuyên khoa', sortable: true, render: (r) => (
-      <div><div className="font-semibold">{r.name}</div>{r.description && <div className="text-xs text-ink-2">{r.description}</div>}</div>
+    { key: 'name', label: 'Chuyên khoa', width: 220, sortable: true, render: (r) => <span className="font-medium">{r.name}</span> },
+    { key: 'description', label: 'Mô tả', wrap: true, render: (r) => <span className="text-[13px] text-ink-2">{r.description || '—'}</span> },
+    { key: 'activeDoctorCount', label: 'Bác sĩ hoạt động', width: 130, align: 'right', sortable: true, render: (r) => (
+      r.activeDoctorCount ? <span className="num">{r.activeDoctorCount}</span> : <span className="text-[12.5px] font-medium text-warning">Chưa có bác sĩ</span>
     ) },
-    { key: 'activeDoctorCount', label: 'Bác sĩ', align: 'center', sortable: true, render: (r) => <Badge variant={r.activeDoctorCount ? 'blue' : 'yellow'}>{r.activeDoctorCount} bác sĩ</Badge> },
   ],
 };
 
 const DOCTOR = {
   url: '/admin/doctors', entity: 'Bác sĩ', nameKey: 'fullName',
-  title: 'Bác sĩ', subtitle: 'Hồ sơ bác sĩ theo chuyên khoa. Tài khoản đăng nhập gắn ở mục Tài khoản nhân viên.',
+  crumb: 'Nhân sự', title: 'Bác sĩ', subtitle: 'Tài khoản đăng nhập gắn ở mục Tài khoản nhân viên',
   addLabel: 'Thêm bác sĩ', searchPlaceholder: 'Tìm tên, mã bác sĩ, chuyên khoa…', searchKeys: ['fullName', 'code', 'specialtyName'],
   emptyDesc: 'Thêm bác sĩ rồi xếp lịch trực.',
   activeText: 'Đang làm việc, được xếp lịch trực', inactiveText: 'Ngừng làm việc, không xếp lịch trực',
@@ -166,21 +172,17 @@ const DOCTOR = {
       options: ({ specialties = [] }) => specialties.map((s) => ({ value: String(s.id), label: s.name + (s.isActive ? '' : ' (ngừng)') })) },
   ],
   columns: [
-    { key: 'fullName', label: 'Bác sĩ', sortable: true, render: (r) => (
-      <div className="flex items-center gap-3">
-        <Avatar name={r.fullName} size={34} />
-        <div><div className="font-semibold">BS. {r.fullName}</div><div className="text-xs text-ink-2">{r.title || '—'}</div></div>
-      </div>
-    ) },
-    { key: 'code', label: 'Mã', sortable: true, render: (r) => <span className="font-mono text-ink">{r.code}</span> },
-    { key: 'specialtyName', label: 'Chuyên khoa', sortable: true },
-    { key: 'phone', label: 'Tài khoản', render: (r) => (r.userId ? <span className="num text-sm">{fmtPhone(r.phone)}</span> : <Badge variant="yellow">Chưa có tài khoản</Badge>) },
+    { key: 'code', label: 'Mã', width: 80, sortable: true, render: (r) => <Code strong>{r.code}</Code> },
+    { key: 'fullName', label: 'Họ tên', sortable: true, render: (r) => <span className="font-medium">BS. {r.fullName}</span> },
+    { key: 'title', label: 'Chức danh', width: 160, render: (r) => r.title || <span className="text-ink-3">—</span> },
+    { key: 'specialtyName', label: 'Chuyên khoa', width: 170, sortable: true },
+    { key: 'phone', label: 'Tài khoản', width: 150, render: (r) => (r.userId ? <span className="num">{fmtPhone(r.phone)}</span> : <DotText tone="yellow">Chưa có tài khoản</DotText>) },
   ],
 };
 
 const CLS = {
   url: '/admin/cls-services', entity: 'Dịch vụ', nameKey: 'name',
-  title: 'Dịch vụ cận lâm sàng', subtitle: 'Danh mục xét nghiệm, chẩn đoán hình ảnh, thăm dò chức năng để bác sĩ chỉ định.',
+  crumb: 'Danh mục', title: 'Dịch vụ cận lâm sàng', subtitle: 'Bác sĩ chọn từ danh mục này khi chỉ định',
   addLabel: 'Thêm dịch vụ', searchPlaceholder: 'Tìm tên, mã, nhóm…', searchKeys: ['name', 'code', 'group', 'place'],
   emptyDesc: 'Thêm dịch vụ để bác sĩ có thể chỉ định cận lâm sàng.',
   activeText: 'Đang cung cấp, bác sĩ chỉ định được', inactiveText: 'Tạm ngừng, ẩn khỏi danh mục chỉ định',
@@ -195,10 +197,10 @@ const CLS = {
     { key: 'place', label: 'Nơi thực hiện', max: 150, placeholder: 'VD: Phòng Xét nghiệm · Tầng 1', hint: 'Hiển thị cho bệnh nhân trên ứng dụng khi được chỉ định.' },
   ],
   columns: [
-    { key: 'code', label: 'Mã', sortable: true, render: (r) => <span className="font-mono text-ink">{r.code}</span> },
-    { key: 'name', label: 'Dịch vụ', sortable: true, render: (r) => <span className="font-semibold">{r.name}</span> },
-    { key: 'group', label: 'Nhóm', sortable: true, render: (r) => <Badge variant="cyan">{r.group}</Badge> },
-    { key: 'place', label: 'Nơi thực hiện', render: (r) => r.place || <span className="text-ink-3">—</span> },
+    { key: 'code', label: 'Mã', width: 80, sortable: true, render: (r) => <Code strong>{r.code}</Code> },
+    { key: 'name', label: 'Dịch vụ', sortable: true, render: (r) => <span className="font-medium">{r.name}</span> },
+    { key: 'group', label: 'Nhóm', width: 170, sortable: true },
+    { key: 'place', label: 'Nơi thực hiện', width: 240, wrap: true, render: (r) => r.place || <span className="text-ink-3">—</span> },
   ],
 };
 

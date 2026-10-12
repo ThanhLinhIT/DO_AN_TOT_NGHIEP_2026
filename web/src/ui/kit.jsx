@@ -62,22 +62,24 @@ export function Kbd({ children, className }) {
 
 /* ---------- Button ---------- */
 const BTN_VARIANT = {
-  primary: 'bg-primary text-white shadow-card hover:bg-primary-hover active:bg-primary-dark',
-  secondary: 'border-line-strong bg-white text-ink shadow-card hover:bg-hover',
+  primary: 'bg-primary text-white hover:bg-primary-hover active:bg-primary-dark',
+  secondary: 'border-line-strong bg-white text-ink hover:bg-hover',
   outline: 'border-primary/40 bg-white text-primary hover:border-primary hover:bg-primary-tint',
+  link: 'h-auto! border-0 px-0! text-primary hover:underline',
   ghost: 'text-primary hover:bg-primary-tint',
-  success: 'bg-success text-white shadow-card hover:bg-success-hover',
-  danger: 'bg-danger text-white shadow-card hover:bg-danger-hover',
+  success: 'bg-success text-white hover:bg-success-hover',
+  danger: 'bg-danger text-white hover:bg-danger-hover',
+  dangerLink: 'h-auto! border-0 px-0! text-danger hover:underline',
   dangerOutline: 'border-danger/40 bg-white text-danger hover:border-danger hover:bg-danger-tint',
   warningOutline: 'border-warning/40 bg-white text-warning hover:border-warning hover:bg-warning-tint',
 };
 const BTN_SIZE = {
-  sm: 'h-8 gap-1.5 px-3 text-[13px]',
-  md: 'h-9 gap-2 px-3.5 text-sm',
+  sm: 'h-7 gap-1.5 px-2.5 text-[13px]',
+  md: 'h-[34px] gap-2 px-3 text-[13.5px]',
   lg: 'h-10 gap-2 px-4 text-sm',
-  xl: 'h-11 gap-2 px-5 text-[15px]',
+  xl: 'h-11 gap-2 px-4 text-[15px]',
 };
-const ICON_SIZE = { sm: 15, md: 16, lg: 17, xl: 18 };
+const ICON_SIZE = { sm: 14, md: 15, lg: 16, xl: 17 };
 
 /** kbd: phím tắt — hiện trong tooltip của trình duyệt, không chiếm chỗ trên nút. */
 export function Button({ variant = 'primary', size = 'md', icon, iconRight, children, loading, full, className, disabled, type = 'button', kbd, title, ...rest }) {
@@ -94,13 +96,13 @@ export function Button({ variant = 'primary', size = 'md', icon, iconRight, chil
   );
 }
 
-export function IconButton({ icon, onClick, tip, danger, size = 32, className, disabled, ...rest }) {
+export function IconButton({ icon, onClick, tip, danger, size = 30, className, disabled, ...rest }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-label={tip} title={tip} {...rest}
       className={cn('inline-flex items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30 disabled:opacity-40',
         danger ? 'text-danger hover:bg-danger-tint' : 'text-ink-3 hover:bg-hover hover:text-ink', className)}
       style={{ width: size, height: size }}>
-      <Icon name={icon} size={17} />
+      <Icon name={icon} size={16} />
     </button>
   );
 }
@@ -127,7 +129,7 @@ export function Field({ label, children, hint, error, required, tip, className, 
     <FieldCtx.Provider value={{ id, invalid: !!error, describedBy: error || hint ? `${id}-desc` : undefined }}>
       <div className={className}>
         {label && (
-          <label htmlFor={id} className="mb-1.5 flex items-center gap-1 text-[13px] font-medium text-ink-2">
+          <label htmlFor={id} className="mb-1 flex items-center gap-1 text-[12.5px] font-medium text-ink-2">
             {label}{required && <span className="text-danger" aria-hidden>*</span>}
             {tip && <Tooltip text={tip}><Icon name="info" size={14} className="text-ink-3" /></Tooltip>}
           </label>
@@ -140,7 +142,7 @@ export function Field({ label, children, hint, error, required, tip, className, 
     </FieldCtx.Provider>
   );
 }
-export const INPUT = 'w-full rounded-md border border-line-strong bg-white text-ink shadow-[0_1px_1px_rgba(0,55,112,.04)] transition-[border-color,box-shadow] duration-100 hover:border-[#b8c4d3] focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15 disabled:bg-canvas disabled:text-ink-3 read-only:bg-canvas';
+export const INPUT = 'w-full rounded-md border border-line-strong bg-white text-ink transition-[border-color,box-shadow] duration-100 hover:border-[#b8c4d3] focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-primary/15 disabled:bg-canvas disabled:text-ink-3 read-only:bg-canvas';
 const INVALID = 'border-danger hover:border-danger focus:border-danger focus:ring-danger/15';
 function useFieldProps(props) {
   const f = useContext(FieldCtx);
@@ -149,18 +151,18 @@ function useFieldProps(props) {
 }
 export function Input({ className, invalid: _i, size, ...props }) {
   const { invalid, ...a } = useFieldProps({ ...props, invalid: _i });
-  return <input {...a} {...props} className={cn(INPUT, size === 'lg' ? 'h-11 px-3.5 text-base' : 'h-9 px-3 text-sm', invalid && INVALID, className)} />;
+  return <input {...a} {...props} className={cn(INPUT, size === 'lg' ? 'h-11 px-3.5 text-base' : 'h-[34px] px-2.5 text-[13.5px]', invalid && INVALID, className)} />;
 }
 export function Textarea({ className, invalid: _i, ...props }) {
   const { invalid, ...a } = useFieldProps({ ...props, invalid: _i });
-  return <textarea {...a} {...props} className={cn(INPUT, 'min-h-[88px] resize-y px-3 py-2 text-sm leading-relaxed', invalid && INVALID, className)} />;
+  return <textarea {...a} {...props} className={cn(INPUT, 'min-h-[80px] resize-y px-2.5 py-2 text-[13.5px] leading-relaxed', invalid && INVALID, className)} />;
 }
 export function Select({ value, onChange, options, placeholder, className, invalid: _i, ...props }) {
   const { invalid, ...a } = useFieldProps({ ...props, invalid: _i });
   return (
     <div className={cn('relative', className)}>
       <select {...a} {...props} value={value} onChange={onChange}
-        className={cn(INPUT, 'h-9 cursor-pointer appearance-none pl-3 pr-9 text-sm', !value && 'text-ink-3', invalid && INVALID)}>
+        className={cn(INPUT, 'h-[34px] cursor-pointer appearance-none pl-2.5 pr-8 text-[13.5px]', !value && 'text-ink-3', invalid && INVALID)}>
         {placeholder && <option value="">{placeholder}</option>}
         {options.map((o) => typeof o === 'string'
           ? <option key={o} value={o}>{o}</option>
@@ -173,8 +175,8 @@ export function Select({ value, onChange, options, placeholder, className, inval
 export function Toggle({ checked, onChange, label }) {
   return (
     <button type="button" role="switch" aria-checked={!!checked} aria-label={label} onClick={() => onChange(!checked)}
-      className={cn('relative h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30', checked ? 'bg-primary' : 'bg-line-strong')}>
-      <span className={cn('block size-5 rounded-full bg-white shadow-card transition-transform', checked && 'translate-x-5')} />
+      className={cn('relative h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30', checked ? 'bg-primary' : 'bg-line-strong')}>
+      <span className={cn('block size-4 rounded-full bg-white transition-transform', checked && 'translate-x-4')} />
     </button>
   );
 }
@@ -199,8 +201,8 @@ const ALERT = {
 export function Alert({ tone = 'info', icon, title, children, className, action }) {
   const [box, ic, icColor] = ALERT[tone];
   return (
-    <div role={tone === 'danger' ? 'alert' : undefined} className={cn('flex items-start gap-3 rounded-lg border px-4 py-3 text-sm text-ink', box, className)}>
-      <Icon name={icon || ic} size={18} strokeWidth={2} className={cn('mt-px shrink-0', icColor)} />
+    <div role={tone === 'danger' ? 'alert' : undefined} className={cn('flex items-start gap-2.5 rounded-md border px-3 py-2 text-[13.5px] text-ink', box, className)}>
+      <Icon name={icon || ic} size={16} strokeWidth={2} className={cn('mt-0.5 shrink-0', icColor)} />
       <div className="min-w-0 flex-1">
         {title && <div className="font-semibold">{title}</div>}
         <div className={cn(title && 'text-ink-2')}>{children}</div>
@@ -268,21 +270,21 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
 
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#0d253d]/40 p-6"
+    <div className="fixed inset-0 z-[1000] flex items-start justify-center bg-[#0d253d]/40 px-6 pt-[10vh]"
       onMouseDown={(e) => { if (e.target === e.currentTarget && dismissible) onClose?.(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined} tabIndex={-1}
-        className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-modal outline-none" style={{ maxWidth: width }}>
+        className="flex max-h-[84vh] w-full flex-col overflow-hidden rounded-lg border border-line bg-white shadow-modal outline-none" style={{ maxWidth: width }}>
         {title && (
-          <div className="flex shrink-0 items-start gap-3 border-b border-line px-6 py-4">
+          <div className="flex shrink-0 items-start gap-3 border-b border-line px-5 py-3">
             <div className="min-w-0 flex-1">
-              <h3 id={titleId} className="text-lg">{title}</h3>
+              <h3 id={titleId} className="text-base">{title}</h3>
               {subtitle && <p className="mt-0.5 text-[13px] text-ink-2">{subtitle}</p>}
             </div>
             {dismissible && <IconButton icon="x" tip="Đóng (Esc)" onClick={onClose} className="-mr-2" />}
           </div>
         )}
-        <div className="modal-body scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="modal-foot flex shrink-0 items-center justify-end gap-2 border-t border-line bg-canvas px-6 py-3">{footer}</div>}
+        <div className="modal-body scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <div className="modal-foot flex shrink-0 items-center justify-end gap-2 border-t border-line bg-canvas px-5 py-2.5">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -310,19 +312,19 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
   }, [open]);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[900] flex justify-end bg-[#0d253d]/30" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
+    <div className="fixed inset-0 z-[900] flex justify-end bg-[#0d253d]/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
       <div ref={ref} role="dialog" aria-modal="true" data-drawer aria-labelledby={titleId} tabIndex={-1}
-        className="flex h-full w-full flex-col bg-white shadow-modal outline-none" style={{ maxWidth: width }}>
-        <div className="flex shrink-0 items-start gap-3 border-b border-line px-6 py-4">
+        className="flex h-full w-full flex-col border-l border-line bg-white shadow-modal outline-none" style={{ maxWidth: width }}>
+        <div className="flex shrink-0 items-start gap-3 border-b border-line px-5 py-3">
           <div className="min-w-0 flex-1">
-            <h3 id={titleId} className="text-lg">{title}</h3>
+            <h3 id={titleId} className="text-base">{title}</h3>
             {subtitle && <div className="mt-0.5 text-[13px] text-ink-2">{subtitle}</div>}
           </div>
           {headerExtra}
           <IconButton icon="x" tip="Đóng (Esc)" onClick={onClose} className="-mr-2" />
         </div>
         <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">{children}</div>
-        {footer && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-canvas px-6 py-3">{footer}</div>}
+        {footer && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-canvas px-5 py-2.5">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -365,14 +367,14 @@ export function ToastHost() {
     return () => window.removeEventListener('app-toast', on);
   }, [dismiss]);
   return createPortal(
-    <div aria-live="polite" className="pointer-events-none fixed right-5 top-5 z-[2000] flex w-[380px] max-w-[calc(100vw-32px)] flex-col gap-2">
+    <div aria-live="polite" className="pointer-events-none fixed bottom-9 right-4 z-[2000] flex w-[360px] max-w-[calc(100vw-32px)] flex-col-reverse gap-2">
       {items.map((t) => {
         const [bar, ic, icColor] = TOAST[t.type] || TOAST.success;
         return (
           <div key={t.id} role={t.type === 'error' ? 'alert' : 'status'}
-            className={cn('pointer-events-auto flex items-start gap-3 rounded-lg border border-line border-l-[3px] bg-white py-3 pl-3.5 pr-2 shadow-pop', bar)}>
-            <Icon name={ic} size={18} strokeWidth={2} className={cn('mt-px shrink-0', icColor)} />
-            <div className="min-w-0 flex-1 text-sm">
+            className={cn('pointer-events-auto flex items-start gap-2.5 rounded-md border border-line border-l-[3px] bg-white py-2.5 pl-3 pr-1.5 shadow-pop', bar)}>
+            <Icon name={ic} size={16} strokeWidth={2} className={cn('mt-0.5 shrink-0', icColor)} />
+            <div className="min-w-0 flex-1 text-[13.5px]">
               {t.title && <div className="font-semibold">{t.title}</div>}
               <div className={t.title ? 'text-ink-2' : 'text-ink'}>{t.msg}</div>
               {t.ref && <div className="mt-1 font-mono text-xs text-ink-3">{t.ref}</div>}
@@ -387,14 +389,19 @@ export function ToastHost() {
 }
 
 /* ---------- Bố cục trang ---------- */
-export function PageHeader({ title, subtitle, actions, back }) {
+/** Tiêu đề trang gọn: 18px, đường dẫn nhỏ phía trên, số liệu tóm tắt bên cạnh, thao tác căn phải. */
+export function PageHeader({ title, subtitle, meta, crumb, actions, back }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+      <div className="flex min-w-0 items-center gap-2">
         {back}
         <div className="min-w-0">
-          <h1 className="text-2xl">{title}</h1>
-          {subtitle && <p className="mt-1 max-w-3xl text-sm text-ink-2">{subtitle}</p>}
+          {crumb && <div className="mb-0.5 text-xs text-ink-3">{crumb}</div>}
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <h1 className="text-lg">{title}</h1>
+            {meta && <span className="text-[13px] text-ink-2">{meta}</span>}
+          </div>
+          {subtitle && <p className="mt-0.5 max-w-3xl text-[13px] text-ink-2">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -402,66 +409,93 @@ export function PageHeader({ title, subtitle, actions, back }) {
   );
 }
 export function Card({ children, className, pad = true, ...rest }) {
-  return <div {...rest} className={cn('rounded-xl border border-line bg-white shadow-card', pad && 'p-5', className)}>{children}</div>;
+  return <div {...rest} className={cn('rounded-md border border-line bg-white', pad && 'p-4', className)}>{children}</div>;
 }
 export function CardHeader({ icon, iconClass, title, children, className }) {
   return (
-    <div className={cn('flex min-h-12 items-center gap-2.5 border-b border-line px-5 py-2', className)}>
-      {icon && <Icon name={icon} size={17} className={cn('text-primary', iconClass)} />}
-      <h3 className="flex-1 text-[15px]">{title}</h3>
+    <div className={cn('flex h-10 shrink-0 items-center gap-2 border-b border-line px-3.5', className)}>
+      {icon && <Icon name={icon} size={15} className={cn('text-ink-3', iconClass)} />}
+      <h3 className="min-w-0 flex-1 truncate text-[13.5px]">{title}</h3>
       {children}
     </div>
   );
 }
-export function SectionTitle({ children, className }) {
-  return <div className={cn('text-sm font-semibold text-ink', className)}>{children}</div>;
-}
-export function SearchInput({ value, onChange, placeholder = 'Tìm kiếm…', className, inputClassName, ...rest }) {
+/** Khối nội dung có thanh tiêu đề 40px — đơn vị bố cục chính của mọi màn. */
+export function Panel({ title, right, children, className, bodyClassName, flush, ...rest }) {
   return (
-    <div className={cn('relative w-72', className)}>
-      <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-      <input type="search" value={value} onChange={onChange} placeholder={placeholder} aria-label={placeholder} {...rest}
-        className={cn(INPUT, 'h-9 pl-9 pr-3 text-sm', inputClassName)} />
+    <section {...rest} className={cn('flex min-w-0 flex-col rounded-md border border-line bg-white', className)}>
+      {(title || right) && (
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3.5">
+          <h3 className="min-w-0 flex-1 truncate text-[13.5px]">{title}</h3>
+          {right}
+        </div>
+      )}
+      <div className={cn('min-h-0 flex-1', !flush && 'p-3.5', bodyClassName)}>{children}</div>
+    </section>
+  );
+}
+export function SectionTitle({ children, className }) {
+  return <div className={cn('text-[13px] font-semibold text-ink', className)}>{children}</div>;
+}
+export function SearchInput({ value, onChange, placeholder = 'Tìm kiếm…', className, inputClassName, inputRef, ...rest }) {
+  return (
+    <div className={cn('relative w-64', className)}>
+      <Icon name="search" size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
+      <input ref={inputRef} type="search" value={value} onChange={onChange} placeholder={placeholder} aria-label={placeholder} {...rest}
+        className={cn(INPUT, 'h-[30px] pl-8 pr-2.5 text-[13px]', inputClassName)} />
     </div>
   );
 }
-export function Tabs({ tabs, active, onChange }) {
+/** Tab gạch chân; số đếm ghi trong ngoặc ngay sau nhãn. */
+export function Tabs({ tabs, active, onChange, className }) {
   return (
-    <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
+    <div role="tablist" className={cn('flex flex-wrap gap-4 border-b border-line', className)}>
       {tabs.map((t) => {
         const on = t.id === active;
         return (
           <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => onChange(t.id)}
-            className={cn('-mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors',
-              on ? 'border-primary text-primary' : 'border-transparent text-ink-2 hover:border-line-strong hover:text-ink')}>
-            {t.icon && <Icon name={t.icon} size={16} />}
+            className={cn('-mb-px inline-flex h-9 shrink-0 items-center gap-1 border-b-2 text-[13.5px] transition-colors',
+              on ? 'border-primary font-semibold text-ink' : 'border-transparent text-ink-2 hover:text-ink')}>
             {t.label}
-            {t.count != null && <span className={cn('num rounded-sm px-1.5 text-xs', on ? 'bg-primary-tint text-primary' : 'bg-[#eef2f6] text-ink-2')}>{t.count}</span>}
+            {t.count != null && <span className={cn('num', on ? 'text-ink-2' : 'text-ink-3')}>({t.count})</span>}
           </button>
         );
       })}
     </div>
   );
 }
-export function EmptyState({ title, desc, action, icon = 'search', compact }) {
+/** Trạng thái trống: một dòng chữ, kèm thao tác nếu có. */
+export function EmptyState({ title, desc, action, compact }) {
   return (
-    <div className={cn('flex flex-col items-center px-6 text-center', compact ? 'py-10' : 'py-14')}>
-      <div className="flex size-11 items-center justify-center rounded-full bg-canvas text-ink-3"><Icon name={icon} size={20} /></div>
-      <h3 className="mt-3 text-[15px]">{title}</h3>
-      {desc && <p className="mt-1 max-w-sm text-sm text-ink-2">{desc}</p>}
-      {action && <div className="mt-4">{action}</div>}
+    <div className={cn('px-4 text-center text-[13px] text-ink-3', compact ? 'py-6' : 'py-10')}>
+      <span className="text-ink-2">{title}</span>{desc && <> — {desc}</>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
 export function Skeleton({ w = '100%', h = 14, className }) {
-  return <div className={cn('skeleton rounded-md', className)} style={{ width: w, height: h }} />;
+  return <div className={cn('skeleton rounded-sm', className)} style={{ width: w, height: h }} />;
 }
 /** Chỉ số dạng ô nhỏ (đếm hàng đợi…). */
 export function Stat({ label, value, tone = 'text-ink', className }) {
   return (
-    <div className={cn('rounded-xl border border-line bg-white px-4 py-3 shadow-card', className)}>
+    <div className={cn('rounded-md border border-line bg-white px-3 py-2', className)}>
       <div className="text-xs text-ink-2">{label}</div>
-      <div className={cn('num mt-0.5 text-2xl font-semibold', tone)}>{value}</div>
+      <div className={cn('num text-xl font-semibold', tone)}>{value}</div>
     </div>
   );
+}
+/** Mã định danh (mã BS, mã lịch hẹn, mã dịch vụ) — chữ đơn cách. */
+export function Code({ children, strong, className }) {
+  return <span className={cn('font-mono text-[12.5px]', strong ? 'font-semibold text-ink' : 'text-ink-2', className)}>{children}</span>;
+}
+/** Chấm màu + chữ — trạng thái nhẹ trong bảng. */
+export function DotText({ tone = 'gray', children }) {
+  const c = { gray: 'bg-ink-3', green: 'bg-success', red: 'bg-danger', yellow: 'bg-[#d4a017]', blue: 'bg-primary', orange: 'bg-orange' }[tone];
+  return <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]"><span className={cn('size-1.5 rounded-full', c)} />{children}</span>;
+}
+/** Nhãn cảnh báo dị ứng trong bảng/hàng đợi; nội dung đầy đủ ở tooltip. */
+export function AllergyTag({ note }) {
+  if (!note) return null;
+  return <span title={`Dị ứng: ${note}`} className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-danger/35 px-1 text-[11px] font-semibold tracking-wide text-danger">DỊ ỨNG</span>;
 }

@@ -11,11 +11,6 @@ const DEMO = import.meta.env.DEV
   ? [{ label: 'Tiếp nhận', phone: '0901111222' }, { label: 'Bác sĩ BS01', phone: '0902222111' }, { label: 'Quản trị', phone: '0900000001' }]
   : [];
 
-const FEATURES = [
-  'Check-in bằng mã QR, cấp số thứ tự tự động',
-  'Phân bác sĩ theo tải thực tế của từng buổi',
-  'Hàng đợi cập nhật thời gian thực cho bác sĩ và bệnh nhân',
-];
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -49,38 +44,19 @@ export default function LoginPage() {
   const checkCaps = (e) => setCaps(e.getModifierState?.('CapsLock'));
 
   return (
-    <div className="flex min-h-screen bg-white">
-      <aside className="hidden w-[42%] max-w-[560px] flex-col justify-between bg-nav p-12 text-white lg:flex">
-        <div className="flex items-center gap-3">
-          <LogoMark size={40} inverse />
-          <div className="leading-tight">
-            <div className="text-base font-semibold">Phòng khám đa khoa</div>
-            <div className="text-xs text-white/60">Hệ thống đặt lịch & hàng đợi khám bệnh</div>
-          </div>
-        </div>
-        <div>
-          <h1 className="text-[32px] font-light leading-tight">Tiếp đón theo lịch hẹn,<br />khám đúng lượt.</h1>
-          <ul className="mt-8 space-y-3 text-sm text-white/80">
-            {FEATURES.map((t) => (
-              <li key={t} className="flex items-start gap-3">
-                <Icon name="check" size={16} strokeWidth={2.2} className="mt-0.5 shrink-0 text-[#5fb0ff]" />{t}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="text-xs text-white/50">© 2026 Phòng khám đa khoa · Hệ thống nội bộ dành cho nhân viên</div>
-      </aside>
+    <div className="flex min-h-screen flex-col bg-canvas">
+      <header className="flex h-11 shrink-0 items-center gap-2 bg-nav px-4 text-white">
+        <LogoMark inverse />
+        <span className="text-[13.5px] font-bold">PK Đa khoa</span>
+        <span className="text-xs text-white/60">· Hệ thống đặt lịch & hàng đợi khám bệnh</span>
+      </header>
 
-      <main className="flex flex-1 items-center justify-center bg-canvas p-6 sm:p-10">
-        <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white p-8 shadow-pop">
-          <div className="mb-6 flex items-center gap-3 lg:hidden">
-            <LogoMark size={32} />
-            <span className="text-sm font-semibold">Phòng khám đa khoa</span>
-          </div>
-          <h2 className="text-2xl">Đăng nhập</h2>
-          <p className="mt-1 text-sm text-ink-2">Dùng số điện thoại và mật khẩu được cấp.</p>
+      <main className="flex flex-1 items-start justify-center px-4 pt-[12vh]">
+        <div className="w-full max-w-[360px] rounded-md border border-line bg-white px-6 py-6">
+          <h1 className="text-lg">Đăng nhập nhân viên</h1>
+          <p className="mt-0.5 text-[13px] text-ink-2">Dùng số điện thoại và mật khẩu được cấp.</p>
 
-          <form onSubmit={submit} noValidate className="mt-6 space-y-4">
+          <form onSubmit={submit} noValidate className="mt-5 space-y-3.5">
             {err && (
               <Alert tone="danger" title={err.title}>
                 {err.message}
@@ -103,12 +79,12 @@ export default function LoginPage() {
               </div>
             </Field>
 
-            <Button type="submit" size="xl" full loading={loading} className="mt-2">{loading ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
+            <Button type="submit" size="lg" full loading={loading} className="mt-1">{loading ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
             <p className="text-center text-xs text-ink-3">Quên mật khẩu hoặc tài khoản bị khóa, vui lòng liên hệ quản trị viên.</p>
           </form>
 
           {DEMO.length > 0 && (
-            <div className="mt-6 border-t border-dashed border-line pt-4 text-xs text-ink-2">
+            <div className="mt-5 border-t border-dashed border-line pt-3.5 text-xs text-ink-2">
               <div className="mb-2">Môi trường phát triển — tài khoản mẫu, mật khẩu <span className="font-mono text-ink">clinic@2026</span></div>
               <div className="flex flex-wrap gap-2">
                 {DEMO.map((d) => (
@@ -122,6 +98,7 @@ export default function LoginPage() {
           )}
         </div>
       </main>
+      <footer className="py-4 text-center text-xs text-ink-3">© 2026 Phòng khám đa khoa · Hệ thống nội bộ dành cho nhân viên</footer>
     </div>
   );
 }

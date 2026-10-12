@@ -31,7 +31,7 @@ export function FileViewer({ fileId, onClose }) {
       subtitle={f ? fmtSize(f.sizeBytes) : 'Đang tải…'}
       footer={<>
         {isPdf && <Button variant="secondary" icon="eye" disabled={!url} onClick={() => window.open(url, '_blank', 'noopener')}>Mở tab mới</Button>}
-        {url && <a href={url} download={f.fileName} className="inline-flex h-9 items-center rounded-md border border-line-strong bg-white px-3.5 text-sm font-medium text-ink no-underline shadow-card hover:bg-hover">Tải về</a>}
+        {url && <a href={url} download={f.fileName} className="inline-flex h-9 items-center rounded-md border border-line-strong bg-white px-3.5 text-sm font-medium text-ink no-underline hover:bg-hover">Tải về</a>}
         <Button onClick={onClose}>Đóng</Button>
       </>}>
       {file.error && <ErrorNotice error={file.error} onRetry={file.reload} />}

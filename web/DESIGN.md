@@ -8,7 +8,7 @@ colors:
   primary-hover: "#0b5aab"
   primary-press: "#094a8c"
   primary-tint: "#eaf3fc"     # nền mục đang chọn, tag xanh
-  nav: "#0a2f57"              # thanh điều hướng trái (navy)
+  nav: "#0a2f57"              # thanh điều hướng ngang trên cùng (navy)
   nav-hover: "#123e6e"
   ink: "#0d253d"              # chữ chính — navy, không dùng đen thuần
   ink-2: "#425466"            # chữ phụ
@@ -24,9 +24,9 @@ colors:
 
 typography:
   family: "Inter (Google Fonts, có tiếng Việt), system-ui"
-  page-title: { size: 24px, weight: 600, letterSpacing: -0.01em }
-  section-title: { size: 16px, weight: 600 }
-  body: { size: 14px, weight: 400, lineHeight: 1.5 }
+  page-title: { size: 18px, weight: 600, letterSpacing: -0.01em }
+  section-title: { size: 13.5px, weight: 600 }      # tiêu đề Panel 40px
+  body: { size: 13.5px, weight: 400, lineHeight: 1.5 }
   label: { size: 13px, weight: 500, color: ink-2 }
   caption: { size: 12px, weight: 400, color: ink-3 }
   numeric: "font-variant-numeric: tabular-nums cho số thứ tự, giờ, số lượng"
@@ -35,12 +35,12 @@ typography:
 rounded:
   tag: 4px
   control: 6px      # nút, ô nhập
-  card: 10px        # thẻ, bảng
-  dialog: 12px
+  card: 6px         # Panel, bảng
+  dialog: 8px
 
 elevation:
-  card: "0 1px 3px rgba(0,55,112,.08)"
-  popover: "0 8px 24px rgba(0,55,112,.12), 0 2px 6px rgba(0,55,112,.06)"
+  card: "none — khối nội dung chỉ dùng viền 1px"
+  popover: "0 8px 24px rgba(0,55,112,.12), 0 2px 6px rgba(0,55,112,.06)"   # chỉ menu, hộp thoại, ngăn kéo
 
 spacing: "lưới 4px; khoảng giữa các nút trong nhóm 8px; padding thẻ 16-20px; khoảng giữa các khối 16-24px"
 ---
@@ -49,24 +49,33 @@ spacing: "lưới 4px; khoảng giữa các nút trong nhóm 8px; padding thẻ 
 
 - **Một màu nhấn.** Xanh `primary` chỉ dùng cho nút chính, liên kết, mục đang chọn và viền focus. Không tô xanh cho mã định danh, tiêu đề hay nền khối lớn.
 - **Màu trạng thái dịu.** Xanh lá, vàng, đỏ, cam chỉ xuất hiện trong tag nhỏ, thông báo và chỉ số bất thường; luôn ở dạng nền nhạt + chữ đậm, không dùng nền đặc.
-- **Không trang trí.** Không gradient, không hình minh họa, không hiệu ứng nhấp nháy. Chiều sâu chỉ bằng viền mảnh và bóng rất nhẹ.
-- **Bo góc vừa phải.** 6px cho nút và ô nhập, 10–12px cho thẻ và hộp thoại. Tag 4px. Không dùng nút hình viên thuốc.
-- **Bố cục chặt.** Nút trong cùng nhóm cách nhau 8px. Nhãn 13px nằm trên ô nhập. Bảng dòng cao 48px.
+- **Không trang trí.** Không gradient, không hình minh họa, không avatar chữ cái trong danh sách, không khung chú thích dài. Khối nội dung phẳng, chỉ viền 1px; bóng chỉ dùng cho menu, hộp thoại, ngăn kéo.
+- **Bo góc nhỏ.** 6px cho nút, ô nhập, Panel, bảng; 8px cho hộp thoại. Tag 4px. Không dùng nút hình viên thuốc.
+- **Bố cục chặt, kiểu phần mềm nghiệp vụ.** Bảng dày đặc (đầu bảng 34px, dòng 38px, chữ 13.5px) thay cho danh sách thẻ. Nhãn 12.5px nằm trên ô nhập. Trạng thái trống là một dòng chữ.
 - **Chữ navy.** `ink` #0d253d cho nội dung chính; chữ phụ `ink-2`; không dùng #000.
 
 ## Thành phần (src/ui/kit.jsx)
 
 | Thành phần | Quy cách |
 |---|---|
-| Button | cao 32/36/40/44px, bo 6px, chữ 14px medium. `primary` nền xanh; `secondary` nền trắng viền `hairline-input`; `outline` viền xanh chữ xanh; `ghost` chỉ chữ; `danger` nền đỏ |
-| Input / Select / Textarea | nền trắng, viền `hairline-input`, bo 6px, focus viền xanh + vòng 3px xanh 15% |
-| Card | nền trắng, viền `hairline`, bo 10px, bóng `card`; tiêu đề thẻ 15px semibold, ngăn cách bằng đường kẻ |
-| DataTable | đầu bảng nền `canvas`, chữ 12px semibold `ink-2`; dòng 48px, kẻ `hairline`, hover `canvas` |
-| Tag (Badge) | bo 4px, chữ 12px medium, nền nhạt theo trạng thái |
-| Alert | bo 8px, nền nhạt + viền nhạt cùng tông, biểu tượng màu trạng thái |
-| Toast | thẻ trắng, bóng `popover`, vạch trái 3px theo loại, có mã lỗi để tra cứu |
-| Modal | bo 12px, tiêu đề 18px semibold, chân hộp thoại nền `canvas`, nút căn phải |
-| Điều hướng | thanh trái nền `nav`, chữ trắng 80%; mục chọn nền trắng 12% + vạch xanh nhạt |
+| Button | cao 28/34/40/44px, bo 6px, không bóng. `primary`, `secondary`, `outline`, `ghost`, `danger`; `link`/`dangerLink` cho thao tác trong dòng bảng ("Sửa", "Khóa") |
+| Input / Select / Textarea | cao 34px, nền trắng, viền `hairline-input`, bo 6px, focus viền xanh + vòng 3px xanh 15% |
+| Panel | khối chính của mọi màn: viền `hairline`, bo 6px, thanh tiêu đề 40px (tiêu đề trái, tab/ô tìm/thao tác phải) |
+| DataTable | đầu bảng 34px nền `#f4f7fa` dính trên; dòng 38px; dòng đang chọn nền `primary-tint` + vạch trái 3px; `bare` khi đặt trong Panel, `fill` để tự cuộn |
+| Tabs | gạch chân 2px, số đếm ghi trong ngoặc: `Chờ khám (4)` |
+| Tag / DotText | Tag bo 4px nền nhạt; trạng thái trong bảng dùng chấm màu + chữ (`DotText`); `AllergyTag` viền đỏ "DỊ ỨNG" |
+| Drawer | ngăn kéo phải 420–520px cho thêm/sửa — vẫn thấy danh sách phía sau |
+| Modal | chỉ dùng cho xác nhận và chọn nhanh; đặt cách đỉnh 10vh, bo 8px, tiêu đề 16px |
+| Toast | góc dưới phải, phía trên thanh trạng thái; vạch trái 3px theo loại, có mã lỗi |
+| Điều hướng | thanh ngang 44px nền `nav`; nhóm chức năng quản trị là menu thả xuống; bác sĩ có tab bệnh nhân đang mở (tối đa 6) |
+| Thanh trạng thái | 26px dưới đáy: người dùng/quầy, trạng thái kết nối realtime, phím tắt của màn hiện tại |
+
+## Bố cục theo màn
+
+- **Check-in:** thanh công cụ dính trên (ô quét F2, Check-in, Camera F4); dải đỏ báo lỗi ngay dưới; bảng lịch hẹn chờ / đã check-in; cột phải xem trước phiếu in nhiệt 80mm.
+- **Hàng đợi bác sĩ:** thanh "đang phục vụ" (đang khám / đã gọi + thao tác) và nút Gọi số tiếp theo (F9); bảng 3 tab Chờ khám / Đang làm CLS / Đã xử lý, cột "Đã chờ" đổi màu theo phút.
+- **Khám bệnh:** dải thông tin bệnh nhân cố định (số, họ tên in hoa, cảnh báo dị ứng); 3 cột mục lục · phiếu khám đánh số · hồ sơ và tiền sử; thanh thao tác cố định dưới (Lưu nháp Ctrl+S, Gửi chỉ định CLS, Hoàn tất); Esc về hàng đợi.
+- **Quản trị:** tiêu đề gọn + đường dẫn nhóm; Panel có tab và ô tìm; sửa bằng ngăn kéo; lịch trực là một bảng ma trận chuyên khoa × buổi × ngày; chuyển hàng đợi dạng bảng bác sĩ + hàng đợi chi tiết; cấu hình là bảng tham số.
 
 ## Thông báo lỗi
 

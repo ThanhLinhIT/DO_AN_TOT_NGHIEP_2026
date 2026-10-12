@@ -1,91 +1,72 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Icon } from '../../ui/Icon.jsx';
-import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Skeleton, StatusBadge, Tooltip, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { AllergyTag, Button, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
+import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useHotkey, useLoad, useNow } from '../../lib/hooks.js';
 import { useQueueHub } from '../../lib/useQueueHub.js';
-import { ageGender, fmtDate, fmtTime, fmtWait, minutesSince, queueNo, SESSION_LABEL } from '../../lib/format.js';
+import { ageGender, fmtDate, fmtTime, minutesSince, queueNo, SESSION_LABEL } from '../../lib/format.js';
 import { CLSSlipModal } from './cls.jsx';
 
 const who = (v) => ageGender(v.patientAge, v.patientGender);
 
-function AllergyFlag({ note }) {
-  if (!note) return null;
-  return <Tooltip text={`Dị ứng: ${note}`}><Badge variant="red" icon="warning" size="sm">Dị ứng</Badge></Tooltip>;
-}
-
-/** Ô trạng thái bàn khám: số thứ tự + bệnh nhân + thao tác; viền trái theo trạng thái. */
-function CallPanel({ tone, label, number, v, meta, children }) {
+/** Thanh "đang phục vụ": người đang khám / đã gọi, thao tác tương ứng và nút gọi số tiếp theo. */
+function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCall, onOpen, onArrived, onAbsent, onLeave }) {
+  const v = examining || called;
+  const tone = examining
+    ? ['bg-[#f1f9fb] shadow-[inset_3px_0_0_var(--color-accent)]', 'text-accent', 'ĐANG KHÁM']
+    : called ? ['bg-warning-tint shadow-[inset_3px_0_0_var(--color-warning)]', 'text-warning', 'ĐÃ GỌI · CHỜ VÀO PHÒNG'] : ['bg-white', 'text-ink-3', ''];
+  const why = examining ? `Hoàn tất hoặc chuyển chờ KQ CLS cho số ${queueNo(examining.queueNumber)} trước khi gọi người tiếp theo`
+    : called ? 'Xác nhận có mặt hoặc vắng mặt trước' : onLeave ? 'Bạn đang được đánh dấu nghỉ buổi này' : 'Không còn người chờ';
   return (
-    <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4', tone)}>
-      <div className="num flex size-16 flex-col items-center justify-center rounded-xl bg-white text-[34px] font-light leading-none text-primary-dark shadow-card ring-1 ring-line">{queueNo(number)}</div>
-      <div className="min-w-0 flex-1">
-        <div className="text-xs font-medium text-ink-2">{label}</div>
-        <div className="mt-0.5 flex items-center gap-2"><span className="truncate text-lg font-semibold">{v.patientName}</span><AllergyFlag note={v.allergyNote} /></div>
-        <div className="text-[13px] text-ink-2">{meta}</div>
+    <div className="mb-3 flex items-stretch overflow-hidden rounded-md border border-line bg-white">
+      <div className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5', tone[0])}>
+        {v ? (
+          <>
+            <div className="num text-[34px] font-light leading-none tracking-tight">{queueNo(v.queueNumber)}</div>
+            <div className="min-w-0 flex-1">
+              <div className={cn('text-[11px] font-semibold tracking-wider', tone[1])}>{tone[2]}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-base font-semibold">{v.patientName}</span>
+                {who(v) && <span className="text-[13px] text-ink-2">{who(v)}</span>}
+                <AllergyTag note={v.allergyNote} />
+                {v.returnedFromCls && <span className="text-xs font-medium text-orange">Khám lần 2 · đã có KQ CLS</span>}
+                {called && v.absentCount > 0 && <span className="text-[12.5px] font-semibold text-danger">đã vắng {v.absentCount}/{absentLimit}</span>}
+                <span className="num text-xs text-ink-3">{examining ? `vào khám ${fmtTime(v.startedAt)}` : `gọi lúc ${fmtTime(v.calledAt)}`}</span>
+              </div>
+            </div>
+            {examining
+              ? <Button onClick={() => onOpen(examining)}>Mở bệnh án</Button>
+              : <div className="flex gap-2">
+                  <Button variant="success" icon="check" loading={busy === 'confirm'} disabled={!!busy} onClick={onArrived}>Có mặt — vào khám</Button>
+                  <Button variant="dangerOutline" disabled={!!busy} onClick={onAbsent}>Vắng mặt</Button>
+                </div>}
+          </>
+        ) : (
+          <div className="text-[13.5px] text-ink-2">
+            Chưa có bệnh nhân trong phòng.
+            {next && <> Tiếp theo: <b className="num text-ink">{queueNo(next.queueNumber)}</b> <b className="font-semibold text-ink">{next.patientName}</b></>}
+          </div>
+        )}
       </div>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      <div className="flex items-center border-l border-line bg-subtle px-3.5">
+        <Button size="lg" icon="bell" kbd="F9" disabled={!canCall || !!busy} loading={busy === 'call'} onClick={onCall}
+          title={canCall ? 'Phím tắt: F9' : why}>Gọi số tiếp theo</Button>
+      </div>
     </div>
   );
 }
 
-/** Một dòng trong hàng đợi chờ. */
-function WaitingRow({ v, index, now, nearTurn, absentLimit }) {
-  const mins = minutesSince(v.queuedAt, now);
-  return (
-    <li className={cn('flex items-center gap-3 px-5 py-3', index === 0 && 'bg-primary-tint/50')}>
-      <span className="num w-9 text-lg font-semibold text-primary-dark">{queueNo(v.queueNumber)}</span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate text-sm font-semibold">{v.patientName}</span>
-          <AllergyFlag note={v.allergyNote} />
-          {v.returnedFromCls && <Badge variant="orange" icon="cls" size="sm">Đã có KQ CLS</Badge>}
-          {v.absentCount > 0 && <Badge variant="yellow" size="sm">Vắng {v.absentCount}/{absentLimit}</Badge>}
-        </div>
-        <div className="mt-0.5 text-xs text-ink-2">
-          {[who(v), v.returnedFromCls ? `quay lại ${fmtTime(v.queuedAt)}` : `check-in ${fmtTime(v.checkedInAt)}`].filter(Boolean).join(' · ')}
-          {nearTurn && v.nearTurnNotified && ' · đã báo sắp đến lượt'}
-        </div>
-      </div>
-      <div className="text-right">
-        <div className={cn('num text-[13px] font-semibold', mins >= 45 ? 'text-danger' : mins >= 25 ? 'text-warning' : 'text-ink-2')}>{fmtWait(v.queuedAt, now)}</div>
-        <div className="text-[11px] text-ink-3">đang chờ</div>
-      </div>
-    </li>
-  );
-}
-
-/** Bệnh nhân đang đi làm CLS — không tính vào hàng đợi. */
-function ClsRow({ v, now, onReturn, onSlip }) {
-  return (
-    <li className="px-4 py-3">
-      <div className="flex items-center gap-3">
-        <span className="num w-8 text-lg font-semibold text-orange">{queueNo(v.queueNumber)}</span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5"><span className="truncate text-sm font-semibold">{v.patientName}</span><AllergyFlag note={v.allergyNote} /></div>
-          <div className="text-xs text-ink-2">{v.clsOrders.length} dịch vụ · gửi {fmtTime(v.clsOrderedAt)} · {fmtWait(v.clsOrderedAt, now)}</div>
-        </div>
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-1 pl-11">
-        {v.clsOrders.map((o) => <Badge key={o.id} size="sm">{o.name}</Badge>)}
-      </div>
-      <div className="mt-2 flex gap-2 pl-11">
-        <Button size="sm" variant="ghost" onClick={() => onSlip(v)}>Xem chỉ định</Button>
-        <Button size="sm" variant="outline" onClick={() => onReturn(v)}>Đưa về hàng đợi</Button>
-      </div>
-    </li>
-  );
-}
+const waitTone = (m) => (m >= 45 ? 'text-danger' : m >= 25 ? 'text-warning' : 'text-ink-2');
 
 export default function QueuePage() {
   const navigate = useNavigate();
   const queue = useLoad(() => api.get('/doctor/queue'));
   const [busy, run] = useAction();
+  const [tab, setTab] = useState('waiting');
   const [absentTarget, setAbsentTarget] = useState(null);
   const [returnTarget, setReturnTarget] = useState(null);
   const [slipTarget, setSlipTarget] = useState(null);
-  const [showDone, setShowDone] = useState(false);
   const now = useNow(30_000);
 
   // Check-in mới / quản trị chuyển hàng đợi / bệnh nhân quay lại từ CLS → cập nhật ngay, không cần tải lại trang
@@ -93,15 +74,15 @@ export default function QueuePage() {
 
   const q = queue.data;
   const canCall = q && !q.examining && !q.called && q.waiting.length > 0 && !q.isOnLeave;
-  useHotkey('F2', () => { if (canCall && !busy) callNext(); }, { allowInInput: true, enabled: !!q });
+  useHotkey('F9', () => { if (canCall && !busy) callNext(); }, { allowInInput: true, enabled: !!q });
 
   if (!q) {
     return (
       <div>
-        <h1 className="mb-6 text-2xl">Hàng đợi của tôi</h1>
+        <PageHeader title="Hàng đợi của tôi" />
         {queue.error
           ? <ErrorNotice error={queue.error} onRetry={queue.reload} />
-          : <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"><Skeleton h={320} /><Skeleton h={320} /></div>}
+          : <div className="space-y-3"><Skeleton h={58} /><Skeleton h={320} /></div>}
       </div>
     );
   }
@@ -142,101 +123,78 @@ export default function QueuePage() {
   const skippedCount = finished.filter((v) => v.status === 'Skipped').length;
   const sessionText = q.session ? `Buổi ${SESSION_LABEL[q.session].toLowerCase()} ${fmtDate(q.date)}` : `${fmtDate(q.date)} · ngoài giờ khám`;
 
+  const waitCols = [
+    { key: 'pos', label: '#', width: 40, render: (v) => <span className="num text-ink-3">{waiting.indexOf(v) + 1}</span> },
+    { key: 'queueNumber', label: 'STT', width: 60, render: (v) => <span className="num font-bold">{queueNo(v.queueNumber)}</span> },
+    { key: 'patientName', label: 'Họ tên', render: (v) => <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span><AllergyTag note={v.allergyNote} /></span> },
+    { key: 'ag', label: 'Tuổi · Giới', width: 110, render: (v) => <span className="text-ink-2">{who(v) || '—'}</span> },
+    { key: 'queuedAt', label: 'Vào hàng', width: 84, render: (v) => <span className="num">{fmtTime(v.queuedAt)}</span> },
+    { key: 'wait', label: 'Đã chờ', width: 76, align: 'right', render: (v) => {
+      const m = minutesSince(v.queuedAt, now);
+      return <span className={cn('num font-semibold', waitTone(m))}>{m}′</span>;
+    } },
+    { key: 'note', label: 'Ghi chú', width: 240, render: (v) => {
+      const notes = [];
+      if (v.returnedFromCls) notes.push(<span key="r" className="text-orange">Đã có KQ CLS</span>);
+      if (v.absentCount > 0) notes.push(<span key="a" className="text-warning">Vắng {v.absentCount}/{absentLimit}</span>);
+      if (waiting.indexOf(v) < nearTurnThreshold && v.nearTurnNotified) notes.push(<span key="n" className="text-ink-3">đã báo sắp đến lượt</span>);
+      return notes.length ? <span className="inline-flex gap-2 text-[12.5px]">{notes}</span> : null;
+    } },
+  ];
+  const clsCols = [
+    { key: 'queueNumber', label: 'STT', width: 60, render: (v) => <span className="num font-bold">{queueNo(v.queueNumber)}</span> },
+    { key: 'patientName', label: 'Họ tên', width: 190, render: (v) => <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span><AllergyTag note={v.allergyNote} /></span> },
+    { key: 'slip', label: 'Mã chỉ định', width: 140, render: (v) => <Code>{v.clsSlipNo || '—'}</Code> },
+    { key: 'orders', label: 'Dịch vụ', wrap: true, render: (v) => <span className="text-[13px] text-ink-2">{v.clsOrders.map((o) => o.name).join(', ')}</span> },
+    { key: 'at', label: 'Gửi lúc', width: 110, render: (v) => <span className="num">{fmtTime(v.clsOrderedAt)} <span className="text-ink-3">({minutesSince(v.clsOrderedAt, now)}′)</span></span> },
+    { key: 'act', label: '', width: 190, align: 'right', render: (v) => (
+      <span className="inline-flex gap-3" onClick={(e) => e.stopPropagation()}>
+        <Button variant="link" size="sm" onClick={() => setSlipTarget(v)}>Chi tiết</Button>
+        <Button variant="link" size="sm" onClick={() => setReturnTarget(v)}>Đưa về hàng đợi</Button>
+      </span>
+    ) },
+  ];
+  const doneCols = [
+    { key: 'queueNumber', label: 'STT', width: 60, render: (v) => <span className="num font-bold text-ink-2">{queueNo(v.queueNumber)}</span> },
+    { key: 'patientName', label: 'Họ tên', render: (v) => <span className="font-medium">{v.patientName}</span> },
+    { key: 'ag', label: 'Tuổi · Giới', width: 110, render: (v) => <span className="text-ink-2">{who(v) || '—'}</span> },
+    { key: 'completedAt', label: 'Kết thúc', width: 90, render: (v) => <span className="num">{fmtTime(v.completedAt)}</span> },
+    { key: 'status', label: 'Kết quả', width: 140, render: (v) => <StatusBadge map="visit" value={v.status} size="sm" /> },
+    { key: 'act', label: '', width: 90, align: 'right', render: (v) => v.status === 'Done' && <Button variant="link" size="sm" onClick={(e) => { e.stopPropagation(); openExam(v); }}>Xem phiếu</Button> },
+  ];
+
   return (
     <div>
-      {/* Tiêu đề + chỉ số nhanh */}
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl">Hàng đợi của tôi</h1>
-          <p className="mt-1 text-sm text-ink-2">BS. {q.doctorName} · {q.specialtyName} · {sessionText}</p>
+      <PageHeader title="Hàng đợi của tôi" meta={`BS. ${q.doctorName} · ${q.specialtyName} · ${sessionText}`}
+        actions={<span className="text-[13px] text-ink-2">
+          Chờ <b className="num text-ink">{waiting.length}</b> · CLS <b className="num text-ink">{waitingCls.length}</b> · Hoàn tất <b className="num text-ink">{doneCount}</b> · Bỏ lượt <b className="num text-ink">{skippedCount}</b>
+        </span>} />
+
+      {q.isOnLeave && (
+        <div className="mb-3 rounded-md border border-warning/25 bg-warning-tint px-3 py-2 text-[13px]">
+          <b className="font-semibold text-warning">Bạn đang được đánh dấu nghỉ buổi này.</b> Quản trị viên đã chuyển hàng đợi; hệ thống không phân thêm bệnh nhân cho bạn.
         </div>
-        <dl className="flex overflow-hidden rounded-xl border border-line bg-white shadow-card">
-          {[['Đang chờ', waiting.length, 'text-primary'], ['Chờ KQ CLS', waitingCls.length, 'text-orange'], ['Hoàn tất', doneCount, 'text-success'], ['Bỏ lượt', skippedCount, 'text-danger']].map(([l, n, c], i) => (
-            <div key={l} className={cn('min-w-24 px-4 py-2', i > 0 && 'border-l border-line')}>
-              <dt className="text-xs text-ink-2">{l}</dt>
-              <dd className={cn('num text-2xl font-semibold leading-8', c)}>{n}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      )}
 
-      {q.isOnLeave && <Alert tone="warning" className="mb-4" title="Bạn đang được đánh dấu nghỉ buổi này">Quản trị viên đã chuyển hàng đợi; hệ thống không phân thêm bệnh nhân cho bạn.</Alert>}
+      <ServingBar examining={examining} called={called} next={waiting[0]} absentLimit={absentLimit} canCall={canCall} busy={busy} onLeave={q.isOnLeave}
+        onCall={callNext} onOpen={openExam} onArrived={confirmArrived} onAbsent={() => setAbsentTarget(called)} />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
-          {/* Bảng điều khiển gọi bệnh nhân */}
-          <Card pad={false}>
-            {examining ? (
-              <CallPanel tone="bg-primary-tint" label="Đang khám" number={examining.queueNumber} v={examining}
-                meta={[who(examining), examining.returnedFromCls ? 'khám lần 2 — đọc kết quả CLS' : `vào khám ${fmtTime(examining.startedAt)}`].filter(Boolean).join(' · ')}>
-                <Button size="lg" icon="edit" onClick={() => openExam(examining)}>Mở phiếu khám</Button>
-              </CallPanel>
-            ) : called ? (
-              <CallPanel tone="bg-warning-tint" label="Đã gọi — chờ bệnh nhân vào phòng" number={called.queueNumber} v={called}
-                meta={<>{who(called)} · gọi lúc {fmtTime(called.calledAt)}{called.absentCount > 0 && <b className="font-semibold text-warning"> · đã vắng {called.absentCount}/{absentLimit} lần</b>}</>}>
-                <Button variant="dangerOutline" size="lg" disabled={!!busy} onClick={() => setAbsentTarget(called)}>Không có mặt</Button>
-                <Button size="lg" icon="check" loading={busy === 'confirm'} disabled={!!busy} onClick={confirmArrived}>Bệnh nhân đã vào, bắt đầu khám</Button>
-              </CallPanel>
-            ) : waiting.length ? (
-              <CallPanel tone="" label="Bệnh nhân tiếp theo" number={waiting[0].queueNumber} v={waiting[0]}
-                meta={<>{who(waiting[0])}{waiting[0].returnedFromCls && ' · đã có KQ CLS'}</>}>
-                <Button size="lg" icon="bell" kbd="F2" disabled={!canCall || !!busy} loading={busy === 'call'} onClick={callNext}>Gọi bệnh nhân tiếp theo</Button>
-              </CallPanel>
-            ) : (
-              <div className="flex flex-wrap items-center gap-4 px-5 py-4">
-                <p className="flex-1 text-sm text-ink-2">Không có bệnh nhân nào đang chờ.</p>
-                <Button size="lg" icon="bell" disabled>Gọi bệnh nhân tiếp theo</Button>
-              </div>
-            )}
-            {(examining || called) && waiting.length > 0 && (
-              <div className="border-t border-line bg-subtle px-4 py-2 text-xs text-ink-2">
-                {examining ? `Hoàn tất hoặc chuyển chờ kết quả CLS cho số ${queueNo(examining.queueNumber)} để gọi người tiếp theo.` : 'Xác nhận có mặt hoặc đánh dấu vắng mặt để gọi người tiếp theo.'}
-              </div>
-            )}
-          </Card>
-
-          {/* Danh sách chờ */}
-          <Card pad={false}>
-            <CardHeader title="Đang chờ khám"><Badge>{waiting.length}</Badge></CardHeader>
-            {waiting.length === 0
-              ? <EmptyState compact icon="users" title="Hàng đợi trống" desc="Bệnh nhân check-in tại quầy tiếp nhận sẽ xuất hiện ở đây ngay lập tức." />
-              : <ol className="divide-y divide-line">{waiting.map((v, i) => <WaitingRow key={v.id} v={v} index={i} now={now} nearTurn={i < nearTurnThreshold} absentLimit={absentLimit} />)}</ol>}
-          </Card>
+      <section className="rounded-md border border-line bg-white">
+        <div className="flex h-10 items-center border-b border-line px-3.5">
+          <Tabs className="border-b-0" active={tab} onChange={setTab} tabs={[
+            { id: 'waiting', label: 'Chờ khám', count: waiting.length },
+            { id: 'cls', label: 'Đang làm CLS', count: waitingCls.length },
+            { id: 'done', label: 'Đã xử lý', count: finished.length },
+          ]} />
         </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <Card pad={false}>
-            <CardHeader title="Đang làm cận lâm sàng"><Badge>{waitingCls.length}</Badge></CardHeader>
-            {waitingCls.length === 0
-              ? <p className="px-5 py-6 text-center text-sm text-ink-3">Không có bệnh nhân nào đang chờ kết quả.</p>
-              : <ul className="divide-y divide-line">{waitingCls.map((v) => <ClsRow key={v.id} v={v} now={now} onReturn={setReturnTarget} onSlip={setSlipTarget} />)}</ul>}
-          </Card>
-
-          <Card pad={false}>
-            <button type="button" onClick={() => setShowDone((s) => !s)} aria-expanded={showDone}
-              className="flex min-h-12 w-full items-center gap-2 rounded-xl px-5 py-2 text-left hover:bg-canvas">
-              <h3 className="flex-1 text-[15px]">Đã xử lý trong buổi</h3>
-              <Badge>{finished.length}</Badge>
-              <Icon name="chevronDown" size={16} className={cn('text-ink-2 transition-transform', showDone && 'rotate-180')} />
-            </button>
-            {showDone && (finished.length === 0
-              ? <p className="border-t border-line px-5 py-6 text-center text-sm text-ink-3">Chưa có lượt nào.</p>
-              : <ul className="divide-y divide-line border-t border-line">
-                {finished.map((v) => (
-                  <li key={v.id}>
-                    <button type="button" disabled={v.status !== 'Done'} onClick={() => openExam(v)}
-                      className="flex w-full items-center gap-3 px-4 py-2.5 text-left enabled:hover:bg-hover">
-                      <span className="num w-8 text-ink-2">{queueNo(v.queueNumber)}</span>
-                      <span className="min-w-0 flex-1 truncate text-sm">{v.patientName}</span>
-                      <span className="num text-xs text-ink-3">{fmtTime(v.completedAt)}</span>
-                      <StatusBadge map="visit" value={v.status} size="sm" />
-                    </button>
-                  </li>
-                ))}
-              </ul>)}
-          </Card>
-        </div>
-      </div>
+        {tab === 'waiting'
+          ? <DataTable bare columns={waitCols} rows={waiting} rowClassName={(v) => waiting[0] === v && 'bg-[#f7fbff]'}
+              empty={<EmptyState title="Không có bệnh nhân đang chờ" desc="bệnh nhân check-in tại quầy sẽ xuất hiện ngay." />} />
+          : tab === 'cls'
+            ? <DataTable bare columns={clsCols} rows={waitingCls} empty={<EmptyState title="Không có bệnh nhân đang làm cận lâm sàng" />} />
+            : <DataTable bare columns={doneCols} rows={finished} onRowClick={(v) => v.status === 'Done' && openExam(v)}
+                empty={<EmptyState title="Chưa có lượt nào kết thúc trong buổi" />} />}
+      </section>
 
       <ConfirmDialog open={!!absentTarget} onClose={() => setAbsentTarget(null)} onConfirm={markAbsent} busy={busy === 'absent'}
         tone={lastAbsent ? 'danger' : 'warning'} title="Bệnh nhân không có mặt?"

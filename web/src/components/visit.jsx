@@ -31,7 +31,7 @@ export function VitalsGrid({ exam, className }) {
         const val = vitalValue(exam, v.key);
         const bad = v.warn?.(v.key === 'bp' ? null : Number(val), exam);
         return (
-          <div key={v.key} className={cn('rounded-lg border px-3 py-2', bad ? 'border-danger/30 bg-danger-tint' : 'border-line bg-subtle')}>
+          <div key={v.key} className={cn('rounded-md border px-3 py-2', bad ? 'border-danger/30 bg-danger-tint' : 'border-line bg-subtle')}>
             <div className="text-[11px] font-semibold text-ink-3">{v.label}</div>
             <div className={cn('num text-[17px] font-semibold', bad ? 'text-danger' : 'text-ink')}>
               {v.fmt ? v.fmt(val) : val}<span className="ml-1 text-xs font-medium text-ink-2">{v.unit}</span>
@@ -57,7 +57,7 @@ export function FileLink({ f, onRemove }) {
   const [viewing, setViewing] = useState(false);
   const isPdf = /pdf/i.test(f.contentType || f.fileName);
   return (
-    <div className="rounded-lg flex items-center gap-3 border border-line bg-subtle px-3 py-2">
+    <div className="rounded-md flex items-center gap-3 border border-line bg-subtle px-3 py-2">
       <div className={cn('flex size-8 shrink-0 items-center justify-center text-[10px] font-semibold', isPdf ? 'bg-danger-tint text-danger' : 'bg-primary-tint text-primary')}>
         {isPdf ? 'PDF' : 'ẢNH'}
       </div>
@@ -107,7 +107,7 @@ export function VisitDetailView({ v }) {
       </section>
       <Block title="Kết luận">{e.conclusion && <span className="font-semibold">{e.conclusion}</span>}</Block>
       <Block title="Lời dặn">{e.advice}</Block>
-      <Block title="Đơn thuốc">{e.prescription && <span className="rounded-lg block border border-line bg-subtle px-3 py-2 font-mono text-[13px]">{e.prescription}</span>}</Block>
+      <Block title="Đơn thuốc">{e.prescription && <span className="rounded-md block border border-line bg-subtle px-3 py-2 font-mono text-[13px]">{e.prescription}</span>}</Block>
       {e.recheckDate && (
         <Alert tone="info" icon="calendar" title={`Hẹn tái khám ${fmtDate(e.recheckDate)}`}>{e.recheckNote}</Alert>
       )}

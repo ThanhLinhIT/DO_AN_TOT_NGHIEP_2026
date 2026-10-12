@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Modal, PageHeader, SearchInput, Select, Tabs, showToast, ErrorNotice } from '../../ui/kit.jsx';
+import { Button, Code, ConfirmDialog, Drawer, EmptyState, Field, Input, PageHeader, SearchInput, Select, Tabs, showToast, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable, ActiveCell } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
 import { fmtDate, fmtPhone, ROLE_LABEL } from '../../lib/format.js';
 import { useAuth } from '../../lib/auth.jsx';
 
-const ROLE_VARIANT = { Admin: 'violet', Reception: 'blue', Doctor: 'green' };
 const MIN_PASSWORD = 8;
 // Bỏ ký tự dễ nhầm khi đọc cho nhân viên (0/O, 1/l/I)
 const PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -59,11 +58,11 @@ function AccountModal({ open, onClose, edit, doctors, onSaved }) {
   }
 
   return (
-    <Modal open={open} onClose={onClose} width={500}
-      title={edit ? 'Sửa tài khoản nhân viên' : 'Tạo tài khoản nhân viên'} subtitle="Nhân viên đăng nhập bằng số điện thoại và mật khẩu"
-      footer={<><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button loading={saving} icon="check" onClick={submit}>{edit ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button></>}>
-      {serverErr && <ErrorNotice error={serverErr} className="mb-4" />}
-      <div className="space-y-4">
+    <Drawer open={open} onClose={onClose} width={440}
+      title={edit ? 'Sửa tài khoản nhân viên' : 'Tạo tài khoản nhân viên'} subtitle={edit ? `${edit.fullName} · ${fmtPhone(edit.phone)}` : 'Nhân viên đăng nhập bằng số điện thoại và mật khẩu'}
+      footer={<><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button loading={saving} onClick={submit}>{edit ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button></>}>
+      <div className="space-y-3.5 p-5">
+        {serverErr && <ErrorNotice error={serverErr} />}
         <Field label="Họ và tên" required error={err.fullName}><Input value={f.fullName || ''} onChange={set('fullName')} maxLength={120} placeholder="VD: Nguyễn Thị Hoa" /></Field>
         <Field label="Số điện thoại đăng nhập" required error={err.phone}><Input value={f.phone || ''} onChange={set('phone')} inputMode="tel" placeholder="09xxxxxxxx" /></Field>
         <Field label="Vai trò" required hint={edit ? 'Không đổi được vai trò sau khi tạo.' : undefined}>
@@ -87,7 +86,7 @@ function AccountModal({ open, onClose, edit, doctors, onSaved }) {
           </div>
         </Field>
       </div>
-    </Modal>
+    </Drawer>
   );
 }
 
@@ -125,39 +124,37 @@ export default function AccountsPage() {
   }
 
   const columns = [
-    { key: 'fullName', label: 'Nhân viên', sortable: true, render: (r) => (
-      <div className="flex items-center gap-3">
-        <Avatar name={r.fullName} size={34} />
-        <div><div className="font-semibold">{r.role === 'Doctor' ? 'BS. ' : ''}{r.fullName}</div><div className="num text-xs text-ink-2">{fmtPhone(r.phone)}</div></div>
-      </div>
-    ) },
-    { key: 'role', label: 'Vai trò', sortable: true, render: (r) => <Badge variant={ROLE_VARIANT[r.role]}>{ROLE_LABEL[r.role]}</Badge> },
+    { key: 'fullName', label: 'Họ tên', sortable: true, render: (r) => <span className="font-medium">{r.role === 'Doctor' ? 'BS. ' : ''}{r.fullName}</span> },
+    { key: 'phone', label: 'Số điện thoại', width: 130, render: (r) => <span className="num">{fmtPhone(r.phone)}</span> },
+    { key: 'role', label: 'Vai trò', width: 160, sortable: true, render: (r) => ROLE_LABEL[r.role] },
     { key: 'specialtyName', label: 'Hồ sơ bác sĩ', render: (r) => (r.role === 'Doctor'
-      ? <span className="text-sm"><span className="font-mono text-ink">{r.doctorCode}</span> · {r.specialtyName}</span>
+      ? <span><Code>{r.doctorCode}</Code> {r.specialtyName}</span>
       : <span className="text-ink-3">—</span>) },
-    { key: 'createdAt', label: 'Ngày tạo', nowrap: true, sortable: true, render: (r) => fmtDate(r.createdAt) },
-    { key: 'isActive', label: 'Trạng thái', render: (r) => <ActiveCell active={r.isActive} /> },
-    { key: 'act', label: '', align: 'right', nowrap: true, render: (r) => (
-      <div className="inline-flex gap-0.5" onClick={(e) => e.stopPropagation()}>
-        <IconButton icon="edit" tip="Sửa" onClick={() => { setEdit(r); setModal(true); }} />
-        {r.id !== user.userId && <IconButton icon={r.isActive ? 'lock' : 'unlock'} tip={r.isActive ? 'Khóa tài khoản' : 'Mở khóa'} danger={r.isActive} onClick={() => setLockTarget(r)} />}
-      </div>
+    { key: 'createdAt', label: 'Ngày tạo', width: 100, sortable: true, render: (r) => <span className="num">{fmtDate(r.createdAt)}</span> },
+    { key: 'isActive', label: 'Trạng thái', width: 110, render: (r) => <ActiveCell active={r.isActive} /> },
+    { key: 'act', label: '', align: 'right', width: 120, render: (r) => (
+      <span className="inline-flex gap-3" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="link" onClick={() => { setEdit(r); setModal(true); }}>Sửa</Button>
+        {r.id !== user.userId && <Button size="sm" variant={r.isActive ? 'dangerLink' : 'link'} onClick={() => setLockTarget(r)}>{r.isActive ? 'Khóa' : 'Mở khóa'}</Button>}
+      </span>
     ) },
   ];
 
   return (
     <div>
-      <PageHeader title="Tài khoản nhân viên" subtitle="Tạo, sửa, khóa tài khoản đăng nhập của nhân viên tiếp nhận và bác sĩ."
+      <PageHeader crumb="Nhân sự" title="Tài khoản nhân viên" meta={`${rows.length} tài khoản · ${rows.filter((r) => !r.isActive).length} đã khóa`}
         actions={<Button icon="plus" onClick={() => { setEdit(null); setModal(true); }}>Tạo tài khoản</Button>} />
-      <div className="mb-4"><Tabs tabs={tabs} active={tab} onChange={setTab} /></div>
-      <div className="mb-3 flex items-center gap-3">
-        <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên hoặc số điện thoại…" />
-        <span className="ml-auto text-[13px] text-ink-2">{filtered.length} tài khoản</span>
-      </div>
-      {accounts.error
-        ? <ErrorNotice error={accounts.error} onRetry={accounts.reload} />
-        : <DataTable columns={columns} rows={filtered} loading={accounts.loading} onRowClick={(r) => { setEdit(r); setModal(true); }} rowLabel={(r) => `Sửa ${r.fullName}`}
-          empty={<EmptyState compact title="Không tìm thấy tài khoản" desc="Thử thay đổi từ khóa hoặc bộ lọc." />} />}
+      <section className="rounded-md border border-line bg-white">
+        <div className="flex h-10 items-center gap-3 border-b border-line pl-3.5 pr-2">
+          <Tabs className="flex-1 border-b-0" tabs={tabs} active={tab} onChange={setTab} />
+          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên hoặc số điện thoại" className="w-60" />
+        </div>
+        {accounts.error
+          ? <div className="p-3"><ErrorNotice error={accounts.error} onRetry={accounts.reload} /></div>
+          : <DataTable bare columns={columns} rows={filtered} loading={accounts.loading} onRowClick={(r) => { setEdit(r); setModal(true); }} rowLabel={(r) => `Sửa ${r.fullName}`}
+            selected={modal ? edit?.id : undefined}
+            empty={<EmptyState title="Không tìm thấy tài khoản" desc="thử thay đổi từ khóa hoặc bộ lọc." />} />}
+      </section>
 
       <AccountModal open={modal} onClose={() => setModal(false)} edit={edit} doctors={doctors.data || []} onSaved={reloadAll} />
       <ConfirmDialog open={!!lockTarget} onClose={() => setLockTarget(null)} onConfirm={confirmLock} busy={busy === 'lock'}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Avatar, Badge, Button, EmptyState, IconButton, Modal, PageHeader, Skeleton, showToast, ErrorNotice } from '../../ui/kit.jsx';
+import { Alert, Button, Code, DotText, Drawer, EmptyState, IconButton, PageHeader, Skeleton, showToast, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { toastError, useLoad } from '../../lib/hooks.js';
@@ -15,10 +15,10 @@ function leftText(deadline) {
   if (h >= 1) return `${Math.floor(h)} giờ`;
   return 'dưới 1 giờ';
 }
-/** Màu nhãn hạn đính kèm: ≤ 2 ngày đỏ, ≤ 4 ngày vàng. */
-function deadlineVariant(hours) {
-  if (hours <= 48) return 'red';
-  return hours <= 96 ? 'yellow' : 'gray';
+/** Màu hạn đính kèm: ≤ 2 ngày đỏ, ≤ 4 ngày vàng. */
+function deadlineTone(hours) {
+  if (hours <= 48) return 'text-danger font-semibold';
+  return hours <= 96 ? 'text-warning font-semibold' : 'text-ink-2';
 }
 
 /** Đính kèm bổ sung cho một lượt đã hoàn tất (trong thời hạn cấu hình). */
@@ -46,29 +46,32 @@ function AttachModal({ row, onClose, onChanged }) {
   }
 
   return (
-    <Modal open={!!row} onClose={onClose} width={560} title="Bổ sung kết quả cận lâm sàng"
+    <Drawer open={!!row} onClose={onClose} width={520} title="Bổ sung kết quả cận lâm sàng"
       subtitle={row ? `Số ${queueNo(row.queueNumber)} · ${row.patientName} · khám ${fmtDate(row.date)}` : ''}
       footer={<Button variant="secondary" onClick={onClose}>Đóng</Button>}>
       {row && (
-        <div className="space-y-4">
-          <Alert tone="warning" icon="clock">
-            Còn <b>{leftText(row.attachDeadline)}</b> để bổ sung (đến {fmtTime(row.attachDeadline)} {fmtDate(row.attachDeadline)}). Kết luận đã chốt, không chỉnh sửa được.
-          </Alert>
+        <div className="space-y-4 p-5">
+          <div className="text-[13px] text-ink-2">
+            Còn <b className={deadlineTone(hoursLeft(row.attachDeadline))}>{leftText(row.attachDeadline)}</b> để bổ sung (đến <span className="num">{fmtTime(row.attachDeadline)} {fmtDate(row.attachDeadline)}</span>). Kết luận đã chốt, không chỉnh sửa được.
+          </div>
           {!d && !detail.error && <Skeleton h={90} />}
           {detail.error && <ErrorNotice error={detail.error} />}
           {d && (
             <>
               {d.exam?.conclusion && (
-                <div><div className="text-xs text-ink-2">Kết luận</div><div className="mt-0.5 text-sm font-medium">{d.exam.conclusion}</div></div>
+                <div><div className="text-[12.5px] font-medium text-ink-2">Kết luận</div><div className="mt-0.5 text-[13.5px]">{d.exam.conclusion}</div></div>
               )}
               {d.clsOrders.length > 0 && (
                 <div>
-                  <div className="mb-1.5 text-xs text-ink-2">Dịch vụ đã chỉ định{d.clsSlipNo && ` · phiếu ${d.clsSlipNo}`}</div>
-                  <div className="flex flex-wrap gap-1.5">{d.clsOrders.map((o) => <Badge key={o.id} variant="orange">{o.code} · {o.name}</Badge>)}</div>
+                  <div className="mb-1.5 text-[12.5px] font-medium text-ink-2">Dịch vụ đã chỉ định{d.clsSlipNo && <> · phiếu <Code>{d.clsSlipNo}</Code></>}</div>
+                  <DataTable minWidth={0} rows={d.clsOrders} columns={[
+                    { key: 'code', label: 'Mã', width: 64, render: (o) => <Code>{o.code}</Code> },
+                    { key: 'name', label: 'Dịch vụ', wrap: true },
+                  ]} />
                 </div>
               )}
               <div>
-                <div className="mb-1.5 text-xs text-ink-2">File kết quả ({d.clsFiles.length})</div>
+                <div className="mb-1.5 text-[12.5px] font-medium text-ink-2">File kết quả ({d.clsFiles.length})</div>
                 {d.clsFiles.length > 0 && <div className="mb-3 space-y-2">{d.clsFiles.map((f) => <FileLink key={f.id} f={f} onRemove={d.canAttachFiles && <IconButton icon="trash" tip="Xóa file" danger size={30} onClick={() => remove(f)} />} />)}</div>}
                 {d.canAttachFiles ? <UploadZone onFiles={addFiles} uploading={uploading} /> : <Alert tone="danger">Đã hết hạn đính kèm bổ sung.</Alert>}
               </div>
@@ -76,7 +79,7 @@ function AttachModal({ row, onClose, onChanged }) {
           )}
         </div>
       )}
-    </Modal>
+    </Drawer>
   );
 }
 
@@ -88,37 +91,31 @@ export default function AttachPage() {
   const missing = data.filter((r) => r.clsOrderCount > 0 && r.clsFileCount === 0).length;
 
   const columns = [
-    { key: 'queueNumber', label: 'Số', width: 64, render: (r) => <span className="num font-semibold text-primary">{queueNo(r.queueNumber)}</span> },
-    { key: 'patientName', label: 'Bệnh nhân', sortable: true, render: (r) => (
-      <div className="flex items-center gap-3">
-        <Avatar name={r.patientName} size={32} />
-        <div className="min-w-0"><div className="font-semibold">{r.patientName}</div><div className="truncate text-xs text-ink-2">{r.conclusion || r.diagnosis || '—'}</div></div>
-      </div>
-    ) },
-    { key: 'completedAt', label: 'Hoàn tất', nowrap: true, sortable: true, render: (r) => <div><div>{fmtDate(r.completedAt)}</div><div className="text-xs text-ink-2">{fmtTime(r.completedAt)}</div></div> },
-    { key: 'clsOrderCount', label: 'Chỉ định', align: 'center', render: (r) => (r.clsOrderCount ? <Badge variant="orange">{r.clsOrderCount} dịch vụ</Badge> : <span className="text-ink-3">—</span>) },
-    { key: 'clsFileCount', label: 'File kết quả', align: 'center', sortable: true, render: (r) => (r.clsFileCount
-      ? <Badge variant="green" icon="check">{r.clsFileCount} file</Badge>
-      : r.clsOrderCount ? <Badge variant="yellow" icon="warning">Chưa có</Badge> : <span className="text-ink-3">—</span>) },
-    { key: 'attachDeadline', label: 'Còn hạn', nowrap: true, sortable: true, render: (r) => {
-      return <Badge variant={deadlineVariant(hoursLeft(r.attachDeadline))}>{leftText(r.attachDeadline)}</Badge>;
-    } },
-    { key: 'act', label: '', align: 'right', nowrap: true, render: (r) => (
-      <div className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
-        <IconButton icon="eye" tip="Xem phiếu khám" onClick={() => navigate(`/doctor/visits/${r.id}`)} />
-        <Button size="sm" variant="outline" icon="upload" onClick={() => setTarget(r)}>Đính kèm</Button>
-      </div>
+    { key: 'queueNumber', label: 'STT', width: 56, render: (r) => <span className="num font-bold">{queueNo(r.queueNumber)}</span> },
+    { key: 'patientName', label: 'Bệnh nhân', width: 200, sortable: true, render: (r) => <span className="font-medium">{r.patientName}</span> },
+    { key: 'conclusion', label: 'Kết luận', wrap: true, render: (r) => <span className="text-[13px] text-ink-2">{r.conclusion || r.diagnosis || '—'}</span> },
+    { key: 'completedAt', label: 'Hoàn tất', width: 130, sortable: true, render: (r) => <span className="num">{fmtTime(r.completedAt)} {fmtDate(r.completedAt)}</span> },
+    { key: 'clsOrderCount', label: 'Chỉ định', width: 80, align: 'right', render: (r) => (r.clsOrderCount ? <span className="num">{r.clsOrderCount}</span> : <span className="text-ink-3">—</span>) },
+    { key: 'clsFileCount', label: 'File KQ', width: 110, sortable: true, render: (r) => (r.clsFileCount
+      ? <DotText tone="green">{r.clsFileCount} file</DotText>
+      : r.clsOrderCount ? <DotText tone="yellow">Chưa có</DotText> : <span className="text-ink-3">—</span>) },
+    { key: 'attachDeadline', label: 'Còn hạn', width: 90, sortable: true, render: (r) => <span className={deadlineTone(hoursLeft(r.attachDeadline))}>{leftText(r.attachDeadline)}</span> },
+    { key: 'act', label: '', align: 'right', width: 150, render: (r) => (
+      <span className="inline-flex gap-3" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="link" onClick={() => navigate(`/doctor/visits/${r.id}`)}>Xem phiếu</Button>
+        <Button size="sm" variant="link" onClick={() => setTarget(r)}>Đính kèm</Button>
+      </span>
     ) },
   ];
 
   return (
     <div>
-      <PageHeader title="Bổ sung kết quả cận lâm sàng" subtitle="Các lượt khám đã hoàn tất còn trong thời hạn đính kèm — dùng khi kết quả xét nghiệm/chẩn đoán hình ảnh về trễ." />
-      {missing > 0 && <Alert tone="warning" className="mb-4">Có <b>{missing}</b> lượt khám có chỉ định CLS nhưng chưa đính kèm file kết quả.</Alert>}
+      <PageHeader title="Bổ sung kết quả cận lâm sàng" meta="Lượt đã hoàn tất còn trong thời hạn đính kèm" />
+      {missing > 0 && <div className="mb-3 rounded-md border border-warning/25 bg-warning-tint px-3 py-2 text-[13px]"><b className="font-semibold text-warning">{missing} lượt khám</b> có chỉ định CLS nhưng chưa đính kèm file kết quả.</div>}
       {rows.error
         ? <ErrorNotice error={rows.error} onRetry={rows.reload} />
-        : <DataTable columns={columns} rows={data} loading={rows.loading} onRowClick={setTarget} rowLabel={(r) => `Đính kèm cho ${r.patientName}`}
-          empty={<EmptyState compact icon="cls" title="Không có lượt khám cần bổ sung" desc="Các lượt hoàn tất trong thời hạn đính kèm sẽ hiện ở đây." />} />}
+        : <DataTable columns={columns} rows={data} loading={rows.loading} onRowClick={setTarget} rowLabel={(r) => `Đính kèm cho ${r.patientName}`} selected={target?.id}
+          empty={<EmptyState title="Không có lượt khám cần bổ sung" desc="các lượt hoàn tất trong thời hạn đính kèm sẽ hiện ở đây." />} />}
       <AttachModal row={target} onClose={() => setTarget(null)} onChanged={rows.reload} />
     </div>
   );
