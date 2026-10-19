@@ -73,3 +73,10 @@ desktop.ini
 
 # ===== Claude Code (cấu hình cá nhân) =====
 .claude/settings.local.json
+
+# Khoá service account Firebase (bí mật, chỉ đặt trên server)
+**/firebase-service-account*.json
+**/*firebase-adminsdk*.json
+# Cấu hình Firebase phía client (đặt cục bộ, xem mobile_app/README.md)
+**/google-services.json
+**/GoogleService-Info.plist
