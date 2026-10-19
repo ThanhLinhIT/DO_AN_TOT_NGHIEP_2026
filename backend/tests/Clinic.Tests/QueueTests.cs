@@ -3,6 +3,7 @@ using Clinic.Api.Data;
 using Clinic.Api.Dtos;
 using Clinic.Api.Models;
 using Clinic.Api.Services;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Clinic.Tests;
@@ -13,6 +14,7 @@ public class Stack
     public ClinicDbContext Db { get; }
     public FakeClock Clock { get; }
     public FakeNotifier Notifier { get; } = new();
+    public PushQueue Push { get; } = new();
     public BookingService Booking { get; }
     public QueueService Queue { get; }
     public CheckinService Checkin { get; }
@@ -29,14 +31,14 @@ public class Stack
         Clock = clock ?? new FakeClock();
         var st = T.SessionTime(Clock);
         Settings = new SettingsService(Db);
-        Notify = new NotificationService(Db, Notifier, Clock, NullLogger<NotificationService>.Instance);
+        Notify = new NotificationService(Db, Notifier, Push, Clock, NullLogger<NotificationService>.Instance);
         Booking = new BookingService(Db, Clock, st);
         Queue = new QueueService(Db, Clock, st, Settings, Notify);
         Checkin = new CheckinService(Db, Clock, st, Queue, Notify);
         Exam = new ExamService(Db, Clock, Settings, Queue, Notify);
         Files = new FileService(Db, Clock, Settings, Exam, Notify);
         Records = new PatientRecordService(Db, Clock);
-        Patient = new PatientService(Db, Clock, st, Queue, Exam, Records);
+        Patient = new PatientService(Db, Clock, st, Queue, Exam, Records, Settings);
     }
 }
 
@@ -272,5 +274,60 @@ public class QueueTests
         var q1 = await s.Queue.CallNext(doctors[0].Id);
         var ex = await Assert.ThrowsAsync<AppException>(() => s.Queue.ConfirmArrived(doctors[1].Id, q1.Called!.Id));
         Assert.Equal(ErrorCode.NotFound, ex.Code);
+    }
+
+    [Fact]
+    public async Task CallNext_ignores_active_visit_left_over_from_previous_session()
+    {
+        var s = new Stack();
+        var (_, doctors, appts) = await Scenario(s, 1, 2);
+        var d = doctors[0].Id;
+        foreach (var a in appts) await s.Checkin.Checkin(new CheckinRequest(a.QrToken, null));
+
+        // Số 1 vào khám rồi bị bỏ dở: dời sang hôm trước để mô phỏng lượt chưa ai đóng từ buổi cũ
+        var q = await s.Queue.CallNext(d);
+        q = await s.Queue.ConfirmArrived(d, q.Called!.Id);
+        var stale = s.Db.Visits.Single(v => v.Id == q.Examining!.Id);
+        stale.Date = Day.AddDays(-1);
+        await s.Db.SaveChangesAsync();
+
+        // Buổi hiện tại không có ai đang khám → được gọi số tiếp theo (không ALREADY_CALLING, không trùng index)
+        q = await s.Queue.CallNext(d);
+        Assert.Equal(2, q.Called!.QueueNumber);
+    }
+
+    [Fact] // Một thiết bị chỉ nhận thông báo của tài khoản đăng nhập sau cùng
+    public async Task RegisterPushToken_moves_token_from_previous_account_on_same_device()
+    {
+        var s = new Stack();
+        var a = await T.Patient(s.Db, "BN A");
+        var b = await T.Patient(s.Db, "BN B");
+        var token = "fcm-" + Guid.NewGuid().ToString("N");
+
+        await s.Notify.RegisterPushToken(a.Id, token);
+        await s.Notify.RegisterPushToken(b.Id, token);
+
+        string? TokenOf(int id) => s.Db.Patients.AsNoTracking().Where(p => p.Id == id).Select(p => p.FcmToken).Single();
+        Assert.Null(TokenOf(a.Id));
+        Assert.Equal(token, TokenOf(b.Id));
+
+        await s.Notify.ClearPushToken(b.Id);
+        Assert.Null(TokenOf(b.Id));
+    }
+
+    [Fact] // Thông báo mới vừa đẩy SignalR vừa xếp hàng gửi FCM
+    public async Task Send_enqueues_push_notification()
+    {
+        var s = new Stack();
+        var p = await T.Patient(s.Db);
+        var dto = await s.Notify.Send(p.Id, NotificationType.Called, "Đến lượt bạn", "Mời vào phòng khám");
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await foreach (var (patientId, n) in s.Push.ReadAll(cts.Token))
+        {
+            Assert.Equal(p.Id, patientId);
+            Assert.Equal(dto.Id, n.Id);
+            return;
+        }
     }
 }

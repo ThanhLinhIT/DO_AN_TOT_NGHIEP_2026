@@ -12,9 +12,12 @@ namespace Clinic.Api.Services;
 /// Gửi thông báo là chức năng hỗ trợ — lỗi đẩy realtime/FCM không được làm hỏng nghiệp vụ chính (SRS 9.2),
 /// nên mọi lỗi đẩy được nuốt và ghi log.
 /// </summary>
-public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime, IClock clock, ILogger<NotificationService> logger)
+public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime, PushQueue push, IClock clock, ILogger<NotificationService> logger)
 {
-    /// <summary>Tạo thông báo và đẩy realtime. Gọi SAU khi nghiệp vụ chính đã SaveChanges thành công.</summary>
+    /// <summary>
+    /// Tạo thông báo, đẩy realtime (app đang mở) và xếp hàng gửi FCM (app chạy nền / đã tắt).
+    /// Gọi SAU khi nghiệp vụ chính đã SaveChanges thành công.
+    /// </summary>
     public async Task<NotificationDto> Send(int patientId, NotificationType type, string title, string body, int? visitId = null, int? appointmentId = null)
     {
         var n = new Notification { PatientId = patientId, Type = type, Title = title, Body = body, VisitId = visitId, AppointmentId = appointmentId, CreatedAt = clock.Now };
@@ -23,8 +26,26 @@ public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime,
         var dto = ToDto(n);
         try { await realtime.NotifyPatient(patientId, dto); }
         catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được thông báo realtime cho bệnh nhân {PatientId}", patientId); }
+        push.Enqueue(patientId, dto);
         return dto;
     }
+
+    /// <summary>
+    /// Lưu token FCM của thiết bị bệnh nhân đang dùng. Một thiết bị chỉ thuộc một tài khoản: đăng nhập tài khoản khác
+    /// trên cùng máy thì gỡ token khỏi tài khoản cũ, tránh gửi thông báo của người này tới máy người kia.
+    /// </summary>
+    public async Task RegisterPushToken(int patientId, string token)
+    {
+        await db.Patients.Where(p => p.FcmToken == token && p.Id != patientId)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.FcmToken, (string?)null));
+        await db.Patients.Where(p => p.Id == patientId)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.FcmToken, token));
+    }
+
+    /// <summary>Đăng xuất → thiết bị không nhận thông báo đẩy của tài khoản này nữa.</summary>
+    public async Task ClearPushToken(int patientId)
+        => await db.Patients.Where(p => p.Id == patientId)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.FcmToken, (string?)null));
 
     /// <summary>Báo cho bệnh nhân biết lượt khám / lịch hẹn của mình vừa đổi trạng thái → app gọi lại API lấy snapshot.</summary>
     public async Task PushVisitChanged(int patientId, int visitId, VisitStatus status)

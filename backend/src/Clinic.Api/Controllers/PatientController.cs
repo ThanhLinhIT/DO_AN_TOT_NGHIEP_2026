@@ -53,4 +53,20 @@ public class PatientController(PatientService patient, NotificationService notif
         await notify.MarkAllRead(me.RequirePatientId());
         return NoContent();
     }
+
+    /// <summary>App đăng ký token FCM của thiết bị (gọi sau đăng nhập và mỗi khi Firebase cấp token mới).</summary>
+    [HttpPut("push-token")]
+    public async Task<IActionResult> RegisterPushToken(PushTokenRequest req)
+    {
+        await notify.RegisterPushToken(me.RequirePatientId(), req.Token.Trim());
+        return NoContent();
+    }
+
+    /// <summary>Đăng xuất trên thiết bị → ngừng gửi thông báo đẩy.</summary>
+    [HttpDelete("push-token")]
+    public async Task<IActionResult> ClearPushToken()
+    {
+        await notify.ClearPushToken(me.RequirePatientId());
+        return NoContent();
+    }
 }

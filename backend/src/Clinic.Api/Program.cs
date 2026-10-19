@@ -104,6 +104,21 @@ builder.Services.AddScoped<MasterDataService>();
 builder.Services.AddScoped<ShiftService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<NotificationService>();
+// Thông báo đẩy FCM: chỉ bật khi file khoá Firebase:CredentialsPath tồn tại, nếu không hệ thống chỉ dùng SignalR
+// (đường dẫn tương đối tính từ thư mục ứng dụng, giống UploadDir)
+builder.Services.Configure<FirebaseOptions>(o =>
+{
+    config.GetSection(FirebaseOptions.SectionName).Bind(o);
+    if (!string.IsNullOrWhiteSpace(o.CredentialsPath))
+        o.CredentialsPath = Path.Combine(builder.Environment.ContentRootPath, o.CredentialsPath);
+});
+builder.Services.AddSingleton<PushQueue>();
+var firebaseKey = config[$"{FirebaseOptions.SectionName}:CredentialsPath"];
+if (!string.IsNullOrWhiteSpace(firebaseKey) && File.Exists(Path.Combine(builder.Environment.ContentRootPath, firebaseKey)))
+    builder.Services.AddSingleton<IPushSender, FcmPushSender>();
+else
+    builder.Services.AddSingleton<IPushSender, NullPushSender>();
+builder.Services.AddHostedService<PushDispatchJob>();
 builder.Services.AddScoped<QueueService>();
 builder.Services.AddScoped<CheckinService>();
 builder.Services.AddScoped<ExamService>();
