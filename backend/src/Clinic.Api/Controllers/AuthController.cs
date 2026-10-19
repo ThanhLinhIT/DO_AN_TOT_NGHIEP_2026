@@ -23,6 +23,16 @@ public class AuthController(AuthService auth, CurrentUser me) : ControllerBase
     [EnableRateLimiting(SecuritySetup.AuthRateLimit)]
     public Task<AuthResponse> Register(RegisterRequest req) => auth.RegisterPatient(req);
 
+    /// <summary>Đổi mật khẩu của tài khoản đang đăng nhập (app bệnh nhân, web nhân viên).</summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    [EnableRateLimiting(SecuritySetup.AuthRateLimit)]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest req)
+    {
+        await auth.ChangePassword(me.UserId, req);
+        return NoContent();
+    }
+
     [HttpGet("me")]
     [Authorize]
     public Task<MeResponse> Me() => auth.Me(me.UserId);

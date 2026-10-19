@@ -33,7 +33,9 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
                     : sessionTime.HasEnded(d, s) ? SlotAvailability.Past
                     : count >= quota.MaxBookings ? SlotAvailability.Full
                     : SlotAvailability.Open;
-                result.Add(new SlotDto(d, s, status, quota?.MaxBookings, count, Math.Max(0, (quota?.MaxBookings ?? 0) - count)));
+                var (start, end) = sessionTime.Window(s);
+                result.Add(new SlotDto(d, s, status, quota?.MaxBookings, count, Math.Max(0, (quota?.MaxBookings ?? 0) - count),
+                    $"{start.ToString("HH:mm")} – {end.ToString("HH:mm")}"));
             }
         return result;
     }

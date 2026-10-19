@@ -72,7 +72,9 @@ builder.Services.Configure<ApiBehaviorOptions>(o =>
         return new BadRequestObjectResult(new { code = ErrorCode.Validation, message = msg });
     };
 });
-builder.Services.AddSignalR();
+builder.Services.AddSignalR()
+    // Payload realtime dùng cùng quy ước với REST: enum dạng chữ ("Called", "Waiting").
+    .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
 {

@@ -10,7 +10,7 @@ namespace Clinic.Api.Services;
 /// Phía bệnh nhân: hồ sơ (BN-02), hành trình khám hôm nay (BN-05), lịch sử (BN-06), quay lại hàng đợi sau CLS.
 /// Mọi query đều lọc theo PatientId của người đăng nhập (BR-13) — bệnh nhân A không thấy/không thao tác được lượt của B (TC-SEC-01).
 /// </summary>
-public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessionTime, QueueService queue, ExamService exam, PatientRecordService records)
+public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessionTime, QueueService queue, ExamService exam, PatientRecordService records, SettingsService settings)
 {
     // ---------- Hồ sơ ----------
 
@@ -53,7 +53,8 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
             v.DoctorId, v.Doctor.FullName, v.Doctor.Title, v.Doctor.Specialty.Name,
             serving?.QueueNumber, ahead, waiting.Count, v.AbsentCount, v.ReturnedFromCls,
             v.ClsSlipNo, v.ClsOrderedAt, v.ClsOrders.OrderBy(o => o.Id).Select(VisitMapper.ToOrder).ToList(),
-            v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt);
+            v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt,
+            await settings.NearTurnThreshold(), await settings.AbsentLimit());
     }
 
     /// <summary>Bệnh nhân bấm "Tôi đã có kết quả CLS" → quay lại cuối hàng đợi bác sĩ cũ (luồng CLS theo prototype).</summary>

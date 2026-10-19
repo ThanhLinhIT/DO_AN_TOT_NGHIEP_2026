@@ -33,7 +33,7 @@ public class AuthService(ClinicDbContext db, IOptions<JwtOptions> jwt, IClock cl
         if (await db.Users.AnyAsync(u => u.Phone == phone))
             throw new AppException(ErrorCode.PhoneExists, "Số điện thoại đã được đăng ký, vui lòng đăng nhập");
 
-        var user = new User { Phone = phone, FullName = req.FullName.Trim(), Role = UserRole.Patient, PasswordHash = HashPassword(req.Password), CreatedAt = clock.Now };
+        var user = new User { Phone = phone, FullName = req.FullName?.Trim() ?? "", Role = UserRole.Patient, PasswordHash = HashPassword(req.Password), CreatedAt = clock.Now };
         user.Patient = new Patient { FullName = user.FullName };
         db.Users.Add(user);
         await db.SaveChangesAsync();
@@ -52,6 +52,24 @@ public class AuthService(ClinicDbContext db, IOptions<JwtOptions> jwt, IClock cl
         if (!user.IsActive)
             throw new AppException(ErrorCode.AccountLocked, "Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên", 403);
         return IssueToken(user, user.Doctor?.Specialty?.Name);
+    }
+
+    /// <summary>Đổi mật khẩu: phải đúng mật khẩu hiện tại; bệnh nhân theo <see cref="PasswordRule"/>, nhân viên tối thiểu 8 ký tự.</summary>
+    public async Task ChangePassword(int userId, ChangePasswordRequest req)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId) ?? throw AppException.NotFound("tài khoản");
+        if (Hasher.VerifyHashedPassword(user, user.PasswordHash, req.CurrentPassword) == PasswordVerificationResult.Failed)
+            throw new AppException(ErrorCode.WrongPassword, "Mật khẩu hiện tại không đúng");
+        if (req.NewPassword == req.CurrentPassword)
+            throw new AppException(ErrorCode.WeakPassword, "Mật khẩu mới phải khác mật khẩu hiện tại");
+        var valid = user.Role == UserRole.Patient
+            ? System.Text.RegularExpressions.Regex.IsMatch(req.NewPassword, PasswordRule.Pattern)
+            : req.NewPassword.Length >= 8;
+        if (!valid)
+            throw new AppException(ErrorCode.WeakPassword,
+                user.Role == UserRole.Patient ? PasswordRule.Message : "Mật khẩu mới phải có ít nhất 8 ký tự");
+        user.PasswordHash = HashPassword(req.NewPassword);
+        await db.SaveChangesAsync();
     }
 
     public async Task<MeResponse> Me(int userId)

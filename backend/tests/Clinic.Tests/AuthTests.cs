@@ -29,6 +29,35 @@ public class AuthTests
         Assert.Equal(ErrorCode.PhoneExists, ex.Code);
     }
 
+    [Fact] // App bệnh nhân: đăng ký chỉ với SĐT + mật khẩu, họ tên khai ở bước hồ sơ
+    public async Task Register_without_full_name_ok()
+    {
+        using var db = DbFixture.CreateContext();
+        var svc = Service(db);
+        var res = await svc.RegisterPatient(new RegisterRequest(T.NextPhone(), "123456"));
+        Assert.Equal("", res.User.FullName);
+        Assert.NotNull(res.User.PatientId);
+    }
+
+    [Fact] // Đổi mật khẩu: sai mật khẩu cũ / mật khẩu yếu bị từ chối; đổi xong đăng nhập bằng mật khẩu mới
+    public async Task Change_password_validates_and_takes_effect()
+    {
+        using var db = DbFixture.CreateContext();
+        var svc = Service(db);
+        var phone = T.NextPhone();
+        var res = await svc.RegisterPatient(new RegisterRequest(phone, "Abc@12"));
+
+        var wrong = await Assert.ThrowsAsync<AppException>(() => svc.ChangePassword(res.User.UserId, new ChangePasswordRequest("sai", "Moi@123")));
+        Assert.Equal(ErrorCode.WrongPassword, wrong.Code);
+        var weak = await Assert.ThrowsAsync<AppException>(() => svc.ChangePassword(res.User.UserId, new ChangePasswordRequest("Abc@12", "abcdef")));
+        Assert.Equal(ErrorCode.WeakPassword, weak.Code);
+
+        await svc.ChangePassword(res.User.UserId, new ChangePasswordRequest("Abc@12", "Moi@123"));
+        Assert.False(string.IsNullOrEmpty((await svc.Login(new LoginRequest(phone, "Moi@123"))).Token));
+        var old = await Assert.ThrowsAsync<AppException>(() => svc.Login(new LoginRequest(phone, "Abc@12")));
+        Assert.Equal(ErrorCode.InvalidCredentials, old.Code);
+    }
+
     [Fact] // FR-BN-02
     public async Task Wrong_password_rejected()
     {

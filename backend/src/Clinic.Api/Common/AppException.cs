@@ -12,6 +12,8 @@ public static class ErrorCode
     public const string PhoneExists = "PHONE_EXISTS";
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
     public const string AccountLocked = "ACCOUNT_LOCKED";
+    public const string WrongPassword = "WRONG_PASSWORD";
+    public const string WeakPassword = "WEAK_PASSWORD";
     public const string TooManyRequests = "TOO_MANY_REQUESTS";
 
     // Đặt lịch
