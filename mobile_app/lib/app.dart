@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/ui/login_screen.dart';
-import 'features/home/ui/home_screen.dart';
+import 'features/shell/main_shell.dart';
 import 'features/profile/ui/profile_setup_screen.dart';
 
 class ClinicApp extends StatelessWidget {
@@ -37,7 +37,7 @@ class AuthGate extends StatelessWidget {
       AuthStatus.initializing => const Scaffold(body: Center(child: CircularProgressIndicator())),
       AuthStatus.unauthenticated => const LoginScreen(),
       AuthStatus.needsProfile => const ProfileSetupScreen(),
-      AuthStatus.authenticated => const HomeScreen(),
+      AuthStatus.authenticated => const MainShell(),
     };
   }
 }

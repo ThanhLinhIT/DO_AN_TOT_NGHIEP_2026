@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/push/push_service.dart';
 import '../../profile/data/profile_repository.dart';
 import '../../profile/models/patient_profile.dart';
 import '../data/auth_repository.dart';
@@ -24,15 +25,17 @@ enum AuthStatus {
 /// Trạng thái đăng nhập của cả app. Màn hình gọi các hàm bên dưới;
 /// lỗi API được ném lại dạng [ApiException] để màn hình tự hiển thị.
 class AuthController extends ChangeNotifier {
-  AuthController({required AuthRepository authRepository, required ProfileRepository profileRepository})
+  AuthController({required AuthRepository authRepository, required ProfileRepository profileRepository, PushService? push})
     : _auth = authRepository,
-      _profiles = profileRepository;
+      _profiles = profileRepository,
+      _push = push;
 
   final AuthRepository _auth;
 
   /// Dùng cho các màn cần gọi API tài khoản trực tiếp (đổi mật khẩu).
   AuthRepository get authRepository => _auth;
   final ProfileRepository _profiles;
+  final PushService? _push;
 
   AuthStatus _status = AuthStatus.initializing;
   AuthUser? _user;
@@ -85,13 +88,15 @@ class AuthController extends ChangeNotifier {
   Future<void> sessionExpired() async {
     if (_status != AuthStatus.authenticated && _status != AuthStatus.needsProfile) return;
     sessionMessage = 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.';
-    await logout();
+    await logout(notifyServer: false);
   }
 
   /// Lời nhắc hiển thị một lần ở màn đăng nhập (VD: phiên hết hạn).
   String? sessionMessage;
 
-  Future<void> logout() async {
+  /// [notifyServer] = false khi phiên đã hết hạn (không gọi được API nữa).
+  Future<void> logout({bool notifyServer = true}) async {
+    await _push?.detach(notifyServer: notifyServer); // trước khi xoá token đăng nhập — cần token để gọi API
     await _auth.logout();
     _user = null;
     _profile = null;
