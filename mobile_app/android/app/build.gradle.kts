@@ -5,6 +5,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Thông báo đẩy cần file cấu hình Firebase (Firebase Console → Project settings → Android app → google-services.json).
+// Chưa có file vẫn build được; app tự tắt thông báo đẩy và chỉ dùng SignalR.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "vn.clinic.mobile_app"
     compileSdk = flutter.compileSdkVersion
