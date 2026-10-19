@@ -119,7 +119,9 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         var (date, session) = CurrentSlot();
         var v = await Tx.Serializable(db, async () =>
         {
-            if (await db.Visits.AnyAsync(x => x.DoctorId == doctorId && (x.Status == VisitStatus.Called || x.Status == VisitStatus.Examining)))
+            // Chỉ xét buổi hiện tại — lượt bỏ dở của buổi trước (không ai đóng) không được chặn hàng đợi hôm nay
+            if (await db.Visits.AnyAsync(x => x.DoctorId == doctorId && x.Date == date && x.Session == session
+                    && (x.Status == VisitStatus.Called || x.Status == VisitStatus.Examining)))
                 throw new AppException(ErrorCode.AlreadyCalling, "Đang có bệnh nhân đã gọi hoặc đang khám — hãy xử lý xong trước khi gọi tiếp");
             var next = await db.Visits.Include(x => x.Doctor)
                 .Where(x => x.DoctorId == doctorId && x.Date == date && x.Session == session && x.Status == VisitStatus.Waiting)

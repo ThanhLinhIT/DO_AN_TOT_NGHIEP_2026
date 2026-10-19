@@ -118,7 +118,8 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             // BR-06: số thứ tự đánh riêng theo từng bác sĩ trong buổi
             e.HasIndex(x => new { x.DoctorId, x.Date, x.Session, x.QueueNumber }).IsUnique().HasDatabaseName("UX_Visits_Doctor_Date_Session_No");
             // BR-09: mỗi bác sĩ tối đa một lượt "Đã gọi" hoặc "Đang khám" tại một thời điểm
-            e.HasIndex(x => x.DoctorId).IsUnique()
+            // BR-09 theo từng buổi: lượt bỏ dở của buổi trước không chặn việc gọi bệnh nhân ở buổi sau
+            e.HasIndex(x => new { x.DoctorId, x.Date, x.Session }).IsUnique()
                 .HasFilter($"[Status] IN ({(int)VisitStatus.Called}, {(int)VisitStatus.Examining})")
                 .HasDatabaseName("UX_Visits_Doctor_Active");
             e.HasIndex(x => new { x.DoctorId, x.Date, x.Session, x.Status }).HasDatabaseName("IX_Visits_Queue");

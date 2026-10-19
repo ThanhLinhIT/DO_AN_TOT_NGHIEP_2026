@@ -702,13 +702,13 @@ namespace Clinic.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_Visits_Appointment");
 
-                    b.HasIndex("DoctorId")
+                    b.HasIndex("PatientId", "Status")
+                        .HasDatabaseName("IX_Visits_Patient");
+
+                    b.HasIndex("DoctorId", "Date", "Session")
                         .IsUnique()
                         .HasDatabaseName("UX_Visits_Doctor_Active")
                         .HasFilter("[Status] IN (2, 3)");
-
-                    b.HasIndex("PatientId", "Status")
-                        .HasDatabaseName("IX_Visits_Patient");
 
                     b.HasIndex("DoctorId", "Date", "Session", "QueueNumber")
                         .IsUnique()
