@@ -10,6 +10,7 @@ import '../storage/token_storage.dart';
 /// Kết nối SignalR `/hubs/queue` của bệnh nhân (nhóm `patient-{id}` do server tự gán theo token).
 ///
 /// - `VisitChanged` → tăng [visitRevision]; màn hình đang theo dõi lượt khám lắng nghe và tải lại.
+/// - `BookingQueueChanged` (hàng đợi đặt lịch của buổi mình đã đặt đổi tiến độ) → cũng tăng [visitRevision].
 /// - `Notification` → tăng [unreadCount] và phát qua [incoming] để hiện thông báo trong app.
 /// Khi (kết nối lại) thành công cũng tăng [visitRevision] để đồng bộ phần đã lỡ lúc mất kết nối.
 class PatientHub extends ChangeNotifier {
@@ -88,6 +89,7 @@ class PatientHub extends ChangeNotifier {
             .build();
 
     conn.on('VisitChanged', (_) => _bumpVisit());
+    conn.on('BookingQueueChanged', (_) => _bumpVisit());
     conn.on('Notification', (args) {
       final raw = args?.firstOrNull;
       if (raw is Map) {

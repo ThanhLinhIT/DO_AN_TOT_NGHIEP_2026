@@ -12,6 +12,7 @@ import '../../auth/state/auth_controller.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/models/booking_models.dart';
 import '../../booking/ui/booking_flow_screen.dart';
+import '../../booking/ui/booking_queue_widgets.dart';
 import '../../notifications/ui/notifications_screen.dart';
 import '../../notifications/ui/push_permission_card.dart';
 import '../../shell/main_shell.dart';
@@ -30,6 +31,7 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> with HubRefresh {
   CurrentVisit? _visit;
   Appointment? _next;
+  BookingProgress? _progress;
   VisitHistoryItem? _recheck;
   List<Specialty> _specialties = const [];
   bool _loaded = false;
@@ -67,11 +69,22 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
               .where((h) => h.recheckDate != null && !h.recheckDate!.isBefore(today))
               .where((h) => !appts.any((a) => a.specialtyName == h.specialtyName))
               .firstOrNull;
+      // Lịch hẹn hôm nay chưa check-in → theo dõi hàng đợi đặt lịch (lỗi phần này không chặn cả trang)
+      final next = appts.firstOrNull;
+      BookingProgress? progress;
+      if (next != null && Fmt.sameDay(next.date, DateTime.now())) {
+        try {
+          progress = await booking.progress(next.id);
+        } catch (_) {
+          progress = null;
+        }
+      }
       if (!mounted) return;
       shell.setLiveVisit(visit != null && visit.status != VisitStatus.done && visit.status != VisitStatus.skipped);
       setState(() {
         _visit = visit;
-        _next = appts.firstOrNull;
+        _next = next;
+        _progress = progress;
         _recheck = recheck;
         _specialties = results[3] as List<Specialty>;
         _loaded = true;
@@ -108,7 +121,14 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
                     onResult: () => _push(VisitDetailScreen(visitId: _visit!.id)),
                   ),
                 ],
-                if (_next != null) ...[
+                if (_next != null && _progress != null) ...[
+                  SectionHeader('Hàng đợi hôm nay', top: _visit == null ? 0 : 20),
+                  BookingQueueCard(
+                    appointment: _next!,
+                    progress: _progress!,
+                    onQr: () => _push(AppointmentQrScreen(appointment: _next!)),
+                  ),
+                ] else if (_next != null) ...[
                   SectionHeader(
                     'Lịch hẹn sắp tới',
                     top: _visit == null ? 0 : 20,
@@ -366,6 +386,11 @@ class _NextAppointmentCard extends StatelessWidget {
                       '${Fmt.relativeDay(a.date)}, ${Fmt.date(a.date)} · ${a.session.label.toLowerCase()}',
                       style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                     ),
+                    if (a.displayNo != null && a.expectedAt != null)
+                      Text(
+                        'Số ${Fmt.queueNo(a.displayNo!)} · dự kiến ${Fmt.time(a.expectedAt!)}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary),
+                      ),
                   ],
                 ),
               ),

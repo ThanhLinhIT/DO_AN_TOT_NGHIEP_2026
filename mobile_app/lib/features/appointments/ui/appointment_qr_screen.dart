@@ -115,14 +115,16 @@ class AppointmentQrScreen extends StatelessWidget {
                   ('Chuyên khoa', a.specialtyName),
                   ('Ngày khám', Fmt.fullDate(a.date)),
                   ('Buổi', a.sessionText),
-                  if (a.queueNumber != null) ('Số thứ tự', Fmt.queueNo(a.queueNumber!)),
+                  if (a.displayNo != null) ('Số của bạn', Fmt.queueNo(a.displayNo!)),
+                  if (a.expectedAt != null) ('Giờ dự kiến', Fmt.time(a.expectedAt!)),
+                  if (!used && a.keepSlotUntil != null) ('Có mặt trước', Fmt.time(a.keepSlotUntil!)),
                   if (a.doctorName != null) ('Bác sĩ', a.doctorName!),
                 ], dense: true),
               ),
               if (!used) ...[
                 const SizedBox(height: 16),
                 const NoteBox(
-                  'Có mặt tại quầy tiếp đón trong khung giờ của buổi đã đặt. Tăng độ sáng màn hình nếu máy quét khó đọc mã.',
+                  'Check-in trước giờ ghi ở "Có mặt trước" để giữ chỗ theo số; đến muộn hơn sẽ xếp sau những người đã có mặt. Tăng độ sáng màn hình nếu máy quét khó đọc mã.',
                   tone: NoteTone.info,
                 ),
               ],

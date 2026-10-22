@@ -317,13 +317,17 @@ class AppointmentCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            a.doctorName != null ? 'BS. ${a.doctorName}' : 'Mã ${a.code}',
+                            a.doctorName != null
+                                ? 'BS. ${a.doctorName}'
+                                : (a.isUpcoming && a.expectedAt != null
+                                    ? 'Dự kiến ${Fmt.time(a.expectedAt!)} · ${a.code}'
+                                    : 'Mã ${a.code}'),
                             style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                           ),
                         ],
                       ),
                     ),
-                    if (a.queueNumber != null)
+                    if (a.displayNo != null && (a.isUpcoming || a.queueNumber != null))
                       Column(
                         children: [
                           const Text(
@@ -331,7 +335,7 @@ class AppointmentCard extends StatelessWidget {
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
                           ),
                           Text(
-                            Fmt.queueNo(a.queueNumber!),
+                            Fmt.queueNo(a.displayNo!),
                             style: const TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w800,

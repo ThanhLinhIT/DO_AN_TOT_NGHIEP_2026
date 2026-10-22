@@ -13,6 +13,7 @@ import '../../appointments/ui/appointment_qr_screen.dart';
 import '../../booking/data/booking_repository.dart';
 import '../../booking/models/booking_models.dart';
 import '../../booking/ui/booking_flow_screen.dart';
+import '../../booking/ui/booking_queue_widgets.dart';
 import '../../shell/main_shell.dart';
 import '../data/visit_repository.dart';
 import '../models/visit_models.dart';
@@ -32,6 +33,7 @@ class JourneyTab extends StatefulWidget {
 class _JourneyTabState extends State<JourneyTab> with HubRefresh {
   CurrentVisit? _visit;
   Appointment? _bookedToday;
+  BookingProgress? _progress;
   bool _loaded = false;
   Object? _error;
   bool _sending = false;
@@ -66,11 +68,20 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
         final today = DateTime.now();
         booked = (await booking.appointments()).where((a) => a.isUpcoming && Fmt.sameDay(a.date, today)).firstOrNull;
       }
+      BookingProgress? progress;
+      if (booked != null) {
+        try {
+          progress = await booking.progress(booked.id);
+        } catch (_) {
+          progress = null;
+        }
+      }
       if (!mounted) return;
       shell.setLiveVisit(visit != null && visit.status != VisitStatus.done && visit.status != VisitStatus.skipped);
       setState(() {
         _visit = visit;
         _bookedToday = booked;
+        _progress = progress;
         _loaded = true;
         _error = null;
       });
@@ -178,59 +189,48 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
   /* ---------------- Các trạng thái ---------------- */
 
   List<Widget> _bookedState(Appointment a) => [
-    AppCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              SpecialtyIcon(a.specialtyName, size: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      a.specialtyName,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
-                    ),
-                    Text(
-                      'Hôm nay · ${a.sessionText}',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const NoteBox(
-            '',
-            rich: TextSpan(
+    if (_progress != null)
+      BookingQueueCard(appointment: a, progress: _progress!, onQr: () => _push(AppointmentQrScreen(appointment: a)))
+    else
+      AppCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                TextSpan(text: 'Số thứ tự và bác sĩ được cấp '),
-                TextSpan(
-                  text: 'khi bạn check-in',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
+                SpecialtyIcon(a.specialtyName, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        a.specialtyName,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
+                      ),
+                      Text(
+                        'Hôm nay · ${a.sessionText}',
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
                 ),
-                TextSpan(text: ' tại quầy tiếp đón, theo thời điểm có mặt thực tế.'),
               ],
             ),
-          ),
-          const SizedBox(height: 14),
-          AppButton(
-            label: 'Xem mã QR check-in',
-            icon: Icons.qr_code_2_rounded,
-            onPressed: () => _push(AppointmentQrScreen(appointment: a)),
-          ),
-        ],
+            const SizedBox(height: 14),
+            AppButton(
+              label: 'Xem mã QR check-in',
+              icon: Icons.qr_code_2_rounded,
+              onPressed: () => _push(AppointmentQrScreen(appointment: a)),
+            ),
+          ],
+        ),
       ),
-    ),
     const SizedBox(height: 12),
     const NoteBox(
-      'Nếu hết buổi mà chưa check-in, lịch hẹn sẽ chuyển sang Hết hạn và mã QR mất hiệu lực.',
-      tone: NoteTone.warning,
+      'Sau khi check-in, bạn được phân bác sĩ và theo dõi lượt khám ngay tại đây. Hết buổi mà chưa check-in thì lịch hẹn chuyển sang Hết hạn.',
+      tone: NoteTone.neutral,
     ),
   ];
 

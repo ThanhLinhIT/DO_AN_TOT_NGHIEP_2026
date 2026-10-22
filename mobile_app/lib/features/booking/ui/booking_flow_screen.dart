@@ -283,12 +283,12 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                   '',
                   rich: TextSpan(
                     children: [
-                      TextSpan(text: 'Bạn khám theo buổi, không theo giờ cố định. '),
+                      TextSpan(text: 'Bạn nhận '),
                       TextSpan(
-                        text: 'Bác sĩ và số thứ tự',
+                        text: 'số thứ tự và giờ dự kiến',
                         style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
                       ),
-                      TextSpan(text: ' được cấp khi bạn check-in tại quầy.'),
+                      TextSpan(text: ' ngay khi đặt. Bác sĩ được phân khi bạn check-in tại quầy.'),
                     ],
                   ),
                 ),
@@ -338,7 +338,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                   ('Ngày khám', Fmt.fullDate(s.date)),
                   ('Buổi', [s.session.label, if (s.time.isNotEmpty) s.time].join(' · ')),
                   ('Bác sĩ', 'Phân khi check-in'),
-                  ('Số thứ tự', 'Cấp khi check-in'),
+                  ('Số thứ tự', 'Cấp ngay khi đặt'),
                 ]),
               ),
             ],

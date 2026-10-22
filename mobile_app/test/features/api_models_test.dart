@@ -102,6 +102,28 @@ void main() {
     expect(unknown.body, '');
   });
 
+  test('Appointment: lịch vừa đặt đã có số đặt lịch và giờ dự kiến', () {
+    final a = Appointment.fromJson({
+      'id': 7, 'code': 'LH2610200003', 'specialtyName': 'Nội tổng quát', 'date': '2026-10-20', 'session': 'Morning',
+      'sessionTime': 'Sáng · 07:30 – 11:30', 'status': 'Booked', 'qrToken': 'abc', 'createdAt': '2026-10-19T20:00:00',
+      'bookingNo': 3, 'expectedAt': '2026-10-20T07:50:00', 'keepSlotUntil': '2026-10-20T08:05:00',
+    });
+    expect(a.displayNo, 3);
+    expect(Fmt.time(a.expectedAt!), '07:50');
+    expect(Fmt.time(a.keepSlotUntil!), '08:05');
+  });
+
+  test('BookingProgress: số đang gọi, người phía trước, giờ ước tính', () {
+    final p = BookingProgress.fromJson({
+      'appointmentId': 7, 'status': 'Booked', 'bookingNo': 4, 'expectedAt': '2026-10-20T08:00:00',
+      'keepSlotUntil': '2026-10-20T08:15:00', 'nowServingNo': 1, 'aheadNotDone': 2, 'aheadCheckedIn': 1,
+      'doctorsOnDuty': 1, 'estimatedCallAt': '2026-10-20T08:10:00', 'isToday': true,
+    });
+    expect(p.nowServingNo, 1);
+    expect((p.aheadNotDone, p.aheadCheckedIn), (2, 1));
+    expect(Fmt.time(p.estimatedCallAt), '08:10');
+  });
+
   test('Slot: buổi còn chỗ / đã đủ', () {
     final open = Slot.fromJson({
       'date': '2026-10-13',

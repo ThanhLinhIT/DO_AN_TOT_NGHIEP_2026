@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../features/notifications/data/notification_repository.dart';
 import '../network/api_client.dart';
@@ -45,6 +47,9 @@ class PushService extends ChangeNotifier {
   /// Khoá Web Push (VAPID) — Project settings → Cloud Messaging → Web Push certificates.
   static const _vapidKey = String.fromEnvironment('FIREBASE_VAPID_KEY');
 
+  /// Kênh sang MainActivity.kt để mở Cài đặt thông báo của ứng dụng.
+  static const _settingsChannel = MethodChannel('vn.clinic/settings');
+
   final ApiClient _api;
   final _taps = StreamController<AppNotification>.broadcast();
   final _foreground = StreamController<AppNotification>.broadcast();
@@ -53,6 +58,7 @@ class PushService extends ChangeNotifier {
   bool _available = false;
   bool _attached = false;
   bool _subscribed = false;
+  AppLifecycleListener? _lifecycle;
   PushPermission _permission = PushPermission.unsupported;
   AppNotification? _pendingTap;
 
@@ -109,6 +115,7 @@ class PushService extends ChangeNotifier {
   Future<void> attach() async {
     if (!_available || _attached) return;
     _attached = true;
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(refresh()));
     try {
       final messaging = FirebaseMessaging.instance;
       final status =
@@ -134,12 +141,37 @@ class PushService extends ChangeNotifier {
     }
   }
 
+  /// Đọc lại quyền hiện tại — người dùng có thể vừa bật / tắt trong Cài đặt rồi quay lại app.
+  /// Không hỏi quyền, chỉ cập nhật trạng thái và đăng ký token nếu vừa được cho phép.
+  Future<void> refresh() async {
+    if (!_available || !_attached) return;
+    try {
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      _applyStatus(settings.authorizationStatus);
+      if (_permission == PushPermission.granted) await _subscribe();
+    } catch (e) {
+      debugPrint('[push] đọc lại quyền thất bại: $e');
+    }
+  }
+
+  /// Android: mở trang Thông báo của ứng dụng trong Cài đặt để bật lại sau khi đã từ chối.
+  Future<void> openSettings() async {
+    if (kIsWeb) return;
+    try {
+      await _settingsChannel.invokeMethod<void>('openNotificationSettings');
+    } catch (e) {
+      debugPrint('[push] không mở được Cài đặt: $e');
+    }
+  }
+
   /// Đăng xuất: ngừng nhận thông báo của tài khoản này trên máy.
   /// [notifyServer] = false khi phiên đã hết hạn (gọi API sẽ lại 401) — xoá token cục bộ là đủ,
   /// server sẽ tự gỡ token hỏng ở lần gửi tiếp theo.
   Future<void> detach({bool notifyServer = true}) async {
     if (!_available || !_attached) return;
     _attached = false;
+    _lifecycle?.dispose();
+    _lifecycle = null;
     final wasSubscribed = _subscribed;
     _subscribed = false;
     for (final s in _subs) {

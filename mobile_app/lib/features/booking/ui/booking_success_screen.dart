@@ -8,6 +8,7 @@ import '../../../core/utils/format.dart';
 import '../../../shared/widgets/ui_kit.dart';
 import '../../shell/main_shell.dart';
 import '../models/booking_models.dart';
+import 'booking_queue_widgets.dart';
 
 /// Đặt lịch thành công: mã QR check-in + tóm tắt lịch hẹn.
 class BookingSuccessScreen extends StatelessWidget {
@@ -65,12 +66,16 @@ class BookingSuccessScreen extends StatelessWidget {
                         text: 'Đã đặt lịch',
                         style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
                       ),
-                      TextSpan(text: '. Đưa mã QR này cho nhân viên tại quầy tiếp đón để check-in.'),
+                      TextSpan(text: '. Bạn giữ số dưới đây đến khi khám — đưa mã QR cho quầy tiếp đón để check-in.'),
                     ],
                   ),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.55),
                 ),
+                if (a.displayNo != null) ...[
+                  const SizedBox(height: 18),
+                  BookingNumberBox(appointment: a),
+                ],
                 const SizedBox(height: 22),
                 if (a.qrToken != null)
                   Center(
@@ -114,6 +119,7 @@ class BookingSuccessScreen extends StatelessWidget {
                     ('Chuyên khoa', a.specialtyName),
                     ('Ngày khám', Fmt.fullDate(a.date)),
                     ('Buổi', a.sessionText),
+                    if (a.expectedAt != null) ('Giờ dự kiến', Fmt.time(a.expectedAt!)),
                   ], dense: true),
                 ),
                 const SizedBox(height: 20),
