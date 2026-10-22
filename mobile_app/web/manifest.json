@@ -1,0 +1,35 @@
+{
+    "name": "Phòng khám — Đặt lịch & hàng đợi",
+    "short_name": "Phòng khám",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#F3F6F9",
+    "theme_color": "#0A2F57",
+    "description": "Ứng dụng bệnh nhân: đặt lịch khám và theo dõi hàng đợi",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
