@@ -143,7 +143,7 @@ export default function TransferPage() {
           <div className="space-y-3">
             <p className="text-sm text-ink-2">Các lượt sẽ được chia cho: {receivers(transferTarget).map((r) => <b key={r.doctorId} className="text-ink">BS. {r.doctorName}</b>).reduce((a, b) => [a, ', ', b])}.</p>
             <DataTable minWidth={0} maxHeight={260} columns={waitCols} rows={transferTarget.waiting} />
-            <p className="text-xs text-ink-3">Mỗi lượt nhận số thứ tự mới trong dãy của bác sĩ nhận; giờ check-in gốc được giữ để xếp thứ tự. Bệnh nhân nhận thông báo về bác sĩ và số mới.</p>
+            <p className="text-xs text-ink-3">Bệnh nhân giữ nguyên số đặt lịch và mốc ưu tiên, nên tự xếp đúng chỗ trong hàng đợi bác sĩ nhận. Bệnh nhân nhận thông báo về bác sĩ mới.</p>
           </div>
         ))}
       </Modal>

@@ -83,7 +83,8 @@ export function useQueueHub(events, onResync) {
     const c = ensureConnection();
     if (!c) return undefined;
     const handlers = names ? names.split(',').map((name) => {
-      const h = (...args) => eventsRef.current[name]?.(...args);
+      // Không trả về giá trị: SignalR coi giá trị trả về là kết quả của lời gọi từ server và báo lỗi "Result given…"
+      const h = (...args) => { eventsRef.current[name]?.(...args); };
       c.on(name, h);
       return [name, h];
     }) : [];

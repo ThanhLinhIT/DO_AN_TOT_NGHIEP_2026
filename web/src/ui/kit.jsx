@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { Icon } from './Icon.jsx';
-import { APPT_STATUS, VISIT_STATUS } from '../lib/format.js';
+import { APPT_STATUS, VISIT_STATUS, fmtTime } from '../lib/format.js';
 import { describeError } from '../lib/api.js';
 
 export const cn = (...a) => twMerge(clsx(a));
@@ -498,4 +498,9 @@ export function DotText({ tone = 'gray', children }) {
 export function AllergyTag({ note }) {
   if (!note) return null;
   return <span title={`Dị ứng: ${note}`} className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-danger/35 px-1 text-[11px] font-semibold tracking-wide text-danger">DỊ ỨNG</span>;
+}
+/** Nhãn "đến trễ": check-in sau giờ dự kiến + thời gian cho phép trễ → mất chỗ giữ, xếp theo giờ có mặt. */
+export function LateTag({ expectedAt }) {
+  return <span title={expectedAt ? `Giờ dự kiến ${fmtTime(expectedAt)} — đến trễ quá thời gian cho phép nên xếp theo giờ có mặt` : 'Đến trễ quá thời gian cho phép'}
+    className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-warning/40 px-1 text-[11px] font-semibold tracking-wide text-warning">ĐẾN TRỄ</span>;
 }

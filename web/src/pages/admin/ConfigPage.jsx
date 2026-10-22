@@ -14,6 +14,10 @@ const DEFS = [
   { group: 'Hàng đợi', icon: 'users', items: [
     { key: 'AbsentLimit', label: 'Số lần vắng mặt thì bỏ lượt', unit: 'lần', min: 1, max: 5,
       desc: 'Lần vắng mặt cuối trong buổi chuyển lượt khám sang “Bỏ lượt”. Các lần trước đó đưa bệnh nhân về cuối hàng đợi.' },
+    { key: 'AvgExamMinutes', label: 'Thời gian khám trung bình', unit: 'phút', min: 1, max: 60,
+      desc: 'Dùng tính giờ dự kiến khi đặt lịch: giờ bắt đầu buổi + (số − 1) ÷ số bác sĩ trực × giá trị này. Chỉ áp dụng cho lịch đặt sau khi lưu.' },
+    { key: 'LateGraceMinutes', label: 'Cho phép đến trễ', unit: 'phút', min: 0, max: 120,
+      desc: 'Check-in trễ không quá số phút này so với giờ dự kiến vẫn giữ chỗ theo số đặt lịch; trễ hơn thì xếp theo giờ có mặt.' },
   ] },
   { group: 'Kết quả cận lâm sàng', icon: 'cls', items: [
     { key: 'ClsAttachDays', label: 'Thời hạn đính kèm bổ sung', unit: 'ngày', min: 0, max: 90,

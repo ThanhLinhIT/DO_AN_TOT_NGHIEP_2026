@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AllergyTag, Button, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
+import { AllergyTag, Button, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useHotkey, useLoad, useNow } from '../../lib/hooks.js';
 import { useQueueHub } from '../../lib/useQueueHub.js';
-import { ageGender, fmtDate, fmtTime, minutesSince, queueNo, SESSION_LABEL } from '../../lib/format.js';
+import { ageGender, fmtDate, fmtTime, minutesSince, parseLocal, queueNo, SESSION_LABEL } from '../../lib/format.js';
 import { CLSSlipModal } from './cls.jsx';
 
 const who = (v) => ageGender(v.patientAge, v.patientGender);
@@ -30,6 +30,7 @@ function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCal
                 <span className="text-base font-semibold">{v.patientName}</span>
                 {who(v) && <span className="text-[13px] text-ink-2">{who(v)}</span>}
                 <AllergyTag note={v.allergyNote} />
+                {v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}
                 {v.returnedFromCls && <span className="text-xs font-medium text-orange">Khám lần 2 · đã có KQ CLS</span>}
                 {called && v.absentCount > 0 && <span className="text-[12.5px] font-semibold text-danger">đã vắng {v.absentCount}/{absentLimit}</span>}
                 <span className="num text-xs text-ink-3">{examining ? `vào khám ${fmtTime(v.startedAt)}` : `gọi lúc ${fmtTime(v.calledAt)}`}</span>
@@ -57,6 +58,8 @@ function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCal
   );
 }
 
+/** Mốc tính thời gian chờ: giờ check-in; sau khi về cuối hàng (vắng mặt / quay lại từ CLS) thì tính từ lúc đó. */
+const waitSince = (v, now) => ((v.returnedFromCls || v.absentCount > 0) && parseLocal(v.queuedAt) <= now ? v.queuedAt : v.checkedInAt);
 const waitTone = (m) => (m >= 45 ? 'text-danger' : m >= 25 ? 'text-warning' : 'text-ink-2');
 
 export default function QueuePage() {
@@ -126,11 +129,14 @@ export default function QueuePage() {
   const waitCols = [
     { key: 'pos', label: '#', width: 40, render: (v) => <span className="num text-ink-3">{waiting.indexOf(v) + 1}</span> },
     { key: 'queueNumber', label: 'STT', width: 60, render: (v) => <span className="num font-bold">{queueNo(v.queueNumber)}</span> },
-    { key: 'patientName', label: 'Họ tên', render: (v) => <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span><AllergyTag note={v.allergyNote} /></span> },
+    { key: 'patientName', label: 'Họ tên', render: (v) => (
+      <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span>{v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}<AllergyTag note={v.allergyNote} /></span>
+    ) },
     { key: 'ag', label: 'Tuổi · Giới', width: 110, render: (v) => <span className="text-ink-2">{who(v) || '—'}</span> },
-    { key: 'queuedAt', label: 'Vào hàng', width: 84, render: (v) => <span className="num">{fmtTime(v.queuedAt)}</span> },
+    { key: 'expectedAt', label: 'Dự kiến', width: 76, render: (v) => <span className="num text-ink-2">{fmtTime(v.expectedAt)}</span> },
+    { key: 'checkedInAt', label: 'Có mặt', width: 76, render: (v) => <span className={cn('num', v.arrivedLate && 'font-semibold text-warning')}>{fmtTime(v.checkedInAt)}</span> },
     { key: 'wait', label: 'Đã chờ', width: 76, align: 'right', render: (v) => {
-      const m = minutesSince(v.queuedAt, now);
+      const m = minutesSince(waitSince(v, now), now);
       return <span className={cn('num font-semibold', waitTone(m))}>{m}′</span>;
     } },
     { key: 'note', label: 'Ghi chú', width: 240, render: (v) => {

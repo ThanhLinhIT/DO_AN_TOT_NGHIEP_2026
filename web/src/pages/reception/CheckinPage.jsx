@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/Icon.jsx';
-import { Alert, AllergyTag, Button, Code, EmptyState, INPUT, Kbd, Modal, Panel, SearchInput, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { Alert, AllergyTag, Button, LateTag, Code, EmptyState, INPUT, Kbd, Modal, Panel, SearchInput, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api, describeError } from '../../lib/api.js';
 import { useHotkey, useLoad } from '../../lib/hooks.js';
 import { useQueueHub } from '../../lib/useQueueHub.js';
-import { ageGender, fmtDate, fmtDateTime, fmtPhone, fmtTime, GENDER_LABEL, queueNo, SESSION_LABEL } from '../../lib/format.js';
+import { ageGender, fmtDate, fmtDateTime, fmtPhone, fmtTime, GENDER_LABEL, parseLocal, queueNo, SESSION_LABEL } from '../../lib/format.js';
 
 /** Tiêu đề ngắn cho từng mã lỗi check-in; chi tiết lấy từ thông báo của máy chủ. */
 const CHECKIN_REASON = {
@@ -87,6 +87,7 @@ function PrintTicket({ r }) {
       <div style={{ fontSize: 12, textAlign: 'left' }}>
         <div>Bệnh nhân: <b>{r.patientName}</b></div>
         <div>Mã lịch hẹn: {r.appointmentCode}</div>
+        <div>Giờ dự kiến: {fmtTime(r.expectedAt)}{r.arrivedLate ? ' (đến trễ)' : ''}</div>
         <div>Check-in: {fmtDateTime(r.checkedInAt)}</div>
       </div>
       <div style={line} />
@@ -118,6 +119,7 @@ function TicketPreview({ r }) {
         <div>BN : <b>{r.patientName.toUpperCase()}</b></div>
         {(r.patientAge != null || r.patientGender) && <div>TT : {ageGender(r.patientAge, r.patientGender)}</div>}
         <div>Mã : {r.appointmentCode}</div>
+        <div>DK : {fmtTime(r.expectedAt)}{r.arrivedLate ? ' · ĐẾN TRỄ' : ''}</div>
         <div>Giờ: {fmtDateTime(r.checkedInAt)}</div>
       </div>
       <div className={dash} />
@@ -170,7 +172,12 @@ export default function CheckinPage() {
       setError(null);
       setRecent((rs) => [withTime, ...rs].slice(0, 50));
       setCode('');
-      showToast({ type: 'success', title: `Số ${queueNo(data.queueNumber)} · BS. ${data.doctorName}`, msg: `${data.patientName} đã vào hàng đợi.` });
+      showToast({
+        type: data.arrivedLate ? 'warning' : 'success', title: `Số ${queueNo(data.queueNumber)} · BS. ${data.doctorName}`,
+        msg: data.arrivedLate
+          ? `${data.patientName} đến trễ quá thời gian cho phép (dự kiến ${fmtTime(data.expectedAt)}) — xếp theo giờ có mặt.`
+          : `${data.patientName} đã vào hàng đợi, giữ chỗ theo giờ dự kiến ${fmtTime(data.expectedAt)}.`,
+      });
       reloadPending();
     } catch (e) {
       const d = describeError(e);
@@ -190,7 +197,12 @@ export default function CheckinPage() {
   const recentShown = recent.filter((r) => match(r.patientName, r.appointmentCode, ''));
   const first = list[0];
 
+  const now = new Date();
   const pendingCols = [
+    { key: 'bookingNo', label: 'Số', width: 56, sortable: true, render: (a) => <span className="num font-bold">{queueNo(a.bookingNo)}</span> },
+    { key: 'expectedAt', label: 'Dự kiến', width: 76, sortable: true, render: (a) => (
+      <span className={cn('num', parseLocal(a.expectedAt) < now && 'font-semibold text-warning')} title={parseLocal(a.expectedAt) < now ? 'Đã qua giờ dự kiến' : undefined}>{fmtTime(a.expectedAt)}</span>
+    ) },
     { key: 'code', label: 'Mã lịch hẹn', width: 140, render: (a) => <Code strong>{a.code}</Code> },
     { key: 'patientName', label: 'Họ tên', sortable: true, render: (a) => <span className="font-medium">{a.patientName}</span> },
     { key: 'age', label: 'Tuổi', width: 64, render: (a) => <span className="num">{a.patientAge ?? '—'}</span> },
@@ -204,7 +216,7 @@ export default function CheckinPage() {
   const recentCols = [
     { key: 'queueNumber', label: 'STT', width: 60, render: (r) => <span className="num font-bold">{queueNo(r.queueNumber)}</span> },
     { key: 'patientName', label: 'Họ tên', render: (r) => (
-      <span className="inline-flex items-center gap-2"><span className="font-medium">{r.patientName}</span>{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
+      <span className="inline-flex items-center gap-2"><span className="font-medium">{r.patientName}</span>{r.arrivedLate && <LateTag expectedAt={r.expectedAt} />}{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
     ) },
     { key: 'specialtyName', label: 'Chuyên khoa', width: 140 },
     { key: 'doctor', label: 'Bác sĩ được phân', width: 220, render: (r) => <span><Code>{r.doctorCode}</Code> BS. {r.doctorName}</span> },
@@ -268,7 +280,7 @@ export default function CheckinPage() {
               empty={<EmptyState title="Chưa có lượt check-in nào tại quầy này" />} />
           )}
           <div className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-3">
-            Nhấn một dòng để đưa mã lên ô nhập, Enter để check-in.
+            Nhấn một dòng để đưa mã lên ô nhập, Enter để check-in. Bệnh nhân giữ số đặt lịch; đến trễ quá thời gian cho phép thì xếp theo giờ có mặt.
           </div>
         </section>
 
@@ -278,6 +290,14 @@ export default function CheckinPage() {
           {ticket && (
             <div className="mt-3 px-1 text-xs leading-normal text-ink-2">
               <b className="font-semibold">Phân bác sĩ tự động:</b> {ticket.assignmentReason}
+            </div>
+          )}
+          {ticket && (
+            <div className={cn('mt-2 px-1 text-xs leading-normal', ticket.arrivedLate ? 'text-warning' : 'text-ink-2')}>
+              <b className="font-semibold">Thứ tự ưu tiên:</b>{' '}
+              {ticket.arrivedLate
+                ? `đến trễ quá thời gian cho phép so với giờ dự kiến ${fmtTime(ticket.expectedAt)} — xếp theo giờ có mặt ${fmtTime(ticket.priorityAt)}.`
+                : `giữ chỗ theo giờ dự kiến ${fmtTime(ticket.expectedAt)}.`}
             </div>
           )}
           {ticket?.allergyNote && (
