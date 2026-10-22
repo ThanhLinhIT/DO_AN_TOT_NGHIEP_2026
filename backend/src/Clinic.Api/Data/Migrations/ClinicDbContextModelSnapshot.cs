@@ -30,6 +30,9 @@ namespace Clinic.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("BookingNo")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("datetime2");
 
@@ -46,6 +49,9 @@ namespace Clinic.Api.Data.Migrations
 
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
+
+                    b.Property<DateTime>("ExpectedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("ExpiredAt")
                         .HasColumnType("datetime2");
@@ -84,6 +90,10 @@ namespace Clinic.Api.Data.Migrations
 
                     b.HasIndex("Status", "Date", "Session")
                         .HasDatabaseName("IX_Appointments_Status_Date");
+
+                    b.HasIndex("SpecialtyId", "Date", "Session", "BookingNo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Appointments_Slot_BookingNo");
 
                     b.HasIndex("SpecialtyId", "Date", "Session", "Status")
                         .HasDatabaseName("IX_Appointments_Slot");
@@ -650,6 +660,9 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<int>("AppointmentId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("ArrivedLate")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("CalledAt")
                         .HasColumnType("datetime2");
 
@@ -709,10 +722,6 @@ namespace Clinic.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_Visits_Doctor_Active")
                         .HasFilter("[Status] IN (2, 3)");
-
-                    b.HasIndex("DoctorId", "Date", "Session", "QueueNumber")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Visits_Doctor_Date_Session_No");
 
                     b.HasIndex("DoctorId", "Date", "Session", "Status")
                         .HasDatabaseName("IX_Visits_Queue");

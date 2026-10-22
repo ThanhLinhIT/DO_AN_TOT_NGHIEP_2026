@@ -48,7 +48,7 @@ public class ExamService(ClinicDbContext db, IClock clock, SettingsService setti
         await db.SaveChangesAsync();
 
         await notify.Send(v.PatientId, NotificationType.Completed, "Lượt khám đã hoàn tất",
-            $"BS. {v.Doctor.FullName} đã kết luận: {Truncate(exam.Conclusion, 120)}. Xem chi tiết kết luận, đơn thuốc và lời dặn trong Lịch sử khám.", v.Id);
+            $"BS. {v.Doctor.FullName} đã kết luận: {Truncate(exam.Conclusion.Trim().TrimEnd('.'), 120)}. Xem chi tiết kết luận, đơn thuốc và lời dặn trong Lịch sử khám.", v.Id);
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
         await queue.AfterQueueChanged(v.DoctorId, v.Date, v.Session);
         return await ToDetail(v);

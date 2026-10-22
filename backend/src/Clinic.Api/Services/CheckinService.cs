@@ -7,10 +7,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Clinic.Api.Services;
 
 /// <summary>
-/// TN-02: check-in bằng mã QR (token) hoặc nhập tay (mã LH…). Kiểm tra BR-03, phân bác sĩ BR-05, cấp số BR-06 —
-/// tất cả trong một transaction Serializable (SRS 11.1: check-in đồng thời không lệch tải, một mã không dùng được hai lần).
+/// TN-02: check-in bằng mã QR (token) hoặc nhập tay (mã LH…). Kiểm tra BR-03, phân bác sĩ BR-05, chuyển bệnh nhân từ
+/// hàng đợi đặt lịch sang hàng đợi bác sĩ (giữ số đặt lịch, gán mốc ưu tiên) — tất cả trong một transaction Serializable
+/// (SRS 11.1: check-in đồng thời không lệch tải, một mã không dùng được hai lần).
 /// </summary>
-public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessionTime, QueueService queue, NotificationService notify)
+public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessionTime, QueueService queue, NotificationService notify, SettingsService settings)
 {
     public async Task<CheckinResult> Checkin(CheckinRequest req)
     {
@@ -21,6 +22,7 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
 
         var today = clock.Today;
         var current = sessionTime.CurrentSession();
+        var grace = await settings.LateGraceMinutes();
 
         var (visit, reason) = await Tx.Serializable<(Visit, string)>(db, async () =>
         {
@@ -48,14 +50,15 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             var (doctor, why) = await queue.PickLeastLoadedDoctor(appt.SpecialtyId, appt.Date, appt.Session)
                 ?? throw new AppException(ErrorCode.NoDoctorOnDuty, $"Chuyên khoa {appt.Specialty.Name} hiện không có bác sĩ nào đang trực buổi này");
 
-            // BR-06: số thứ tự theo thời điểm có mặt, riêng từng bác sĩ
+            // BR-06: giữ số đặt lịch. Mốc ưu tiên: đến trước / trễ trong ngưỡng → giờ dự kiến (giữ chỗ); trễ hơn → giờ có mặt
             var now = clock.Now;
+            var late = now > appt.ExpectedAt.AddMinutes(grace);
             var v = new Visit
             {
                 AppointmentId = appt.Id, PatientId = appt.PatientId, DoctorId = doctor.Id,
                 Date = appt.Date, Session = appt.Session,
-                QueueNumber = await queue.NextQueueNumber(doctor.Id, appt.Date, appt.Session),
-                Status = VisitStatus.Waiting, CheckedInAt = now, QueuedAt = now,
+                QueueNumber = appt.BookingNo,
+                Status = VisitStatus.Waiting, CheckedInAt = now, QueuedAt = late ? now : appt.ExpectedAt, ArrivedLate = late,
             };
             appt.Status = AppointmentStatus.CheckedIn;
             appt.CheckedInAt = now;
@@ -73,7 +76,7 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         var p = visit.Patient;
         return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, visit.Appointment.Specialty.Name,
             p.FullName, VisitMapper.Age(p, today), p.Gender, p.AllergyNote, visit.Appointment.Code, reason,
-            p.Id, PatientRecordService.CodeOf(p.Id));
+            p.Id, PatientRecordService.CodeOf(p.Id), visit.Appointment.ExpectedAt, visit.QueuedAt, visit.ArrivedLate);
     }
 
     /// <summary>Lịch hẹn "Đã đặt lịch" của một buổi (mặc định buổi hiện tại) — danh sách chờ check-in.</summary>
@@ -84,10 +87,10 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         if (s == null) return [];
         var rows = await db.Appointments.AsNoTracking().Include(a => a.Patient).ThenInclude(p => p.User).Include(a => a.Specialty)
             .Where(a => a.Date == d && a.Session == s && a.Status == AppointmentStatus.Booked)
-            .OrderBy(a => a.CreatedAt)
+            .OrderBy(a => a.SpecialtyId).ThenBy(a => a.BookingNo)
             .ToListAsync();
         var today = clock.Today;
         return rows.Select(a => new PendingAppointmentDto(a.Id, a.Code, a.Patient.FullName, a.Patient.User.Phone, a.SpecialtyId, a.Specialty.Name, a.Date, a.Session,
-            a.PatientId, PatientRecordService.CodeOf(a.PatientId), VisitMapper.Age(a.Patient, today), a.Patient.Gender)).ToList();
+            a.PatientId, PatientRecordService.CodeOf(a.PatientId), VisitMapper.Age(a.Patient, today), a.Patient.Gender, a.BookingNo, a.ExpectedAt)).ToList();
     }
 }

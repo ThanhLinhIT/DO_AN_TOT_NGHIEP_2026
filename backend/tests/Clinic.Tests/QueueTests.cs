@@ -32,9 +32,9 @@ public class Stack
         var st = T.SessionTime(Clock);
         Settings = new SettingsService(Db);
         Notify = new NotificationService(Db, Notifier, Push, Clock, NullLogger<NotificationService>.Instance);
-        Booking = new BookingService(Db, Clock, st);
+        Booking = new BookingService(Db, Clock, st, Settings, Notify);
         Queue = new QueueService(Db, Clock, st, Settings, Notify);
-        Checkin = new CheckinService(Db, Clock, st, Queue, Notify);
+        Checkin = new CheckinService(Db, Clock, st, Queue, Notify, Settings);
         Exam = new ExamService(Db, Clock, Settings, Queue, Notify);
         Files = new FileService(Db, Clock, Settings, Exam, Notify);
         Records = new PatientRecordService(Db, Clock);
@@ -91,7 +91,7 @@ public class QueueTests
         Assert.Equal(ErrorCode.QrNotFound, notFound.Code);
     }
 
-    [Fact] // BR-05 + BR-06: cân bằng tải, hòa → Id nhỏ hơn; số thứ tự riêng từng bác sĩ
+    [Fact] // BR-05 + BR-06: cân bằng tải, hòa → Id nhỏ hơn; số thứ tự = số đặt lịch (không đánh lại theo bác sĩ)
     public async Task Checkin_assigns_least_loaded_doctor_with_id_tiebreak()
     {
         var s = new Stack();
@@ -102,8 +102,8 @@ public class QueueTests
         var r2 = await s.Checkin.Checkin(new CheckinRequest(appts[1].QrToken, null));
         var r3 = await s.Checkin.Checkin(new CheckinRequest(appts[2].QrToken, null));
         Assert.Equal(d1, r1.DoctorId); Assert.Equal(1, r1.QueueNumber);  // 0-0 hòa → Id nhỏ
-        Assert.Equal(d2, r2.DoctorId); Assert.Equal(1, r2.QueueNumber);  // 1-0 → d2, dãy số riêng
-        Assert.Equal(d1, r3.DoctorId); Assert.Equal(2, r3.QueueNumber);  // 1-1 hòa → d1
+        Assert.Equal(d2, r2.DoctorId); Assert.Equal(2, r2.QueueNumber);  // 1-0 → d2, vẫn giữ số đặt lịch 2
+        Assert.Equal(d1, r3.DoctorId); Assert.Equal(3, r3.QueueNumber);  // 1-1 hòa → d1
 
         // Bác sĩ 1 gọi + xác nhận → Waiting của d1 giảm → người tiếp theo vẫn cân bằng theo số đang chờ
         await s.Queue.CallNext(d1);
@@ -241,6 +241,8 @@ public class QueueTests
         Assert.Empty((await s.Queue.Snapshot(d1, Day, Session.Morning)).Waiting);
 
         // Người check-in sớm nhất (lượt đầu của d1) sau khi chuyển vẫn đứng đầu hàng đợi bác sĩ nhận
+        // Giữ nguyên số đặt lịch khi chuyển bác sĩ
+        Assert.All(res.Moves, m => Assert.Equal(results.Single(r => r.VisitId == m.VisitId).QueueNumber, m.QueueNumber));
         var firstMove = res.Moves[0];
         var receiver = await s.Queue.Snapshot(firstMove.ToDoctorId, Day, Session.Morning);
         Assert.Equal(firstMove.VisitId, receiver.Waiting[0].Id);

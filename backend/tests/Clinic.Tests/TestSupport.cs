@@ -8,10 +8,13 @@ using Microsoft.Extensions.Options;
 
 namespace Clinic.Tests;
 
-/// <summary>Đồng hồ điều khiển được trong test (đặt giờ vào giữa buổi sáng để check-in hợp lệ).</summary>
+/// <summary>
+/// Đồng hồ điều khiển được trong test. Mặc định 07:30 — đầu buổi sáng: check-in hợp lệ và mọi người check-in ngay
+/// đều "đến trước giờ dự kiến" nên hàng đợi bác sĩ xếp đúng theo số đặt lịch.
+/// </summary>
 public class FakeClock : IClock
 {
-    public DateTime Now { get; set; } = new(2026, 9, 15, 8, 0, 0);
+    public DateTime Now { get; set; } = new(2026, 9, 15, 7, 30, 0);
 }
 
 /// <summary>Ghi lại sự kiện realtime thay vì gửi qua SignalR.</summary>
@@ -20,9 +23,11 @@ public class FakeNotifier : IRealtimeNotifier
     public List<int> QueueChangedDoctors { get; } = [];
     public List<(int patientId, object payload)> VisitChanges { get; } = [];
     public List<(int patientId, object payload)> Notifications { get; } = [];
+    public List<(int patientId, object payload)> BookingQueueChanges { get; } = [];
     public Task QueueChanged(int doctorId) { QueueChangedDoctors.Add(doctorId); return Task.CompletedTask; }
     public Task VisitChanged(int patientId, object payload) { VisitChanges.Add((patientId, payload)); return Task.CompletedTask; }
     public Task NotifyPatient(int patientId, object notification) { Notifications.Add((patientId, notification)); return Task.CompletedTask; }
+    public Task BookingQueueChanged(int patientId, object payload) { lock (BookingQueueChanges) BookingQueueChanges.Add((patientId, payload)); return Task.CompletedTask; }
 }
 
 /// <summary>CurrentUser giả lập từ claims (kiểm tra phân quyền trong service không cần HTTP).</summary>

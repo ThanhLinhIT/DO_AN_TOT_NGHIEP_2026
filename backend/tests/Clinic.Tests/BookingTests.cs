@@ -11,7 +11,8 @@ public class BookingTests
 {
     private static readonly DateOnly Day = new(2026, 9, 15);
 
-    private static BookingService Service(Clinic.Api.Data.ClinicDbContext db, FakeClock clock) => new(db, clock, T.SessionTime(clock));
+    private static BookingService Service(Clinic.Api.Data.ClinicDbContext db, FakeClock clock) => new(db, clock, T.SessionTime(clock), new SettingsService(db),
+        new NotificationService(db, new FakeNotifier(), new PushQueue(), clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<NotificationService>.Instance));
 
     [Fact] // TC-BOOK-01 / TV-01: còn 1 chỗ, 5 bệnh nhân đặt đồng thời → đúng 1 thành công
     public async Task Concurrent_booking_never_exceeds_quota()

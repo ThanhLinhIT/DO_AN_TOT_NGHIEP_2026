@@ -31,6 +31,10 @@ public class BookingController(BookingService booking, MasterDataService master,
     [HttpGet("appointments/{id:int}")]
     public Task<AppointmentDto> Get(int id) => booking.Get(me.RequirePatientId(), id);
 
+    /// <summary>Tiến độ hàng đợi đặt lịch: số của tôi, đang gọi tới số mấy, còn bao nhiêu người phía trước, giờ nên đến.</summary>
+    [HttpGet("appointments/{id:int}/progress")]
+    public Task<BookingProgressDto> Progress(int id) => booking.Progress(me.RequirePatientId(), id);
+
     [HttpPost("appointments/{id:int}/cancel")]
     public Task<AppointmentDto> Cancel(int id) => booking.Cancel(me.RequirePatientId(), id);
 }

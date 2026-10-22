@@ -42,6 +42,11 @@ public static class HubEvents
     public const string QueueChanged = "QueueChanged";
     /// <summary>Lượt khám / lịch hẹn của bệnh nhân thay đổi → client gọi lại GET /api/patient/visits/current.</summary>
     public const string VisitChanged = "VisitChanged";
+    /// <summary>
+    /// Hàng đợi đặt lịch của chuyên khoa-buổi thay đổi (check-in, gọi số, hủy…) → app gọi lại
+    /// GET /api/booking/appointments/{appointmentId}/progress. Chỉ gửi cho bệnh nhân còn lịch "Đã đặt lịch" ở buổi đó.
+    /// </summary>
+    public const string BookingQueueChanged = "BookingQueueChanged";
     /// <summary>Có thông báo mới cho bệnh nhân (kèm nội dung).</summary>
     public const string Notification = "Notification";
 }
@@ -52,6 +57,7 @@ public interface IRealtimeNotifier
     Task QueueChanged(int doctorId);
     Task VisitChanged(int patientId, object payload);
     Task NotifyPatient(int patientId, object notification);
+    Task BookingQueueChanged(int patientId, object payload);
 }
 
 public class RealtimeNotifier(IHubContext<QueueHub> hub) : IRealtimeNotifier
@@ -67,4 +73,7 @@ public class RealtimeNotifier(IHubContext<QueueHub> hub) : IRealtimeNotifier
 
     public Task NotifyPatient(int patientId, object notification)
         => hub.Clients.Group(QueueHub.PatientGroup(patientId)).SendAsync(HubEvents.Notification, notification);
+
+    public Task BookingQueueChanged(int patientId, object payload)
+        => hub.Clients.Group(QueueHub.PatientGroup(patientId)).SendAsync(HubEvents.BookingQueueChanged, payload);
 }

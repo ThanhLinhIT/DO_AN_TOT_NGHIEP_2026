@@ -68,9 +68,18 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         return (picked, reason);
     }
 
-    /// <summary>BR-06: số thứ tự kế tiếp của bác sĩ trong buổi (gọi trong transaction; unique index bảo vệ khi trùng).</summary>
-    public async Task<int> NextQueueNumber(int doctorId, DateOnly date, Session session)
-        => (await db.Visits.Where(v => v.DoctorId == doctorId && v.Date == date && v.Session == session).MaxAsync(v => (int?)v.QueueNumber) ?? 0) + 1;
+    /// <summary>
+    /// Mốc ưu tiên "cuối hàng" (BR-08 vắng mặt, quay lại sau CLS): sau mọi người đang chờ — kể cả người đến sớm đang giữ
+    /// chỗ ở giờ dự kiến phía sau thời điểm hiện tại. Người check-in sau vẫn xếp theo mốc của họ.
+    /// </summary>
+    private async Task<DateTime> EndOfQueue(Visit v)
+    {
+        var last = await db.Visits
+            .Where(x => x.DoctorId == v.DoctorId && x.Date == v.Date && x.Session == v.Session && x.Status == VisitStatus.Waiting && x.Id != v.Id)
+            .MaxAsync(x => (DateTime?)x.QueuedAt);
+        var now = clock.Now;
+        return last is { } l && l >= now ? l.AddSeconds(1) : now;
+    }
 
     // =====================================================================
     // Sau mỗi thay đổi: đẩy realtime + xét "sắp đến lượt"
@@ -83,6 +92,9 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
     public async Task AfterQueueChanged(int doctorId, DateOnly date, Session session)
     {
         await notify.PushQueueChanged(doctorId);
+        // Tiến độ chuyên khoa đổi → người đã đặt lịch chưa đến cập nhật "đang gọi tới số", "còn bao nhiêu người"
+        var specialtyId = await db.Doctors.Where(d => d.Id == doctorId).Select(d => d.SpecialtyId).FirstAsync();
+        await notify.PushBookingQueueChanged(specialtyId, date, session);
 
         var threshold = await settings.NearTurnThreshold();
         var visits = await db.Visits.Include(v => v.Doctor)
@@ -172,7 +184,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         else
         {
             v.Status = VisitStatus.Waiting;
-            v.QueuedAt = clock.Now;            // xuống cuối hàng đợi
+            v.QueuedAt = await EndOfQueue(v);  // xuống cuối hàng đợi
             v.NearTurnNotified = false;        // sẽ được báo lại khi sắp đến lượt
             await db.SaveChangesAsync();
             await notify.Send(v.PatientId, NotificationType.Absent, $"Bạn đã vắng mặt lần {v.AbsentCount}",
@@ -220,7 +232,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         Require(v, VisitStatus.WaitingCls, "Lượt khám không ở trạng thái Chờ kết quả CLS");
         v.Status = VisitStatus.Waiting;
         v.ReturnedFromCls = true;
-        v.QueuedAt = clock.Now;
+        v.QueuedAt = await EndOfQueue(v);
         v.NearTurnNotified = false;
         await db.SaveChangesAsync();
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
@@ -268,8 +280,8 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 
     /// <summary>
     /// BR-12: chuyển toàn bộ lượt "Đang chờ" của bác sĩ nghỉ sang các bác sĩ cùng chuyên khoa còn trực, theo cân bằng tải (BR-05),
-    /// giữ nguyên QueuedAt (thời điểm check-in gốc) nên tự trộn đúng thứ tự đến. Toàn bộ trong một transaction: lỗi giữa chừng → rollback hết.
-    /// Số thứ tự được cấp lại theo dãy của bác sĩ nhận (mỗi bác sĩ có dãy số riêng — BR-06).
+    /// giữ nguyên QueuedAt (mốc ưu tiên gốc) nên tự trộn đúng thứ tự. Toàn bộ trong một transaction: lỗi giữa chừng → rollback hết.
+    /// Bệnh nhân giữ nguyên số đặt lịch (BR-06: số duy nhất trong chuyên khoa-buổi nên không trùng ở bác sĩ nhận).
     /// </summary>
     public async Task<TransferResult> Transfer(int fromDoctorId, DateOnly date, Session session)
     {
@@ -294,7 +306,6 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
                 {
                     var (to, _) = (await PickLeastLoadedDoctor(from.SpecialtyId, date, session, excludeDoctorId: fromDoctorId))!.Value;
                     v.DoctorId = to.Id;
-                    v.QueueNumber = await NextQueueNumber(to.Id, date, session);
                     v.NearTurnNotified = false;
                     await db.SaveChangesAsync(); // để lần đếm tiếp theo thấy tải mới
                     moves.Add(new TransferMove(v.Id, v.QueueNumber, v.Patient.FullName, to.Id, to.FullName));
@@ -309,7 +320,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         {
             var v = await db.Visits.AsNoTracking().FirstAsync(x => x.Id == m.VisitId);
             await notify.Send(v.PatientId, NotificationType.QueueTransferred, "Bạn được chuyển sang bác sĩ khác",
-                $"BS. {from.FullName} nghỉ đột xuất. Bạn được chuyển sang BS. {m.ToDoctorName}, số thứ tự mới {VisitMapper.No(m.QueueNumber)}, giữ nguyên thứ tự theo giờ check-in.", v.Id);
+                $"BS. {from.FullName} nghỉ đột xuất. Bạn được chuyển sang BS. {m.ToDoctorName}, vẫn giữ số {VisitMapper.No(m.QueueNumber)} và thứ tự ưu tiên.", v.Id);
             await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
         }
         await notify.PushQueueChanged(fromDoctorId);

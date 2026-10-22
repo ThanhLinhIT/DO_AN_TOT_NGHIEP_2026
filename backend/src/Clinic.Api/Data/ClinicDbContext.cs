@@ -100,6 +100,8 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("UX_Appointments_Code");
             e.HasIndex(x => x.QrToken).IsUnique().HasDatabaseName("UX_Appointments_QrToken");
             e.HasIndex(x => new { x.SpecialtyId, x.Date, x.Session, x.Status }).HasDatabaseName("IX_Appointments_Slot");
+            // Số đặt lịch không trùng trong một chuyên khoa-ngày-buổi (bảo vệ thêm cho MAX+1 trong transaction)
+            e.HasIndex(x => new { x.SpecialtyId, x.Date, x.Session, x.BookingNo }).IsUnique().HasDatabaseName("UX_Appointments_Slot_BookingNo");
             // Danh sách chờ check-in của quầy (Status + Date + Session) và job chuyển "Hết hạn" (Status = Booked, Date <= hôm nay)
             e.HasIndex(x => new { x.Status, x.Date, x.Session }).HasDatabaseName("IX_Appointments_Status_Date");
             // BR-01: mỗi bệnh nhân giữ tối đa 1 lịch hẹn "Đã đặt lịch" cho mỗi chuyên khoa
@@ -115,8 +117,7 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
         {
             e.Property(x => x.ClsSlipNo).HasMaxLength(20);
             e.HasIndex(x => x.AppointmentId).IsUnique().HasDatabaseName("UX_Visits_Appointment");
-            // BR-06: số thứ tự đánh riêng theo từng bác sĩ trong buổi
-            e.HasIndex(x => new { x.DoctorId, x.Date, x.Session, x.QueueNumber }).IsUnique().HasDatabaseName("UX_Visits_Doctor_Date_Session_No");
+            // BR-06: số thứ tự = số đặt lịch (duy nhất theo chuyên khoa-buổi ở UX_Appointments_Slot_BookingNo), không còn dãy riêng từng bác sĩ
             // BR-09: mỗi bác sĩ tối đa một lượt "Đã gọi" hoặc "Đang khám" tại một thời điểm
             // BR-09 theo từng buổi: lượt bỏ dở của buổi trước không chặn việc gọi bệnh nhân ở buổi sau
             e.HasIndex(x => new { x.DoctorId, x.Date, x.Session }).IsUnique()

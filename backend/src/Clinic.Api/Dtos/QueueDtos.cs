@@ -12,18 +12,20 @@ public record CheckinResult(
     string PatientName, int? PatientAge, Gender? PatientGender, string? AllergyNote, string AppointmentCode,
     /// <summary>Giải thích cân bằng tải để nhân viên/ giám khảo thấy quy tắc BR-05.</summary>
     string AssignmentReason,
-    int PatientId, string PatientCode);
+    int PatientId, string PatientCode,
+    /// <summary>Giờ dự kiến của số đặt lịch, mốc ưu tiên được gán (QueuedAt), có đến trễ quá ngưỡng không.</summary>
+    DateTime ExpectedAt, DateTime PriorityAt, bool ArrivedLate);
 
 /// <summary>Lịch hẹn "Đã đặt lịch" của buổi hiện tại — tiện bấm nhanh khi demo (UI-04).</summary>
 public record PendingAppointmentDto(int Id, string Code, string PatientName, string? Phone, int SpecialtyId, string SpecialtyName, DateOnly Date, Session Session,
-    int PatientId, string PatientCode, int? PatientAge, Gender? PatientGender);
+    int PatientId, string PatientCode, int? PatientAge, Gender? PatientGender, int BookingNo, DateTime ExpectedAt);
 
 // ---------- BS-02: Hàng đợi ----------
 public record VisitItemDto(
     int Id, int QueueNumber, VisitStatus Status, int PatientId, string PatientName, int? PatientAge, Gender? PatientGender, string? AllergyNote,
     DateTime CheckedInAt, DateTime QueuedAt, DateTime? CalledAt, DateTime? StartedAt, DateTime? CompletedAt,
     int AbsentCount, bool ReturnedFromCls, bool NearTurnNotified, string? ClsSlipNo, DateTime? ClsOrderedAt,
-    List<ClsOrderDto> ClsOrders, int ClsFileCount);
+    List<ClsOrderDto> ClsOrders, int ClsFileCount, bool ArrivedLate, DateTime ExpectedAt);
 
 public record ClsOrderDto(int Id, int ClsServiceId, string Code, string Name, string Group, string? Place, string? Note);
 

@@ -54,6 +54,22 @@ public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime,
         catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được VisitChanged cho bệnh nhân {PatientId}", patientId); }
     }
 
+    /// <summary>
+    /// Tiến độ hàng đợi đặt lịch của chuyên khoa-buổi đổi → báo cho các bệnh nhân còn "Đã đặt lịch" ở buổi đó
+    /// (người đã check-in theo dõi qua VisitChanged).
+    /// </summary>
+    public async Task PushBookingQueueChanged(int specialtyId, DateOnly date, Session session)
+    {
+        try
+        {
+            var booked = await db.Appointments.AsNoTracking()
+                .Where(a => a.SpecialtyId == specialtyId && a.Date == date && a.Session == session && a.Status == AppointmentStatus.Booked)
+                .Select(a => new { a.Id, a.PatientId }).ToListAsync();
+            foreach (var a in booked) await realtime.BookingQueueChanged(a.PatientId, new { appointmentId = a.Id });
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được BookingQueueChanged cho chuyên khoa {SpecialtyId}", specialtyId); }
+    }
+
     public async Task PushQueueChanged(int doctorId)
     {
         try { await realtime.QueueChanged(doctorId); }

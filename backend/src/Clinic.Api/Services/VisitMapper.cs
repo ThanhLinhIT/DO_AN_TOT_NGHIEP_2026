@@ -10,13 +10,14 @@ public static class VisitMapper
 {
     public static IQueryable<Visit> WithDetails(this IQueryable<Visit> q) => q
         .Include(v => v.Patient).ThenInclude(p => p.User)
+        .Include(v => v.Appointment)
         .Include(v => v.Doctor).ThenInclude(d => d.Specialty)
         .Include(v => v.ClsOrders).ThenInclude(o => o.ClsService)
         .Include(v => v.ClsFiles)
         .Include(v => v.Exam);
 
-    /// <summary>Thứ tự trong hàng đợi: theo QueuedAt rồi Id (BR-06, BR-12).</summary>
-    public static IOrderedQueryable<Visit> InQueueOrder(this IQueryable<Visit> q) => q.OrderBy(v => v.QueuedAt).ThenBy(v => v.Id);
+    /// <summary>Thứ tự trong hàng đợi: theo mốc ưu tiên (QueuedAt), hòa → số nhỏ hơn, rồi Id (BR-06, BR-12).</summary>
+    public static IOrderedQueryable<Visit> InQueueOrder(this IQueryable<Visit> q) => q.OrderBy(v => v.QueuedAt).ThenBy(v => v.QueueNumber).ThenBy(v => v.Id);
 
     public static int? Age(Patient p, DateOnly today)
     {
@@ -30,7 +31,7 @@ public static class VisitMapper
         v.Id, v.QueueNumber, v.Status, v.PatientId, v.Patient.FullName, Age(v.Patient, today), v.Patient.Gender, v.Patient.AllergyNote,
         v.CheckedInAt, v.QueuedAt, v.CalledAt, v.StartedAt, v.CompletedAt,
         v.AbsentCount, v.ReturnedFromCls, v.NearTurnNotified, v.ClsSlipNo, v.ClsOrderedAt,
-        v.ClsOrders.OrderBy(o => o.Id).Select(ToOrder).ToList(), v.ClsFiles.Count);
+        v.ClsOrders.OrderBy(o => o.Id).Select(ToOrder).ToList(), v.ClsFiles.Count, v.ArrivedLate, v.Appointment.ExpectedAt);
 
     public static ClsOrderDto ToOrder(ClsOrder o)
         => new(o.Id, o.ClsServiceId, o.ClsService.Code, o.ClsService.Name, o.ClsService.Group, o.ClsService.Place, o.Note);

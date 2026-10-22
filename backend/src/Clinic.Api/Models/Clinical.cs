@@ -1,6 +1,9 @@
 namespace Clinic.Api.Models;
 
-/// <summary>Lịch hẹn (BN-03). Chỉ là ý định khám; hàng đợi thực tế hình thành khi check-in.</summary>
+/// <summary>
+/// Lịch hẹn (BN-03) — hàng đợi giai đoạn 1 (theo chuyên khoa + ngày + buổi). Đặt thành công là có ngay số đặt lịch
+/// và giờ dự kiến; bệnh nhân giữ số này đến khi khám. Hàng đợi bác sĩ (giai đoạn 2) chỉ gồm người đã check-in.
+/// </summary>
 public class Appointment
 {
     public int Id { get; set; }
@@ -12,6 +15,10 @@ public class Appointment
     public Specialty Specialty { get; set; } = null!;
     public DateOnly Date { get; set; }
     public Session Session { get; set; }
+    /// <summary>Số đặt lịch: tăng dần trong (chuyên khoa, ngày, buổi), không dùng lại số của lịch đã hủy. Thành số thứ tự khi khám.</summary>
+    public int BookingNo { get; set; }
+    /// <summary>Giờ dự kiến = giờ bắt đầu buổi + (số − 1) ÷ số bác sĩ trực × thời gian khám TB. Mốc giữ chỗ khi check-in.</summary>
+    public DateTime ExpectedAt { get; set; }
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Booked;
     /// <summary>Nội dung mã QR — khó đoán, duy nhất, dùng một lần (BR-03).</summary>
     public string QrToken { get; set; } = "";
@@ -23,7 +30,7 @@ public class Appointment
     public Visit? Visit { get; set; }
 }
 
-/// <summary>Lượt khám — tạo khi check-in, mang số thứ tự riêng theo bác sĩ (BR-06).</summary>
+/// <summary>Lượt khám — tạo khi check-in; số thứ tự = số đặt lịch của lịch hẹn (BR-06), giữ nguyên kể cả khi chuyển bác sĩ.</summary>
 public class Visit
 {
     public int Id { get; set; }
@@ -40,7 +47,12 @@ public class Visit
     /// <summary>Số lần vắng mặt trong buổi (BR-08).</summary>
     public int AbsentCount { get; set; }
     public DateTime CheckedInAt { get; set; }
-    /// <summary>Khóa sắp thứ tự trong hàng đợi. = CheckedInAt lúc check-in; = now khi bị đưa về cuối hàng.</summary>
+    /// <summary>Check-in sau giờ dự kiến + thời gian cho phép trễ → mất chỗ giữ, xếp theo giờ có mặt.</summary>
+    public bool ArrivedLate { get; set; }
+    /// <summary>
+    /// Mốc ưu tiên — khóa sắp thứ tự trong hàng đợi. Lúc check-in: = giờ dự kiến nếu đến trước hoặc trễ trong ngưỡng,
+    /// = giờ check-in nếu trễ quá ngưỡng. Vắng mặt / quay lại sau CLS → cuối hàng.
+    /// </summary>
     public DateTime QueuedAt { get; set; }
     public DateTime? CalledAt { get; set; }
     public DateTime? StartedAt { get; set; }

@@ -15,4 +15,18 @@ public record AppointmentDto(
     int Id, string Code, int SpecialtyId, string SpecialtyName, DateOnly Date, Session Session, string SessionTime,
     AppointmentStatus Status, string? QrToken, DateTime CreatedAt, DateTime? CheckedInAt,
     /// <summary>Có sau khi check-in: số thứ tự và bác sĩ được phân.</summary>
-    int? VisitId, int? QueueNumber, string? DoctorName, VisitStatus? VisitStatus);
+    int? VisitId, int? QueueNumber, string? DoctorName, VisitStatus? VisitStatus,
+    /// <summary>Số đặt lịch (giữ đến khi khám), giờ dự kiến và hạn có mặt để còn giữ chỗ (= giờ dự kiến + thời gian cho phép trễ).</summary>
+    int BookingNo, DateTime ExpectedAt, DateTime KeepSlotUntil);
+
+/// <summary>
+/// Theo dõi hàng đợi đặt lịch (giai đoạn 1) của một lịch hẹn: số của tôi so với tiến độ chuyên khoa trong buổi.
+/// </summary>
+/// <param name="NowServingNo">Số vừa được gọi gần nhất trong chuyên khoa-buổi (null = chưa gọi ai).</param>
+/// <param name="AheadNotDone">Số người có số nhỏ hơn mà chưa khám xong (đã đặt chưa đến + đã check-in đang chờ/đã gọi/đang khám/chờ CLS).</param>
+/// <param name="AheadCheckedIn">Trong số đó, bao nhiêu người đã có mặt.</param>
+/// <param name="EstimatedCallAt">Ước lượng giờ được gọi theo tiến độ thực tế (không sớm hơn giờ dự kiến).</param>
+public record BookingProgressDto(
+    int AppointmentId, AppointmentStatus Status, int SpecialtyId, string SpecialtyName, DateOnly Date, Session Session, string SessionTime,
+    int BookingNo, DateTime ExpectedAt, DateTime KeepSlotUntil, int? NowServingNo, int AheadNotDone, int AheadCheckedIn,
+    int DoctorsOnDuty, DateTime EstimatedCallAt, bool IsToday, int? VisitId);

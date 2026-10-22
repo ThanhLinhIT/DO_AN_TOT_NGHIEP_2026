@@ -124,6 +124,8 @@ public static class SettingKeys
     public const string ClsAttachDays = "ClsAttachDays";           // BR-11: 7 ngày
     public const string MaxFileMb = "MaxFileMb";                   // NFR-08: 10MB
     public const string RecheckReminderDays = "RecheckReminderDays";
+    public const string AvgExamMinutes = "AvgExamMinutes";         // giờ dự kiến của số đặt lịch
+    public const string LateGraceMinutes = "LateGraceMinutes";     // trễ trong ngưỡng vẫn giữ chỗ
 
     public static readonly Dictionary<string, string> Defaults = new()
     {
@@ -132,5 +134,7 @@ public static class SettingKeys
         [ClsAttachDays] = "7",
         [MaxFileMb] = "10",
         [RecheckReminderDays] = "1",
+        [AvgExamMinutes] = "10",
+        [LateGraceMinutes] = "15",
     };
 }
