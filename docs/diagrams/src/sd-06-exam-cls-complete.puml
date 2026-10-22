@@ -1,0 +1,57 @@
+@startuml sd-06-exam-cls-complete
+!include common.iuml
+autonumber
+actor "Bác sĩ" as BS
+boundary "Website\n(ExamPage)" as Web
+control "ExamService\nQueueService" as API
+database "SQL Server" as DB
+control "QueueHub" as H
+boundary "Ứng dụng\nbệnh nhân" as App
+actor "Bệnh nhân" as BN
+
+Web -> API : GET /api/doctor/visits/{id}
+API --> Web : Hồ sơ, sinh hiệu, lịch sử khám, CLS
+loop Tự lưu nháp mỗi 4 giây hoặc Ctrl+S
+  BS -> Web : Nhập sinh hiệu, triệu chứng, chẩn đoán, đơn thuốc
+  Web -> API : PUT /api/doctor/visits/{id}/exam
+  API -> API : Chỉ khi Examining hoặc WaitingCls; kiểm tra miền giá trị sinh hiệu
+  API -> DB : Thêm hoặc cập nhật ExamRecords
+end
+
+opt Cần cận lâm sàng (lần khám đầu)
+  BS -> Web : Chọn dịch vụ CLS
+  Web -> API : POST /api/doctor/visits/{id}/cls-orders
+  API -> DB : INSERT ClsOrders; Status = WaitingCls; sinh ClsSlipNo
+  API -> H : Notification(ClsOrdered), VisitChanged → patient
+  H -> App : Chỉ định CLS và nơi thực hiện
+  API -> H : QueueChanged → bác sĩ gọi người tiếp theo
+  note over BN, App : Bệnh nhân thực hiện xét nghiệm, chẩn đoán hình ảnh — ngoài hệ thống
+  alt Bệnh nhân báo trên ứng dụng
+    BN -> App : "Tôi đã có kết quả"
+    App -> API : POST /api/patient/visits/{id}/cls-returned
+  else Bác sĩ đưa về hàng đợi
+    BS -> Web : "Đưa về hàng đợi"
+    Web -> API : POST /api/doctor/visits/{id}/return-to-queue
+  end
+  API -> DB : Status = Waiting, ReturnedFromCls = true, QueuedAt = now
+  API -> H : VisitChanged, QueueChanged
+  note over BS, API : Bác sĩ gọi lại (SD-05) → Đang khám → đính kèm kết quả (SD-07) → kết luận
+end
+
+BS -> Web : "Hoàn tất" (Ctrl+Enter)
+Web -> API : POST /api/doctor/visits/{id}/complete {nội dung khám}
+API -> API : Status ≠ Examining → INVALID_STATE
+API -> DB : Lưu nội dung gửi kèm
+alt Kết luận để trống
+  API --> Web : CONCLUSION_REQUIRED (BR-10)
+else Ngày tái khám không sau hôm nay
+  API --> Web : VALIDATION
+else Hợp lệ
+  API -> DB : Status = Done, CompletedAt = now
+  API -> H : Notification(Completed), VisitChanged → patient
+  H -> App : Lượt khám đã hoàn tất
+  API -> H : QueueChanged → bác sĩ gọi người tiếp theo
+  API --> Web : VisitDetailDto (chế độ chỉ đọc)
+end
+note over Web, API : Sau khi Hoàn tất, mọi yêu cầu PUT /exam trả EXAM_LOCKED (BR-10)
+@enduml

@@ -1,0 +1,56 @@
+@startuml fcm-01-components
+!pragma layout smetana
+!include common.iuml
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #F7FAFD
+  BorderColor #2F5D8A
+}
+skinparam node {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5D8A
+}
+skinparam cloud {
+  BackgroundColor #FFF8E1
+  BorderColor #C9A227
+}
+
+node "Web API (ASP.NET Core)" as api {
+  component "QueueService\nExamService\nFileService\nRecheckReminderJob" as biz
+  component "NotificationService" as ns
+  component "RealtimeNotifier\n(SignalR QueueHub)" as rt
+  component "PushQueue\n(Channel, tối đa 1000)" as pq
+  component "PushDispatchJob\n(BackgroundService)" as job
+  component "IPushSender\nFcmPushSender | NullPushSender" as sender
+  component "PatientController\nPUT/DELETE push-token" as ctl
+}
+database "SQL Server\nNotifications\nPatients.FcmToken" as db
+cloud "Firebase Cloud Messaging\n(máy chủ Google)" as fcm
+
+node "Thiết bị Android" as dev {
+  component "Google Play Services\n(kết nối thường trực tới FCM)" as gps
+  node "Ứng dụng bệnh nhân (Flutter)" as app {
+    component "PushService\n(firebase_messaging)" as ps
+    component "PatientHub\n(SignalR client)" as hub
+    component "MainShell\n(dải thông báo, điều hướng)" as shell
+  }
+  component "Khay thông báo hệ thống\nkênh clinic_queue" as tray
+}
+
+biz --> ns : Send(...)
+ns --> db : INSERT Notifications
+ns --> rt : Notification
+ns --> pq : Enqueue(patientId, dto)
+pq --> job : đọc tuần tự
+job --> db : đọc / xoá FcmToken
+job --> sender
+sender --> fcm : HTTP v1 API\n(OAuth2 bằng khoá service account)
+fcm --> gps : đẩy tin
+gps --> tray : app nền / đã tắt
+gps --> ps : app đang mở (onMessage)
+rt --> hub : WebSocket
+ps --> shell
+hub --> shell
+ps --> ctl : đăng ký / gỡ token
+ctl --> db
+@enduml

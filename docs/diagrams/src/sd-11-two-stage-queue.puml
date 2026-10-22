@@ -1,0 +1,40 @@
+@startuml sd-11-two-stage-queue
+!include common.iuml
+autonumber
+actor "Bệnh nhân" as BN
+boundary "Ứng dụng\nbệnh nhân" as App
+control "Máy chủ" as API
+database "SQL Server" as DB
+actor "Nhân viên\ntiếp nhận" as TN
+actor "Bác sĩ" as BS
+
+== Hàng đợi 1 — đặt lịch (chuyên khoa + ngày + buổi) ==
+BN -> App : Đặt lịch
+App -> API : POST /api/booking/appointments
+API -> DB : BookingNo = MAX + 1, ExpectedAt
+API --> App : Số của bạn, giờ dự kiến, hạn giữ chỗ
+loop Trước khi đến phòng khám
+  App -> API : GET /api/booking/appointments/{id}/progress
+  API -> DB : Người số nhỏ hơn chưa khám xong;\nsố vừa gọi của chuyên khoa
+  API --> App : Đang gọi tới số, còn N người phía trước,\nước tính giờ được gọi
+  API -> App : BookingQueueChanged (khi có check-in / gọi số / hủy)
+end
+
+== Chuyển sang hàng đợi 2 — check-in ==
+BN -> TN : Xuất trình mã QR
+TN -> API : POST /api/reception/checkin
+API -> API : Đúng giờ hoặc trễ ≤ LateGraceMinutes\n→ QueuedAt = ExpectedAt; trễ hơn → QueuedAt = now
+API -> DB : INSERT Visits (giữ số, bác sĩ ít người chờ nhất — BR-05)
+
+== Hàng đợi 2 — bác sĩ (chỉ người đã có mặt) ==
+BS -> API : POST /api/doctor/queue/call-next
+API -> DB : Lượt Waiting có QueuedAt nhỏ nhất,\nhòa → số nhỏ hơn
+API -> App : Notification "Đến lượt bạn" + VisitChanged
+
+note over API, DB
+  Người chưa check-in không có trong hàng đợi 2 nên không làm tắc hàng.
+  Ví dụ (1 bác sĩ, khám TB 10', cho phép trễ 15'): số 1/2/3 dự kiến 07:30/07:40/07:50.
+  Số 3 đến 07:31 → mốc 07:50; số 2 đến 07:45 → mốc 07:40; số 1 đến 08:00 → mốc 08:00.
+  Bác sĩ gọi sau 08:00: 2 → 3 → 1.
+end note
+@enduml

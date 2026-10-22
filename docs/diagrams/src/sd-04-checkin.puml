@@ -1,0 +1,68 @@
+@startuml sd-04-checkin
+!include common.iuml
+autonumber
+actor "Bệnh nhân" as BN
+actor "Nhân viên\ntiếp nhận" as TN
+boundary "Website\n(CheckinPage)" as Web
+control "CheckinService" as API
+control "QueueService" as Q
+database "SQL Server" as DB
+control "QueueHub" as H
+boundary "Ứng dụng\nbệnh nhân" as App
+boundary "Website\nbác sĩ" as WBS
+
+BN -> TN : Xuất trình mã QR
+alt Quét bằng máy quét hoặc webcam
+  TN -> Web : Quét mã QR
+  Web -> API : POST /api/reception/checkin {token}
+else Camera lỗi — nhập thủ công (NFR-07)
+  TN -> Web : Nhập mã LHyyMMddNNNN
+  Web -> API : POST /api/reception/checkin {code}
+end
+
+group Giao dịch Serializable
+  API -> DB : Tìm Appointment theo QrToken hoặc Code
+  DB --> API : Appointment
+  API -> API : Kiểm tra BR-03
+  note right of API
+    Không tồn tại → QR_NOT_FOUND
+    CheckedIn → QR_USED
+    Cancelled → QR_CANCELLED
+    Expired hoặc buổi đã hết → QR_EXPIRED
+    Không đúng ngày, buổi hiện tại → QR_WRONG_SESSION
+  end note
+  API -> Q : PickLeastLoadedDoctor(chuyên khoa, ngày, buổi)
+  Q -> DB : Bác sĩ trực buổi (không nghỉ, đang hoạt động)
+  loop Mỗi bác sĩ trực
+    Q -> DB : COUNT Visits có Status = Waiting
+  end
+  Q --> API : Bác sĩ ít người chờ nhất; bằng nhau → Id nhỏ hơn (BR-05)
+  API -> API : Không còn bác sĩ trực → NO_DOCTOR_ON_DUTY
+  API -> API : late = now > ExpectedAt + LateGraceMinutes
+  note right of API
+    Mốc ưu tiên (QueuedAt):
+    đến trước / trễ trong ngưỡng → ExpectedAt (giữ chỗ)
+    trễ quá ngưỡng → now (xếp sau người đã có mặt)
+  end note
+  API -> DB : INSERT Visits (Waiting, QueueNumber = BookingNo (BR-06),\nCheckedInAt = now, QueuedAt = mốc ưu tiên, ArrivedLate = late)
+  API -> DB : UPDATE Appointments (Status = CheckedIn)
+  API -> DB : COMMIT
+end
+
+API -> H : VisitChanged → patient-{id}
+H -> App : VisitChanged
+App -> API : GET /api/patient/visits/current
+API --> App : Số thứ tự, bác sĩ, số người phía trước
+API -> Q : AfterQueueChanged(bác sĩ)
+Q -> H : QueueChanged → doctor-{id}, staff
+H -> WBS : QueueChanged
+WBS -> API : GET /api/doctor/queue
+Q -> H : BookingQueueChanged → bệnh nhân còn "Đã đặt lịch" cùng buổi
+H -> App : (người khác) tải lại tiến độ hàng đợi đặt lịch
+API --> Web : CheckinResult {queueNumber, doctor, lý do phân,\nexpectedAt, priorityAt, arrivedLate}
+Web --> TN : Hiển thị số, bác sĩ, nhãn "Đến trễ" nếu có; in phiếu
+note over API, DB
+  Check-in đồng thời không chọn trùng bác sĩ do đọc số liệu cũ (TC-CI-02).
+  Quét một mã hai lần: lần thứ hai thấy CheckedIn → QR_USED (TV-03).
+end note
+@enduml

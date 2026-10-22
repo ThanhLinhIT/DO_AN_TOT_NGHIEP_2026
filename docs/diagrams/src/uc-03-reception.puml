@@ -1,0 +1,36 @@
+@startuml uc-03-reception
+!include uc-00-common.iuml
+left to right direction
+
+actor "Nhân viên\ntiếp nhận" as TN
+actor "Bệnh nhân" as BN
+
+rectangle "Website nghiệp vụ (ReactJS)" {
+  usecase "UC-TN-01\nĐăng nhập" as LOGIN
+  usecase "UC-TN-02\nCheck-in và cấp số" as TN02
+  usecase "Quét mã QR\n(máy quét / webcam)" as SCAN
+  usecase "Nhập mã lịch hẹn thủ công\n(khi camera lỗi)" as MANUAL
+  usecase "Kiểm tra mã QR\n(BR-03)" as CHECK
+  usecase "Phân bác sĩ ít người chờ nhất\nvà cấp số thứ tự (BR-05, BR-06)" as ASSIGN
+  usecase "In phiếu số thứ tự" as PRINT
+  usecase "Xem danh sách lịch hẹn\nchờ check-in của buổi" as PENDING
+  usecase "Tra cứu hồ sơ bệnh nhân" as HS
+}
+
+TN --> LOGIN
+TN --> TN02
+TN --> PENDING
+TN --> HS
+BN --> TN02
+
+TN02 ..> SCAN : <<include>>
+TN02 ..> CHECK : <<include>>
+TN02 ..> ASSIGN : <<include>>
+MANUAL ..> SCAN : <<extend>>
+PRINT ..> TN02 : <<extend>>
+
+note right of CHECK
+  Từ chối kèm lý do riêng: mã không tồn tại,
+  đã sử dụng, đã hủy, hết hạn, sai buổi
+end note
+@enduml

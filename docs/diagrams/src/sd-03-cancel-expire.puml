@@ -1,0 +1,31 @@
+@startuml sd-03-cancel-expire
+!include common.iuml
+autonumber
+actor "Bệnh nhân" as BN
+boundary "Ứng dụng di động" as App
+control "BookingService" as API
+control "ExpireAppointmentsJob" as JOB
+database "SQL Server" as DB
+
+== Bệnh nhân chủ động hủy lịch hẹn ==
+BN -> App : Hủy lịch hẹn
+App -> API : POST /api/booking/appointments/{id}/cancel
+API -> DB : Tìm Appointment theo id và PatientId của token (BR-13)
+alt Không thuộc bệnh nhân
+  API --> App : 404 NOT_FOUND
+else Status ≠ Booked
+  API --> App : 400 INVALID_STATE
+else Hợp lệ
+  API -> DB : Status = Cancelled, CancelledAt = now
+  API --> App : AppointmentDto (không còn qrToken)
+end
+
+== Hệ thống tự chuyển lịch hẹn quá hạn (BR-04) ==
+loop Mỗi 1 phút
+  JOB -> DB : Lấy Appointments có Status = Booked và Date ≤ hôm nay
+  DB --> JOB : Danh sách
+  JOB -> JOB : Lọc lịch hẹn có buổi đã kết thúc
+  JOB -> DB : Status = Expired, ExpiredAt = now
+end
+note over App, DB : Mã QR của lịch hẹn Cancelled hoặc Expired bị từ chối khi check-in
+@enduml

@@ -1,0 +1,55 @@
+@startuml sd-05-call-confirm-absent
+!include common.iuml
+autonumber
+actor "Bác sĩ" as BS
+boundary "Website\n(QueuePage)" as Web
+control "QueueService" as API
+control "NotificationService" as N
+database "SQL Server" as DB
+control "QueueHub" as H
+boundary "Ứng dụng\nbệnh nhân" as App
+
+BS -> Web : "Gọi bệnh nhân tiếp theo"
+Web -> API : POST /api/doctor/queue/call-next
+group Giao dịch Serializable
+  API -> DB : Bác sĩ đang có lượt Called hoặc Examining?
+  API -> API : Có → ALREADY_CALLING (BR-09)
+  API -> DB : Lượt Waiting đầu hàng (sắp theo QueuedAt, Id)
+  API -> API : Không có → INVALID_STATE (hàng đợi trống)
+  API -> DB : Status = Called, CalledAt = now; COMMIT
+end
+API -> N : Send(Called, "Đến lượt bạn, mời vào phòng khám")
+N -> DB : INSERT Notifications
+N -> H : Notification, VisitChanged → patient-{id}
+H -> App : Thông báo được gọi
+API -> API : AfterQueueChanged (xem SD-08)
+API --> Web : Ảnh chụp hàng đợi mới
+
+alt Bệnh nhân có mặt trong phòng
+  BS -> Web : "Xác nhận vào khám"
+  Web -> API : POST /api/doctor/visits/{id}/confirm
+  API -> API : Yêu cầu Status = Called (BR-07)
+  API -> DB : Status = Examining, StartedAt = now
+  API -> H : VisitChanged, QueueChanged
+  API --> Web : Ảnh chụp hàng đợi → mở màn hình khám
+else Bệnh nhân vắng mặt
+  BS -> Web : "Không có mặt"
+  Web -> API : POST /api/doctor/visits/{id}/absent
+  API -> DB : AbsentCount = AbsentCount + 1
+  alt AbsentCount < AbsentLimit (lần 1)
+    API -> DB : Status = Waiting, QueuedAt = now (cuối hàng)
+    API -> N : Send(Absent, "Bạn đã vắng mặt lần 1")
+  else AbsentCount ≥ AbsentLimit (lần 2)
+    API -> DB : Status = Skipped, CompletedAt = now
+    API -> N : Send(Skipped, "Lượt khám của bạn đã bị bỏ")
+  end
+  N -> H : Notification → patient-{id}
+  H -> App : Thông báo vắng mặt
+  API -> H : VisitChanged, QueueChanged
+  API --> Web : Ảnh chụp hàng đợi → bác sĩ gọi người kế tiếp
+end
+note over API, DB
+  Hai yêu cầu gọi gần như đồng thời: yêu cầu sau nhận ALREADY_CALLING;
+  chỉ mục duy nhất UX_Visits_Doctor_Active là lớp bảo vệ cuối (TC-Q-01).
+end note
+@enduml

@@ -1,0 +1,82 @@
+@startuml sd-02-booking
+!include common.iuml
+autonumber
+actor "Bệnh nhân" as BN
+boundary "Ứng dụng di động\n(BookingFlowScreen)" as App
+control "BookingController" as API
+control "BookingService" as SVC
+database "SQL Server" as DB
+
+note over App, API
+  Mọi yêu cầu gửi kèm JWT; chỉ tài khoản vai trò Patient được truy cập /api/booking/*.
+  PatientId lấy từ token, không nhận từ client (BR-13).
+end note
+
+BN -> App : Chọn "Đặt lịch khám"\n(hoặc "Đặt lịch tái khám" — chuyên khoa điền sẵn, SD-10)
+
+== Bước 1/3 — Chọn chuyên khoa ==
+App -> API : GET /api/booking/specialties
+API --> App : 200 Danh sách chuyên khoa đang nhận khám
+App --> BN : Hiển thị danh sách chuyên khoa
+BN -> App : Chọn chuyên khoa, nhấn "Tiếp tục"
+
+== Bước 2/3 — Chọn ngày và buổi ==
+App -> API : GET /api/booking/availability?specialtyId&days=14
+API -> SVC : Availability(specialtyId, from = hôm nay, days)
+SVC -> DB : SessionQuotas, Shifts (không nghỉ),\nđếm lịch hẹn chiếm chỗ (Booked + CheckedIn) theo buổi
+DB --> SVC : Số liệu
+SVC -> SVC : Xác định trạng thái từng buổi:\nNoShift → Past → Full → Open
+SVC --> API : List<SlotDto> (trạng thái, số chỗ còn lại, khung giờ)
+API --> App : 200 Danh sách buổi
+App --> BN : Lịch theo ngày; chỉ buổi Open được chọn (FR-BN-05)
+BN -> App : Chọn ngày, buổi, nhấn "Tiếp tục"
+
+== Bước 3/3 — Xác nhận ==
+App --> BN : Tóm tắt chuyên khoa, ngày, buổi, khung giờ
+BN -> App : Nhấn "Xác nhận đặt lịch"
+App -> API : POST /api/booking/appointments\n{specialtyId, date, session}
+API -> SVC : Book(patientId, req)
+
+group Tx.Serializable — thử lại tối đa 6 lần khi deadlock (1205) hoặc xung đột cập nhật
+  SVC -> SVC : Buổi đã kết thúc? → PAST_SESSION
+  SVC -> DB : SessionQuota của buổi và bác sĩ trực (không nghỉ)?
+  DB --> SVC : Kết quả
+  SVC -> SVC : Thiếu một trong hai → NO_SHIFT
+  SVC -> DB : Bệnh nhân đã có lịch Booked cùng chuyên khoa?
+  DB --> SVC : Kết quả
+  SVC -> SVC : Đã có → DUPLICATE_BOOKING (BR-01)
+  SVC -> DB : COUNT lịch hẹn chiếm chỗ của buổi
+  DB --> SVC : occupied
+  SVC -> SVC : occupied ≥ MaxBookings → QUOTA_FULL (BR-02)
+  SVC -> SVC : Sinh Code LHyyMMddNNNN và QrToken 32 ký tự hex (BR-03)
+  SVC -> DB : MAX(BookingNo) của chuyên khoa-ngày-buổi;\nsố bác sĩ đang trực; AvgExamMinutes
+  DB --> SVC : maxNo, doctors, avg
+  SVC -> SVC : BookingNo = maxNo + 1 (BR-06)\nExpectedAt = giờ bắt đầu buổi + (BookingNo − 1) ÷ doctors × avg\n(đặt khi buổi đang diễn ra: không sớm hơn lúc đặt)
+  SVC -> DB : INSERT Appointments (Status = Booked, BookingNo, ExpectedAt, CreatedAt)
+  SVC -> DB : COMMIT
+  opt Deadlock hoặc xung đột đồng thời
+    SVC -> DB : ROLLBACK
+    SVC -> SVC : Chờ ngẫu nhiên (10–40 ms × lần thử), chạy lại khối kiểm tra
+  end
+end
+
+alt Vi phạm quy tắc nghiệp vụ
+  SVC --> API : AppException(code, message)
+  API --> App : 400 {code, message}\n(ErrorHandlingMiddleware)
+  App --> BN : Thông báo lý do cụ thể
+  App -> API : GET /api/booking/availability (tải lại)
+  API --> App : Danh sách buổi mới nhất
+  App --> BN : Quay về Bước 2, bỏ chọn buổi vừa hết chỗ
+else Thành công
+  SVC --> API : AppointmentDto (kèm qrToken)
+  API --> App : 200 AppointmentDto
+  App --> BN : Màn hình đặt lịch thành công: số của bạn, giờ dự kiến,\nhạn có mặt để giữ chỗ (ExpectedAt + LateGraceMinutes), mã QR
+end
+
+note over SVC, DB
+  Giao diện chỉ hiển thị trạng thái để tham khảo; máy chủ kiểm tra lại toàn bộ trong giao dịch.
+  Hai yêu cầu đồng thời cho suất cuối: giao dịch sau bị khóa hoặc deadlock → thử lại
+  → thấy đã đầy → QUOTA_FULL (TC-BOOK-01). Số đặt lịch cấp trong cùng giao dịch,
+  thêm chỉ mục duy nhất UX_Appointments_Slot_BookingNo → không trùng số.
+end note
+@enduml

@@ -1,0 +1,34 @@
+@startuml sd-07-attach-cls
+!include common.iuml
+autonumber
+actor "Bác sĩ" as BS
+boundary "Website\n(AttachPage)" as Web
+control "FileService" as API
+database "SQL Server" as DB
+control "QueueHub" as H
+boundary "Ứng dụng\nbệnh nhân" as App
+
+Web -> API : GET /api/doctor/visits/attachable
+API --> Web : Lượt Done của bác sĩ còn trong hạn ClsAttachDays
+BS -> Web : Chọn lượt khám và tệp
+Web -> API : POST /api/doctor/visits/{id}/files (multipart "file")
+API -> DB : Lượt khám thuộc bác sĩ này?
+API -> API : Status phải là Examining, WaitingCls hoặc Done
+API -> API : Done quá ClsAttachDays ngày → ATTACH_EXPIRED (BR-11)
+API -> API : Đuôi không phải PDF, JPG, PNG → FILE_TYPE
+API -> API : Đọc stream, vượt MaxFileMb → FILE_TOO_LARGE (NFR-08)
+API -> API : Chữ ký đầu tệp không khớp đuôi → FILE_TYPE
+API -> DB : INSERT ClsFiles (FileName, ContentType, SizeBytes, UploadedByUserId)
++ ClsFileContents (Data) — cùng một giao dịch
+opt Lượt khám đã Hoàn tất
+  API -> H : Notification(ClsFileAdded) → patient (FR-BS-10)
+end
+API -> H : VisitChanged → patient
+API --> Web : ClsFileDto
+H -> App : Có kết quả CLS mới
+App -> API : GET /api/files/{id}
+API -> API : Kiểm tra quyền: bệnh nhân chủ lượt khám
+hoặc bác sĩ đã khám bệnh nhân (BR-13)
+API -> DB : SELECT Data FROM ClsFileContents
+API --> App : { fileName, contentType, sizeBytes, base64 }
+@enduml

@@ -1,0 +1,36 @@
+@startuml fcm-04-open-notification
+!pragma layout smetana
+!include common.iuml
+skinparam activity {
+  BackgroundColor #F7FAFD
+  BorderColor #2F5D8A
+  DiamondBackgroundColor #DCE9F5
+  DiamondBorderColor #2F5D8A
+}
+start
+:Bệnh nhân chạm thông báo trên khay;
+if (Trạng thái ứng dụng?) then (đã tắt)
+  :Khởi động ứng dụng;
+  :PushService.init(): getInitialMessage()\nlưu vào _pendingTap;
+  :AuthGate khôi phục phiên;
+  :MainShell.initState():\ntakePendingTap() sau khung hình đầu;
+else (chạy nền)
+  :Đưa ứng dụng lên tiền cảnh;
+  :onMessageOpenedApp → stream taps;
+endif
+:MainShell._openFromPush(): làm mới số chưa đọc;
+if (Có visitId?) then (có)
+  if (Loại thông báo?) then (Completed / ClsFileAdded)
+    :Mở màn Kết quả khám (VisitDetailScreen);
+  else (khác)
+    :Chuyển sang tab Hành trình;
+  endif
+else (không)
+  if (Có appointmentId?) then (có)
+    :Chuyển sang tab Lịch hẹn;
+  else (không)
+    :Chuyển sang Trang chủ;
+  endif
+endif
+stop
+@enduml

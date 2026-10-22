@@ -1,0 +1,49 @@
+@startuml fcm-02-register-token
+!include common.iuml
+autonumber
+actor "Bệnh nhân" as BN
+boundary "Ứng dụng\nbệnh nhân" as App
+participant "Firebase SDK\n(firebase_messaging)" as SDK
+participant "FCM (Google)" as FCM
+control "PatientController\nNotificationService" as API
+database "SQL Server" as DB
+
+== Khởi động ứng dụng ==
+App -> SDK : Firebase.initializeApp()
+alt Không có google-services.json / không phải Android
+  SDK --> App : Lỗi khởi tạo
+  App -> App : available = false (chỉ dùng SignalR)
+else Cấu hình hợp lệ
+  SDK --> App : Sẵn sàng
+  App -> SDK : getInitialMessage()
+  SDK --> App : Thông báo đã chạm khi app còn tắt (nếu có)
+end
+
+== Sau khi đăng nhập (MainShell.initState → PushService.attach) ==
+App -> SDK : requestPermission()
+SDK --> BN : Hộp thoại "Cho phép gửi thông báo" (Android 13+)
+BN -> SDK : Cho phép
+App -> SDK : getToken()
+SDK -> FCM : Đăng ký thiết bị
+FCM --> SDK : Registration token
+SDK --> App : token
+App -> API : PUT /api/patient/push-token { token }
+API -> DB : UPDATE Patients SET FcmToken = NULL\nWHERE FcmToken = token AND Id <> patientId
+API -> DB : UPDATE Patients SET FcmToken = token WHERE Id = patientId
+API --> App : 204 No Content
+
+== Token thay đổi (cài lại, xoá dữ liệu, Firebase xoay vòng) ==
+SDK -> App : onTokenRefresh(token mới)
+App -> API : PUT /api/patient/push-token { token mới }
+
+== Đăng xuất ==
+BN -> App : Đăng xuất
+alt Phiên còn hiệu lực
+  App -> API : DELETE /api/patient/push-token
+  API -> DB : UPDATE Patients SET FcmToken = NULL
+else Phiên đã hết hạn (401)
+  note over App : Không gọi API, tránh vòng lặp 401
+end
+App -> SDK : deleteToken()
+SDK -> FCM : Huỷ token trên máy chủ
+@enduml

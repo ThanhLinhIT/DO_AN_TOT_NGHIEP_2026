@@ -1,0 +1,35 @@
+@startuml sd-01-login
+!include common.iuml
+autonumber
+actor "Người dùng" as U
+boundary "Web / App" as C
+control "AuthController\nAuthService" as API
+database "SQL Server" as DB
+control "QueueHub" as H
+
+U -> C : Nhập số điện thoại, mật khẩu
+C -> API : POST /api/auth/login {phone, password}
+API -> DB : Tìm Users theo Phone (kèm Patient, Doctor)
+DB --> API : User
+alt Không tồn tại hoặc sai mật khẩu
+  API --> C : 400 INVALID_CREDENTIALS
+else Tài khoản bị khóa (IsActive = false)
+  API --> C : 403 ACCOUNT_LOCKED
+else Hợp lệ
+  API -> API : Ký JWT (userId, role, patientId | doctorId)
+  API --> C : 200 {token, user}
+  C -> C : Lưu token, chuyển tới trang chủ theo vai trò
+  C -> H : Mở kết nối WebSocket (?access_token=JWT)
+  H -> H : Xác thực JWT, đọc claim
+  alt role = Patient
+    H -> H : Thêm vào nhóm patient-{patientId}
+  else role = Doctor
+    H -> H : Thêm vào nhóm doctor-{doctorId}
+  else role = Reception hoặc Admin
+    H -> H : Thêm vào nhóm staff
+  end
+  H --> C : Đã kết nối
+  C -> API : Tải dữ liệu ban đầu qua REST
+end
+note over C, H : Client không thể tự chọn nhóm — chỉ nhận sự kiện của chính mình (BR-13)
+@enduml

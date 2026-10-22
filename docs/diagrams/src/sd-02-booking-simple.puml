@@ -1,0 +1,31 @@
+@startuml sd-02-booking-simple
+!include common.iuml
+autonumber
+actor "Bệnh nhân" as BN
+boundary "Ứng dụng" as App
+control "Máy chủ" as API
+database "Cơ sở dữ liệu" as DB
+
+BN -> App : Chọn chuyên khoa
+App -> API : Lấy các buổi khám 14 ngày tới
+API -> DB : Đọc lịch trực, ngưỡng, số lịch đã đặt
+DB --> API : Dữ liệu
+API --> App : Buổi còn nhận / đã đầy
+BN -> App : Chọn ngày, buổi và xác nhận
+App -> API : Gửi yêu cầu đặt lịch
+
+group Kiểm tra trong một giao dịch
+  API -> DB : Buổi còn hợp lệ? Đã có lịch cùng chuyên khoa?\nCòn chỗ không?
+  DB --> API : Kết quả
+end
+
+alt Hợp lệ
+  API -> API : Cấp số đặt lịch kế tiếp của buổi,\ntính giờ dự kiến
+  API -> DB : Lưu lịch hẹn (Đã đặt lịch, số, giờ dự kiến)
+  API --> App : Số của bạn, giờ dự kiến, mã QR
+  App --> BN : Hiển thị số, giờ nên đến và mã QR
+else Không hợp lệ
+  API --> App : Lý do từ chối
+  App --> BN : Báo lỗi, chọn lại buổi khác
+end
+@enduml

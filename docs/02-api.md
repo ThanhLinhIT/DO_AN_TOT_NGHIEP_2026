@@ -1,6 +1,6 @@
 # Tài liệu API — Hệ thống đặt lịch khám & hàng đợi thời gian thực
 
-Base URL mặc định khi chạy local: `http://localhost:5000`. Swagger: `/swagger`.
+Base URL mặc định khi chạy local: `http://localhost:5088` (profile `http` trong `launchSettings.json`). Swagger: `/swagger` — **chỉ mở ở môi trường Development**.
 
 ## 1. Quy ước chung
 
@@ -9,7 +9,7 @@ Base URL mặc định khi chạy local: `http://localhost:5000`. Swagger: `/swa
 | Xác thực | JWT Bearer: header `Authorization: Bearer <token>` (lấy từ `/api/auth/login`). SignalR truyền qua query `access_token`. |
 | Định dạng | JSON, `camelCase`. Enum là **chuỗi** (`"Morning"`, `"Waiting"`…); input nhận cả chuỗi lẫn số. |
 | Ngày giờ | `DateOnly` = `"2026-09-22"`; `DateTime` = giờ địa phương không kèm múi giờ (`"2026-09-22T09:15:00"`). |
-| Lỗi | Mọi lỗi trả `{ "code": "...", "message": "..." }` (message tiếng Việt, hiển thị thẳng cho người dùng). HTTP 400 nghiệp vụ/validation, 401 chưa đăng nhập, 403 sai quyền, 404 không tìm thấy, 409 xung đột đồng thời, 500 lỗi hệ thống. |
+| Lỗi | Mọi lỗi trả `{ "code": "...", "message": "..." }` (message tiếng Việt, hiển thị thẳng cho người dùng). HTTP 400 nghiệp vụ/validation, 401 chưa đăng nhập hoặc tài khoản đã bị khóa (token cũ bị từ chối ngay), 403 sai quyền, 404 không tìm thấy, 409 xung đột đồng thời, 429 gửi quá nhiều yêu cầu đăng nhập, 500 lỗi hệ thống (`SERVER_ERROR`). |
 
 ### Enum
 
@@ -31,7 +31,8 @@ Base URL mặc định khi chạy local: `http://localhost:5000`. Swagger: `/swa
 | `NOT_FOUND`, `FORBIDDEN`, `CONFLICT` | Chung |
 | `PHONE_EXISTS` | SĐT đã có tài khoản |
 | `CONFLICT` (hồ sơ) | Số CCCD đã thuộc hồ sơ bệnh nhân khác |
-| `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED` | Đăng nhập |
+| `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED` | Đăng nhập (SĐT không tồn tại cũng trả `INVALID_CREDENTIALS` — không lộ SĐT nào đã đăng ký) |
+| `TOO_MANY_REQUESTS` | HTTP 429: quá 20 lần `login`/`register` trong 1 phút từ cùng một IP |
 | `QUOTA_FULL` | Buổi đã đủ ngưỡng (BR-02) |
 | `DUPLICATE_BOOKING` | Đã có lịch cùng chuyên khoa cùng buổi (BR-01) |
 | `NO_SHIFT`, `PAST_SESSION` | Buổi không có lịch trực / đã qua |
@@ -50,7 +51,7 @@ Base URL mặc định khi chạy local: `http://localhost:5000`. Swagger: `/swa
 | Method | Path | Quyền | Body → Response |
 |--------|------|-------|-----------------|
 | POST | `/login` | Ẩn danh | `{ phone, password }` → `AuthResponse` |
-| POST | `/register` | Ẩn danh | `{ phone, password, fullName }` → `AuthResponse` (tạo tài khoản bệnh nhân) |
+| POST | `/register` | Ẩn danh | `{ phone, password, fullName }` → `AuthResponse` (tạo tài khoản bệnh nhân; SĐT 10 số bắt đầu bằng 0, mật khẩu ≥ 6 ký tự) |
 | GET | `/me` | Đã đăng nhập | → `MeResponse` |
 
 `AuthResponse = { token, expiresAt, user: MeResponse }`
@@ -65,9 +66,12 @@ Base URL mặc định khi chạy local: `http://localhost:5000`. Swagger: `/swa
 | POST | `/appointments` | `{ specialtyId, date, session }` → `AppointmentDto` (lỗi: `QUOTA_FULL`, `DUPLICATE_BOOKING`, `NO_SHIFT`, `PAST_SESSION`) |
 | GET | `/appointments` | Lịch hẹn của tôi → `AppointmentDto[]` |
 | GET | `/appointments/{id}` | → `AppointmentDto` |
+| GET | `/appointments/{id}/progress` | Tiến độ hàng đợi đặt lịch → `BookingProgressDto` |
 | POST | `/appointments/{id}/cancel` | Hủy (chỉ khi `Booked`) → `AppointmentDto` |
 
-`AppointmentDto = { id, code, specialtyId, specialtyName, date, session, sessionTime, status, qrToken, createdAt, checkedInAt, visitId?, queueNumber?, doctorName?, visitStatus? }` — `qrToken` là nội dung mã QR; `code` (LH…) dùng để nhập tay.
+`AppointmentDto = { id, code, specialtyId, specialtyName, date, session, sessionTime, status, qrToken, createdAt, checkedInAt, visitId?, queueNumber?, doctorName?, visitStatus?, bookingNo, expectedAt, keepSlotUntil }` — `qrToken` là nội dung mã QR; `code` (LH…) dùng để nhập tay; `bookingNo` là số giữ đến khi khám; `keepSlotUntil = expectedAt + LateGraceMinutes`.
+
+`BookingProgressDto = { appointmentId, status, specialtyId, specialtyName, date, session, sessionTime, bookingNo, expectedAt, keepSlotUntil, nowServingNo?, aheadNotDone, aheadCheckedIn, doctorsOnDuty, estimatedCallAt, isToday, visitId? }` — `aheadNotDone`: số người có số nhỏ hơn chưa khám xong; `nowServingNo`: số vừa được gọi của chuyên khoa (trường null bị lược khỏi JSON).
 
 ## 4. Bệnh nhân — hồ sơ, hành trình, thông báo `/api/patient` (role `Patient`)
 
@@ -103,13 +107,13 @@ Bệnh nhân tự sửa hồ sơ qua `GET/PUT /api/patient/profile` (cùng DTO).
 
 | Method | Path | Mô tả |
 |--------|------|-------|
-| POST | `/checkin` | `{ token }` (quét QR) hoặc `{ code }` (nhập tay) → `CheckinResult { visitId, queueNumber, doctorId, doctorCode, doctorName, doctorTitle, specialtyName, patientName, patientAge, patientGender, allergyNote, appointmentCode, assignmentReason, patientId, patientCode }`. Lỗi: `QR_*`, `NO_DOCTOR_ON_DUTY` |
-| GET | `/pending?date=&session=` | Lịch hẹn `Booked` của buổi (mặc định buổi hiện tại) → `PendingAppointmentDto[] { id, code, patientName, phone, specialtyId, specialtyName, date, session, patientId, patientCode, patientAge, patientGender }` |
+| POST | `/checkin` | `{ token }` (quét QR) hoặc `{ code }` (nhập tay) → `CheckinResult { visitId, queueNumber, doctorId, doctorCode, doctorName, doctorTitle, specialtyName, patientName, patientAge, patientGender, allergyNote, appointmentCode, assignmentReason, patientId, patientCode, expectedAt, priorityAt, arrivedLate }` — `queueNumber` = số đặt lịch; `priorityAt` = mốc ưu tiên trong hàng đợi bác sĩ (giờ dự kiến, hoặc giờ check-in nếu trễ quá `LateGraceMinutes`). Lỗi: `QR_*`, `NO_DOCTOR_ON_DUTY` |
+| GET | `/pending?date=&session=` | Lịch hẹn `Booked` của buổi (mặc định buổi hiện tại) → `PendingAppointmentDto[] { id, code, patientName, phone, specialtyId, specialtyName, date, session, patientId, patientCode, patientAge, patientGender, bookingNo, expectedAt }`, sắp theo chuyên khoa rồi số |
 
 ## 6. Bác sĩ — hàng đợi & khám `/api/doctor` (role `Doctor`)
 
 Mọi thao tác hàng đợi trả về snapshot `DoctorQueueDto` mới:
-`{ doctorId, doctorCode, doctorName, specialtyName, date, session, isOnLeave, examining?, called?, waiting[], waitingCls[], finished[], nearTurnThreshold, absentLimit }`, mỗi phần tử là `VisitItemDto`.
+`{ doctorId, doctorCode, doctorName, specialtyName, date, session, isOnLeave, examining?, called?, waiting[], waitingCls[], finished[], nearTurnThreshold, absentLimit }`, mỗi phần tử là `VisitItemDto` (có thêm `arrivedLate`, `expectedAt`; `waiting` sắp theo `queuedAt` rồi số).
 
 | Method | Path | Mô tả |
 |--------|------|-------|
@@ -122,26 +126,30 @@ Mọi thao tác hàng đợi trả về snapshot `DoctorQueueDto` mới:
 | GET | `/visits/{id}` | → `VisitDetailDto` |
 | PUT | `/visits/{id}/exam` | Lưu nháp `ExamRequest { symptoms, diagnosis, conclusion, advice, prescription, recheckDate, recheckNote, pulse, temperature, bpSystolic, bpDiastolic, respiratoryRate, spO2, weightKg, heightCm }` — sinh hiệu tùy chọn, có giới hạn chặn nhập sai (mạch 20–250, nhiệt độ 30–45 °C, HA tâm thu 50–300 > tâm trương 20–200, nhịp thở 5–80, SpO2 50–100, cân nặng 0,5–400 kg, chiều cao 30–250 cm). `ExamDto` trả thêm `bmi` |
 | POST | `/visits/{id}/complete` | Hoàn tất (body `ExamRequest` tuỳ chọn). Lỗi `CONCLUSION_REQUIRED`, `EXAM_LOCKED` |
-| POST | `/visits/{id}/files` | `multipart/form-data`, field `file` (PDF/JPG/PNG ≤ `MaxFileMb`) → `ClsFileDto` |
+| POST | `/visits/{id}/files` | `multipart/form-data`, field `file` (PDF/JPG/PNG ≤ `MaxFileMb`) → `ClsFileDto { id, fileName, contentType, sizeBytes, uploadedAt }`. Server kiểm tra đuôi file **và chữ ký đầu file** (`%PDF-`, PNG, JPEG) — đuôi không khớp nội dung → `FILE_TYPE`; `contentType` suy từ đuôi, không lấy từ client. Nội dung lưu trong CSDL |
 | DELETE | `/files/{id}` | Xoá file đính kèm → 204 |
 | GET | `/visits/recent-done?date=` | Lượt đã xong trong ngày → `VisitHistoryItemDto[]` |
 | GET | `/visits/attachable` | BS-04: lượt Hoàn tất còn trong hạn đính kèm bổ sung (có `attachDeadline`) → `VisitHistoryItemDto[]` |
 | GET | `/patients/{id}/history?excludeVisitId=` | Lịch sử khám của bệnh nhân |
 | GET | `/cls-services` | Dịch vụ CLS đang hoạt động |
 
-`GET /api/files/{id}?inline=true` (mọi vai trò đã đăng nhập; bệnh nhân chỉ tải file của mình) — trả nội dung file.
+### Xem file KQ CLS — `GET /api/files/{id}`
+
+Trả JSON `ClsFileContentDto { id, fileName, contentType, sizeBytes, base64 }` (nội dung đọc từ bảng `ClsFileContents`). Web hiển thị trong hộp thoại: ảnh qua `data:` URL, PDF qua Blob URL (có nút mở tab mới / tải về).
+
+Quyền: **bệnh nhân** chỉ file của lượt khám mình; **bác sĩ** file của lượt mình phụ trách hoặc của bệnh nhân từng/đang khám với mình; tiếp nhận/quản trị không xem nội dung y khoa → 404.
 
 ## 7. Quản trị — `/api/admin` (role `Admin`)
 
 | Method | Path | Mô tả |
 |--------|------|-------|
-| GET / POST | `/accounts` | `StaffAccountDto[]`; tạo `{ phone, fullName, role, doctorId?, password? }` (mặc định mật khẩu `clinic@2026`) |
-| PUT | `/accounts/{id}` | `{ phone, fullName, doctorId?, newPassword? }` |
-| POST | `/accounts/{id}/lock` · `/unlock` | Khoá / mở khoá |
+| GET / POST | `/accounts` | `StaffAccountDto[]`; tạo `{ phone, fullName, role, doctorId?, password }` — chỉ `Reception`/`Doctor`; **mật khẩu bắt buộc, ≥ 8 ký tự** (không có mật khẩu mặc định; web sinh ngẫu nhiên); `Doctor` bắt buộc `doctorId` chưa gắn tài khoản |
+| PUT | `/accounts/{id}` | `{ phone, fullName, doctorId?, newPassword? }` (`newPassword` ≥ 8 ký tự nếu có) |
+| POST | `/accounts/{id}/lock` · `/unlock` | Khoá / mở khoá — có hiệu lực ngay với token đang dùng |
 | GET / POST / PUT | `/specialties[/{id}]` | `{ name, description, isActive }` |
 | GET / POST / PUT | `/doctors[/{id}]` (`?specialtyId=`) | `{ fullName, title, specialtyId, isActive }` |
 | GET / POST / PUT | `/cls-services[/{id}]` | `{ code, name, group, place, isActive }` |
-| GET / PUT | `/settings` | Từ điển `{ NearTurnThreshold, AbsentLimit, ClsAttachDays, MaxFileMb, RecheckReminderDays }` (giá trị chuỗi số nguyên) |
+| GET / PUT | `/settings` | Từ điển `{ NearTurnThreshold, AbsentLimit, ClsAttachDays, MaxFileMb, RecheckReminderDays, AvgExamMinutes, LateGraceMinutes }` (giá trị chuỗi số nguyên) |
 | GET | `/shifts?from=&to=` | Lưới lịch trực `ShiftCellDto[] { specialtyId, date, session, doctors[], maxBookings, bookedCount }` |
 | PUT | `/shifts` | `{ specialtyId, date, session, doctorIds[], maxBookings }` (lỗi `QUOTA_BELOW_BOOKED`, `SHIFT_CONFLICT`) |
 | DELETE | `/shifts?specialtyId=&date=&session=` | Xoá ô lịch trực |
@@ -158,6 +166,7 @@ Server tự gán group theo JWT (client không tự chọn — BR-13): bệnh nh
 |---------|---------|---------------|
 | `QueueChanged` | `{ doctorId }` | Bác sĩ gọi lại `GET /api/doctor/queue`; tiếp nhận gọi lại `/reception/pending`; admin gọi lại `/admin/queues` |
 | `VisitChanged` | lượt khám của bệnh nhân | Gọi lại `GET /api/patient/visits/current` |
+| `BookingQueueChanged` | `{ appointmentId }` — chỉ gửi bệnh nhân còn lịch "Đã đặt lịch" ở chuyên khoa-buổi vừa thay đổi | Gọi lại `GET /api/booking/appointments/{id}/progress` |
 | `Notification` | `NotificationDto` | Hiển thị thông báo |
 
 Sau `onreconnected` client **luôn** gọi lại REST để đồng bộ (không dựa vào sự kiện bị lỡ).

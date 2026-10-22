@@ -1,0 +1,52 @@
+@startuml uc-05-admin
+!include uc-00-common.iuml
+left to right direction
+
+actor "Quản trị viên" as QT
+actor "Bác sĩ\nnhận bệnh nhân" as BS
+
+rectangle "Website nghiệp vụ (ReactJS)" {
+  usecase "Đăng nhập theo vai trò" as LOGIN
+
+  usecase "UC-QT-01\nQuản lý tài khoản nhân viên" as QT01
+  usecase "Tạo tài khoản tiếp nhận / bác sĩ" as ACC_NEW
+  usecase "Sửa thông tin, đặt lại mật khẩu" as ACC_EDIT
+  usecase "Khóa / mở khóa tài khoản" as ACC_LOCK
+
+  usecase "UC-QT-02\nThiết lập dữ liệu nền & ngưỡng" as QT02
+  usecase "Quản lý chuyên khoa" as SPEC
+  usecase "Quản lý bác sĩ" as DOC
+  usecase "Quản lý dịch vụ CLS" as CLSSVC
+  usecase "Xếp lịch trực theo buổi\n& ngưỡng ước lượng" as SHIFT
+  usecase "Cấu hình tham số vận hành\n(ngưỡng sắp đến lượt, số lần vắng,\nhạn đính kèm, dung lượng file)" as CONFIG
+
+  usecase "Xử lý bác sĩ nghỉ đột xuất" as LEAVE
+  usecase "Chuyển hàng đợi sang bác sĩ\ncùng chuyên khoa (BR-12)" as TRANSFER
+
+  usecase "Tra cứu hồ sơ bệnh nhân" as HS
+}
+
+QT --> LOGIN
+QT --> QT01
+QT --> QT02
+QT --> HS
+
+QT01 ..> ACC_NEW : <<include>>
+ACC_EDIT ..> QT01 : <<extend>>
+ACC_LOCK ..> QT01 : <<extend>>
+
+QT02 ..> SPEC : <<include>>
+QT02 ..> DOC : <<include>>
+QT02 ..> SHIFT : <<include>>
+CLSSVC ..> QT02 : <<extend>>
+CONFIG ..> QT02 : <<extend>>
+LEAVE ..> QT02 : <<extend>>
+TRANSFER ..> LEAVE : <<extend>>
+TRANSFER -- BS
+
+note bottom of TRANSFER
+  Còn bác sĩ cùng chuyên khoa trực: chia theo cân bằng tải (BR-05),
+  giữ thứ tự theo giờ check-in gốc.
+  Không còn ai: cảnh báo, không tự chuyển.
+end note
+@enduml

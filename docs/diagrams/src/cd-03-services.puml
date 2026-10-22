@@ -1,0 +1,142 @@
+@startuml cd-03-services
+!include common.iuml
+hide empty fields
+left to right direction
+
+class AuthService <<service>> {
+  +RegisterPatient(req : RegisterRequest) : AuthResponse
+  +Login(req : LoginRequest) : AuthResponse
+  +Me(userId : int) : MeResponse
+  +{static} HashPassword(password : string) : string
+}
+class BookingService <<service>> {
+  +Availability(specialtyId, from, days) : List<SlotDto>
+  +Book(patientId, req : BookRequest) : AppointmentDto
+  +List(patientId) : List<AppointmentDto>
+  +Get(patientId, id) : AppointmentDto
+  +Progress(patientId, id) : BookingProgressDto
+  +ExpectedTime(date, session, bookingNo, doctors, avgMinutes) : DateTime
+  +DoctorsOnDuty(specialtyId, date, session) : int
+  +Cancel(patientId, id) : AppointmentDto
+}
+class CheckinService <<service>> {
+  +Checkin(req : CheckinRequest) : CheckinResult
+  +Pending(date, session) : List<PendingAppointmentDto>
+}
+class QueueService <<service>> {
+  +Snapshot(doctorId, date, session) : DoctorQueueDto
+  +WaitingCount(doctorId, date, session) : int
+  +PickLeastLoadedDoctor(specialtyId, date, session, excludeDoctorId) : (Doctor, string)?
+  -EndOfQueue(v : Visit) : DateTime
+  +AfterQueueChanged(doctorId, date, session)
+  +CallNext(doctorId) : DoctorQueueDto
+  +ConfirmArrived(doctorId, visitId) : DoctorQueueDto
+  +MarkAbsent(doctorId, visitId) : DoctorQueueDto
+  +OrderCls(doctorId, visitId, orders) : DoctorQueueDto
+  +ReturnFromCls(v : Visit) : Visit
+  +ReturnFromClsByDoctor(doctorId, visitId) : DoctorQueueDto
+  +QueuesBySpecialty(specialtyId, date, session) : List<AdminQueueDto>
+  +SetOnLeave(doctorId, date, session, onLeave)
+  +Transfer(fromDoctorId, date, session) : TransferResult
+  +LoadOwn(doctorId, visitId) : Visit
+}
+class ExamService <<service>> {
+  +GetForDoctor(doctorId, visitId) : VisitDetailDto
+  +Save(doctorId, visitId, req : ExamRequest) : VisitDetailDto
+  +Complete(doctorId, visitId, req : ExamRequest?) : VisitDetailDto
+  +RecentDone(doctorId, date) : List<VisitHistoryItemDto>
+  +Attachable(doctorId) : List<VisitHistoryItemDto>
+  +PatientHistory(patientId, excludeVisitId) : List<VisitHistoryItemDto>
+  +GetFromRecord(patientId, visitId) : VisitDetailDto
+  +CanAttach(v : Visit) : bool
+}
+class FileService <<service>> {
+  +Attach(doctorId, userId, visitId, fileName, length, content : Stream) : ClsFileDto
+  +Delete(doctorId, fileId)
+  +Open(me : CurrentUser, fileId) : ClsFileContentDto
+  +{static} ContentTypeOf(fileName) : string?
+  +{static} SafeContentType(fileName) : string
+  +{static} HasSignature(data, contentType) : bool
+}
+class NotificationService <<service>> {
+  +Send(patientId, type, title, body, visitId, appointmentId) : NotificationDto
+  +PushVisitChanged(patientId, visitId, status)
+  +PushQueueChanged(doctorId)
+  +PushBookingQueueChanged(specialtyId, date, session)
+  +List(patientId, take) : List<NotificationDto>
+  +MarkRead(patientId, id)
+  +MarkAllRead(patientId)
+}
+class PatientService <<service>> {
+  +Profile(patientId) : PatientRecordDto
+  +UpdateProfile(patientId, req) : PatientRecordDto
+  +Current(patientId) : PatientVisitDto?
+  +ClsReturned(patientId, visitId) : PatientVisitDto
+  +History(patientId) : List<VisitHistoryItemDto>
+  +Detail(patientId, visitId) : VisitDetailDto
+}
+class PatientRecordService <<service>> {
+  +Get(patientId) : PatientRecordDto
+  +Search(q, take) : List<PatientSearchItemDto>
+  +Save(patientId, req) : PatientRecordDto
+  +{static} CodeOf(patientId) : string
+}
+class SettingsService <<service>> {
+  +NearTurnThreshold() : int
+  +AbsentLimit() : int
+  +ClsAttachDays() : int
+  +MaxFileMb() : int
+  +RecheckReminderDays() : int
+  +AvgExamMinutes() : int
+  +LateGraceMinutes() : int
+  +GetAll() : Dictionary<string, string>
+  +Update(values) : Dictionary<string, string>
+}
+class StaffAccountService <<service>> {
+  +List() : List<StaffAccountDto>
+  +Create(req) : StaffAccountDto
+  +Update(id, req) : StaffAccountDto
+  +SetActive(id, active) : StaffAccountDto
+}
+class MasterDataService <<service>> {
+  +Specialties(onlyActive) : List<SpecialtyDto>
+  +CreateSpecialty(req) / UpdateSpecialty(id, req) : SpecialtyDto
+  +Doctors(specialtyId, onlyActive) : List<DoctorDto>
+  +CreateDoctor(req) / UpdateDoctor(id, req) : DoctorDto
+  +ClsServices(onlyActive) : List<ClsServiceDto>
+  +CreateClsService(req) / UpdateClsService(id, req) : ClsServiceDto
+}
+class ShiftService <<service>> {
+  +Grid(from, to) : List<ShiftCellDto>
+  +Save(req : SaveShiftCellRequest) : ShiftCellDto
+  +Delete(specialtyId, date, session)
+  +{static} Occupying(appointments) : IQueryable<Appointment>
+}
+class VisitMapper <<static>> {
+  +{static} ToItem(v, today) : VisitItemDto
+  +{static} ToDetail(v, today, canAttach) : VisitDetailDto
+  +{static} ToHistoryItem(v, attachDeadline) : VisitHistoryItemDto
+  +{static} ToExam(e) : ExamDto?
+  +{static} Bmi(kg, cm) : decimal?
+  +{static} Age(p, today) : int?
+  +{static} InQueueOrder(q) : IOrderedQueryable<Visit>
+  +{static} WithDetails(q) : IQueryable<Visit>
+}
+
+CheckinService ..> QueueService : phân bác sĩ,\ncấp số
+CheckinService ..> NotificationService
+QueueService ..> NotificationService
+QueueService ..> SettingsService
+QueueService ..> VisitMapper
+ExamService ..> QueueService : AfterQueueChanged
+ExamService ..> NotificationService
+ExamService ..> SettingsService
+ExamService ..> VisitMapper
+FileService ..> ExamService : CanAttach
+FileService ..> NotificationService
+FileService ..> SettingsService
+PatientService ..> QueueService : ReturnFromCls
+PatientService ..> ExamService
+PatientService ..> PatientRecordService
+BookingService ..> ShiftService : Occupying
+@enduml

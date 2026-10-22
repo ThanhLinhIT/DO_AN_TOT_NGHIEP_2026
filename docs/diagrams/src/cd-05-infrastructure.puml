@@ -1,0 +1,132 @@
+@startuml cd-05-infrastructure
+!include common.iuml
+hide empty members
+
+package "Thời gian và cấu hình" {
+  interface IClock {
+    +Now : DateTime
+    +Today : DateOnly
+  }
+  class SystemClock {
+    -_offset : TimeSpan
+    +Now : DateTime
+  }
+  class SessionTime {
+    +Window(s : Session) : (TimeOnly, TimeOnly)
+    +Label(s : Session) : string
+    +CurrentSession() : Session?
+    +HasEnded(date, s) : bool
+    +StartOf(date, s) : DateTime
+    +EndOf(date, s) : DateTime
+  }
+  class ClinicOptions {
+    +Sessions : Dictionary<string, SessionWindow>
+    +UploadDir : string
+    +SeedDemoData : bool
+    +InitialAdmin : InitialAdminOptions?
+    +DemoNow : DateTime?
+    +Cors : string[]
+  }
+  class JwtOptions {
+    +Issuer : string
+    +Audience : string
+    +Key : string
+    +ExpireHours : int
+  }
+}
+
+package "Người dùng, giao dịch, lỗi" {
+  class CurrentUser {
+    +IsAuthenticated : bool
+    +UserId : int
+    +Role : UserRole
+    +PatientId : int?
+    +DoctorId : int?
+    +RequirePatientId() : int
+    +RequireDoctorId() : int
+  }
+  class Tx <<static>> {
+    -{static} MaxAttempts : int = 6
+    +{static} Serializable<T>(db, body) : T
+    -{static} IsRetryable(ex) : bool
+  }
+  class Exception
+  class AppException {
+    +Code : string
+    +StatusCode : int
+    +{static} NotFound(what) : AppException
+    +{static} Forbidden(message) : AppException
+    +{static} Conflict(message) : AppException
+  }
+  class ErrorCode <<static>> {
+    +{static} QUOTA_FULL, QR_USED, ALREADY_CALLING, …
+  }
+  class ErrorHandlingMiddleware {
+    +Invoke(ctx : HttpContext)
+  }
+  class SecuritySetup <<static>> {
+    +{static} AuthRateLimit : string = "auth"
+    +{static} ValidateJwtKey(jwt, env)
+    +{static} RejectInactiveUser(ctx : TokenValidatedContext)
+    +{static} AddAuthRateLimit(services)
+    +{static} UseSecurityHeaders(app)
+  }
+}
+
+package "Dữ liệu" {
+  class LegacyFileImporter <<static>> {
+    +{static} ImportAsync(db, uploadDir, logger)
+  }
+}
+
+package "Thời gian thực" {
+  interface IRealtimeNotifier {
+    +QueueChanged(doctorId)
+    +VisitChanged(patientId, payload)
+    +NotifyPatient(patientId, notification)
+  }
+  class RealtimeNotifier {
+    -hub : IHubContext<QueueHub>
+  }
+  abstract class Hub <<SignalR>>
+  class QueueHub {
+    +{static} DoctorGroup(doctorId) : string
+    +{static} PatientGroup(patientId) : string
+    +{static} StaffGroup : string
+    +OnConnectedAsync()
+  }
+  class HubEvents <<static>> {
+    +{static} QueueChanged
+    +{static} VisitChanged
+    +{static} Notification
+  }
+}
+
+package "Tác vụ nền" {
+  abstract class BackgroundService <<.NET>>
+  class ExpireAppointmentsJob {
+    #ExecuteAsync(token)
+    +{static} RunOnce(db, sessionTime, clock) : int
+  }
+  class RecheckReminderJob {
+    #ExecuteAsync(token)
+    +{static} RunOnce(db, settings, notify, clock) : int
+  }
+}
+
+IClock <|.. SystemClock
+SystemClock ..> ClinicOptions : DemoNow
+SessionTime ..> ClinicOptions : Sessions
+SessionTime ..> IClock
+Exception <|-- AppException
+AppException ..> ErrorCode
+ErrorHandlingMiddleware ..> AppException : chuyển thành JSON
+IRealtimeNotifier <|.. RealtimeNotifier
+RealtimeNotifier ..> QueueHub
+RealtimeNotifier ..> HubEvents
+Hub <|-- QueueHub
+SecuritySetup ..> JwtOptions : kiểm tra Key
+SecuritySetup ..> ErrorCode : TOO_MANY_REQUESTS
+BackgroundService <|-- ExpireAppointmentsJob
+BackgroundService <|-- RecheckReminderJob
+@enduml

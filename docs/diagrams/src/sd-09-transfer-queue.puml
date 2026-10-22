@@ -1,0 +1,42 @@
+@startuml sd-09-transfer-queue
+!include common.iuml
+autonumber
+actor "Quản trị viên" as QT
+boundary "Website\n(TransferPage)" as Web
+control "QueueService" as API
+database "SQL Server" as DB
+control "QueueHub" as H
+boundary "Website\nbác sĩ nghỉ" as WA
+boundary "Website\nbác sĩ nhận" as WB
+boundary "Ứng dụng\nbệnh nhân" as App
+
+Web -> API : GET /api/admin/queues?specialtyId&date&session
+API --> Web : Hàng đợi từng bác sĩ trong chuyên khoa
+QT -> Web : Chọn bác sĩ nghỉ → "Chuyển hàng đợi"
+Web -> API : POST /api/admin/doctors/{id}/transfer-queue
+
+group Giao dịch Serializable — thực hiện trọn vẹn hoặc không thực hiện
+  API -> DB : Shifts.IsOnLeave = true (không nhận thêm khi check-in)
+  API -> DB : Các lượt Waiting của bác sĩ nghỉ, theo QueuedAt
+  alt Không còn bác sĩ cùng chuyên khoa trực
+    API --> Web : NO_RECEIVER_DOCTOR — cảnh báo, không chuyển (TC-ADM-02)
+  else Còn bác sĩ khác
+    loop Mỗi lượt đang chờ (theo thứ tự đến)
+      API -> DB : PickLeastLoadedDoctor, loại trừ bác sĩ nghỉ (BR-05)
+      API -> DB : DoctorId = bác sĩ nhận; giữ nguyên QueueNumber (số đặt lịch) và QueuedAt
+    end
+    API -> DB : COMMIT
+  end
+end
+
+loop Mỗi lượt đã chuyển
+  API -> H : Notification(QueueTransferred), VisitChanged → patient
+  H -> App : "Bạn được chuyển sang bác sĩ khác, vẫn giữ số"
+end
+API -> H : QueueChanged → bác sĩ nghỉ
+H -> WA : Hàng đợi trống
+API -> H : QueueChanged → bác sĩ nhận
+H -> WB : Hàng đợi có thêm bệnh nhân, sắp theo giờ check-in gốc (BR-12)
+API --> Web : TransferResult {số lượt, chi tiết từng lượt}
+note over API, DB : Lỗi giữa chừng → hoàn tác toàn bộ, không có lượt nào bị chuyển dở (SRS 11.1)
+@enduml

@@ -1,0 +1,60 @@
+@startuml uc-02-patient
+!include uc-00-common.iuml
+left to right direction
+
+actor "Bệnh nhân" as BN
+actor "Bộ hẹn giờ\nhệ thống" as TIMER <<system>>
+
+rectangle "Ứng dụng di động (Flutter)" {
+  usecase "UC-BN-01\nĐăng ký / Đăng nhập" as BN01
+
+  usecase "UC-BN-02\nQuản lý hồ sơ cá nhân" as BN02
+
+  usecase "UC-BN-03\nĐặt lịch khám" as BN03
+  usecase "Xem buổi còn nhận / đã đầy" as SLOT
+  usecase "Nhận mã QR" as QR
+  usecase "Xem / hủy lịch hẹn" as CANCEL
+  usecase "Tự hết hạn lịch hẹn" as EXP
+
+  usecase "UC-BN-04\nTheo dõi hành trình khám" as BN04
+  usecase "Xem vị trí & số đang khám\n(thời gian thực)" as POS
+  usecase "Nhận thông báo\n(sắp đến lượt, được gọi,\nvắng mặt, chuyển bác sĩ)" as NOTI
+  usecase "Báo đã có kết quả CLS\n(quay lại hàng đợi)" as CLSRET
+
+  usecase "UC-BN-05\nKết quả, lịch sử & tái khám" as BN05
+  usecase "Xem kết luận, đơn thuốc,\nlời dặn" as RESULT
+  usecase "Xem / tải file CLS" as FILE
+  usecase "Đặt lịch tái khám nhanh" as REBOOK
+  usecase "Nhắc tái khám" as REM
+}
+
+BN --> BN01
+BN --> BN02
+BN --> BN03
+BN --> BN04
+BN --> BN05
+TIMER --> EXP
+TIMER --> REM
+
+
+BN03 ..> SLOT : <<include>>
+BN03 ..> QR : <<include>>
+CANCEL ..> BN03 : <<extend>>
+EXP ..> BN03 : <<extend>>
+
+BN04 ..> POS : <<include>>
+BN04 ..> NOTI : <<include>>
+CLSRET ..> BN04 : <<extend>>
+
+BN05 ..> RESULT : <<include>>
+FILE ..> BN05 : <<extend>>
+REBOOK ..> BN05 : <<extend>>
+REBOOK ..> BN03 : <<include>>
+REM ..> NOTI : <<include>>
+
+note right of SLOT
+  BR-01: tối đa 1 lịch "Đã đặt lịch" mỗi chuyên khoa
+  BR-02: không vượt ngưỡng ước lượng của buổi
+  Chọn chuyên khoa + ngày + buổi, không chọn giờ / bác sĩ
+end note
+@enduml

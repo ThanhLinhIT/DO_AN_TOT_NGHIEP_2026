@@ -1,0 +1,20 @@
+' Cấu hình dùng chung cho các sơ đồ use case
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #EAF3FB
+  BorderColor #0B6BB5
+  ArrowColor #333333
+}
+skinparam rectangle {
+  BorderColor #0B6BB5
+  BackgroundColor #FFFFFF
+}
+skinparam note {
+  BackgroundColor #FFF8E1
+  BorderColor #C9A227
+}
+skinparam ArrowColor #333333
