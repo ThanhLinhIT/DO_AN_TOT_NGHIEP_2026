@@ -152,7 +152,12 @@ using (var scope = app.Services.CreateScope())
 
 // ---------- Pipeline ----------
 // Chạy sau reverse proxy (IIS / Nginx): lấy IP thật của máy trạm cho giới hạn đăng nhập và scheme https
-app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
+// Trong Docker proxy (Caddy) là container khác, không phải loopback → bỏ danh sách mặc định để header được chấp nhận.
+// An toàn vì cổng của API không mở ra ngoài, mọi request đều đi qua proxy.
+var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
+forwarded.KnownNetworks.Clear();
+forwarded.KnownProxies.Clear();
+app.UseForwardedHeaders(forwarded);
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseSecurityHeaders();
 if (app.Environment.IsDevelopment())
@@ -171,6 +176,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<QueueHub>("/hubs/queue");
+// Kiểm tra sống cho Docker healthcheck / pipeline deploy / UptimeRobot: 200 khi kết nối được CSDL, 503 khi không
+app.MapGet("/health", async (ClinicDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 
 app.Run();
 

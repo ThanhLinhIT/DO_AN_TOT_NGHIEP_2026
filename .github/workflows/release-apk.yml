@@ -1,0 +1,61 @@
+# Tạo tag v* (vd v1.0.0) → build APK release trỏ về https://api.<DOMAIN> → đính kèm GitHub Release.
+# Secrets: GOOGLE_SERVICES_JSON (bật FCM); ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (ký APK).
+# Thiếu keystore thì APK ký bằng khoá debug (cài được để demo, không cập nhật đè được bản ký khác).
+name: Release APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.29.3
+          channel: stable
+          cache: true
+
+      - name: Cấu hình Firebase + khoá ký (file không commit)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; \
+          else echo "::warning::Không có GOOGLE_SERVICES_JSON — APK không có thông báo đẩy"; fi
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+            printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+          else echo "::warning::Không có keystore — APK ký bằng khoá debug"; fi
+
+      - run: flutter pub get
+      - run: flutter build apk --release --dart-define=API_BASE_URL=https://api.${{ vars.DOMAIN }}
+      - name: Đặt tên file
+        run: cp build/app/outputs/flutter-apk/app-release.apk "build/PhongKham-${GITHUB_REF_NAME}.apk"
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: mobile_app/build/PhongKham-${{ github.ref_name }}.apk
+          generate_release_notes: true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: apk
+          path: mobile_app/build/PhongKham-*.apk

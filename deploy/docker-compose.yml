@@ -1,0 +1,71 @@
+# Toàn bộ hệ thống: SQL Server + API + Caddy (web tĩnh, HTTPS).
+# Trên VPS: image kéo từ GHCR theo IMAGE_TAG (deploy.sh). Trên máy: `docker compose up -d --build` (xem deploy/README).
+# Biến lấy từ deploy/.env (mẫu: .env.example).
+name: clinic
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:?Đặt SA_PASSWORD trong .env}
+      MSSQL_MEMORY_LIMIT_MB: ${MSSQL_MEMORY_LIMIT_MB:-2048}
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - mssql-data:/var/opt/mssql
+    # Chỉ mở trên localhost của máy chủ (vào bằng SSH tunnel), Internet không thấy cổng 1433
+    ports:
+      - "127.0.0.1:${DB_PORT:-1433}:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  api:
+    image: ${REGISTRY:-ghcr.io/thanhlinhit}/clinic-api:${IMAGE_TAG:-latest}
+    build:
+      context: ../backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: "Server=db;Database=ClinicQueue;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
+      Jwt__Key: ${JWT_KEY:?Đặt JWT_KEY trong .env}
+      Clinic__SeedDemoData: ${SEED_DEMO_DATA:-false}
+      Clinic__InitialAdmin__Phone: ${INITIAL_ADMIN_PHONE:-}
+      Clinic__InitialAdmin__Password: ${INITIAL_ADMIN_PASSWORD:-}
+    # Khoá Firebase Admin: secrets/firebase-service-account.json → App_Data (thiếu file thì chỉ tắt thông báo đẩy)
+    volumes:
+      - ./secrets:/app/App_Data:ro
+    mem_limit: 768m
+
+  edge:
+    image: ${REGISTRY:-ghcr.io/thanhlinhit}/clinic-edge:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/edge.Dockerfile
+      args:
+        # Chạy thử trên máy với cổng khác 443 thì đặt PWA_API_BASE_URL=https://benhnhan.localhost:8443
+        API_BASE_URL: ${PWA_API_BASE_URL:-https://benhnhan.${DOMAIN:?Đặt DOMAIN trong .env}}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy-data:/data     # chứng chỉ HTTPS — mất volume này thì phải xin lại
+      - caddy-config:/config
+
+volumes:
+  mssql-data:
+  caddy-data:
+  caddy-config:

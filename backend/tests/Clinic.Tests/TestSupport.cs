@@ -58,8 +58,9 @@ public static class FakeUser
 /// </summary>
 public class DbFixture : IDisposable
 {
-    public const string ConnectionString =
-        "Server=localhost\\SQLEXPRESS01;Database=ClinicQueue_Test;Trusted_Connection=True;TrustServerCertificate=True";
+    // CI (GitHub Actions) chạy SQL Server trong container → truyền chuỗi kết nối qua biến môi trường TEST_DB
+    public static readonly string ConnectionString = Environment.GetEnvironmentVariable("TEST_DB") is { Length: > 0 } cs ? cs
+        : "Server=localhost\\SQLEXPRESS01;Database=ClinicQueue_Test;Trusted_Connection=True;TrustServerCertificate=True";
 
     public DbFixture()
     {

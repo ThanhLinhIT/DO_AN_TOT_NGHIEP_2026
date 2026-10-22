@@ -80,3 +80,10 @@ desktop.ini
 # Cấu hình Firebase phía client (đặt cục bộ, xem mobile_app/README.md)
 **/google-services.json
 **/GoogleService-Info.plist
+
+# ===== Triển khai (deploy/) =====
+deploy/secrets/
+deploy/backups/
+**/key.properties
+**/*.jks
+**/*.keystore

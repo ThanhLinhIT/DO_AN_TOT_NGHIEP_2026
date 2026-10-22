@@ -1,0 +1,4 @@
+# Script chạy trên Linux (VPS / container) phải giữ LF
+*.sh text eol=lf
+Caddyfile text eol=lf
+*.yml text eol=lf

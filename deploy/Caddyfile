@@ -1,0 +1,53 @@
+# Cổng vào duy nhất của hệ thống: HTTPS tự động (Let's Encrypt) + phục vụ web tĩnh + chuyển /api, /hubs sang API.
+# DOMAIN lấy từ biến môi trường, ví dụ 103-1-2-3.sslip.io (VPS) hoặc localhost (chạy thử trên máy, chứng chỉ nội bộ).
+#   quanly.{DOMAIN}   web nhân viên (React)
+#   benhnhan.{DOMAIN} app bệnh nhân bản web (Flutter PWA)
+#   api.{DOMAIN}      API cho app Android
+
+(common) {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# REST + SignalR (WebSocket được reverse_proxy chuyển tiếp tự động)
+(api_proxy) {
+	@backend path /api/* /hubs/* /health
+	handle @backend {
+		reverse_proxy api:8080
+	}
+}
+
+quanly.{$DOMAIN} {
+	import common
+	import api_proxy
+	handle {
+		root * /srv/quanly
+		# File Vite có hash trong tên → cache lâu dài; index.html luôn kiểm tra lại để nhận bản build mới
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+benhnhan.{$DOMAIN} {
+	import common
+	import api_proxy
+	handle {
+		root * /srv/benhnhan
+		# Flutter không gắn hash vào tên file (main.dart.js, flutter_service_worker.js…) → luôn kiểm tra lại (ETag, trả 304 nếu không đổi)
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+api.{$DOMAIN} {
+	import common
+	reverse_proxy api:8080
+}

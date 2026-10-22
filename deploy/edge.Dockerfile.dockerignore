@@ -1,0 +1,14 @@
+# Context là gốc repo → chỉ gửi những gì edge.Dockerfile cần (bỏ tài liệu .docx/.pdf, backend, bản build cũ)
+*
+!deploy/Caddyfile
+!web/
+!mobile_app/
+web/node_modules/
+web/dist/
+mobile_app/build/
+mobile_app/.dart_tool/
+mobile_app/android/
+mobile_app/ios/
+mobile_app/test/
+mobile_app/image.png
+**/*.iml
