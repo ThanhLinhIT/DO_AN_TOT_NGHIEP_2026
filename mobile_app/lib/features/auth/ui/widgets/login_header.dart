@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/brand_logo.dart';
 
-/// Phần đầu màn Đăng nhập: nền xanh đậm có lưới chấm, tên ứng dụng và minh họa phòng khám / hàng đợi.
+/// Phần đầu màn Đăng nhập: nền xanh đậm có lưới chấm, logo TL Health và minh họa phòng khám / hàng đợi.
 /// Minh họa vẽ bằng CustomPainter (không dùng ảnh ngoài), đồng bộ với panel đăng nhập của web.
 class LoginHeader extends StatelessWidget {
   const LoginHeader({super.key});
@@ -25,16 +26,8 @@ class LoginHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'PHÒNG KHÁM ĐA KHOA',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    letterSpacing: 1.4,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white.withValues(alpha: 0.65),
-                  ),
-                ),
-                const SizedBox(height: 6),
+                const BrandLockup(size: 36, onDark: true),
+                const SizedBox(height: 14),
                 const Text(
                   'Đặt lịch & hàng đợi khám bệnh',
                   style: TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w700, color: Colors.white),

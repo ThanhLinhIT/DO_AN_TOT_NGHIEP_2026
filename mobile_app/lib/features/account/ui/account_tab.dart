@@ -5,6 +5,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/realtime/patient_hub.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
+import '../../../shared/widgets/brand_logo.dart';
 import '../../../shared/widgets/ui_kit.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../notifications/ui/notifications_screen.dart';
@@ -14,7 +15,7 @@ import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import 'guide_screen.dart';
 
-/// Tab Tài khoản: thẻ hồ sơ trên header, cảnh báo dị ứng, menu chức năng, thông tin ứng dụng, đăng xuất.
+/// Tab Tài khoản: thẻ hồ sơ, cảnh báo dị ứng, menu chia nhóm (hồ sơ / cài đặt & hỗ trợ), đăng xuất.
 class AccountTab extends StatelessWidget {
   const AccountTab({super.key});
 
@@ -41,100 +42,60 @@ class AccountTab extends StatelessWidget {
     if (p == null) return const SizedBox.shrink();
 
     return HeaderPage(
-      header: PageHeader(
-        title: 'Tài khoản',
-        big: true,
-        child: Container(
-          margin: const EdgeInsets.only(top: 14),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.09),
-            borderRadius: BorderRadius.circular(13),
-          ),
-          child: Row(
-            children: [
-              Avatar(name: p.fullName, size: 52, onDark: true),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.fullName,
-                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: Colors.white),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${p.phone} · Mã BN ${p.code}',
-                      style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.68)),
-                    ),
-                    if (p.dateOfBirth != null)
-                      Text(
-                        [if (p.gender != null) p.gender!.label, 'Sinh ${Fmt.date(p.dateOfBirth!)}'].join(' · '),
-                        style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.68)),
-                      ),
-                  ],
-                ),
-              ),
-              HeaderButton(
-                icon: Icons.edit_outlined,
-                tooltip: 'Sửa hồ sơ',
-                onTap: () => _open(context, const EditProfileScreen()),
-              ),
-            ],
-          ),
-        ),
-      ),
+      header: const PageHeader(title: 'Tài khoản', big: true),
       body: PageList(
         children: [
           const PushPermissionCard(),
+          _ProfileCard(onEdit: () => _open(context, const EditProfileScreen())),
           if ((p.allergyNote ?? '').isNotEmpty) ...[
-            NoteBox(p.allergyNote!, tone: NoteTone.danger, icon: Icons.warning_amber_rounded),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+            NoteBox('Dị ứng: ${p.allergyNote!}', tone: NoteTone.danger, icon: Icons.warning_amber_rounded),
           ],
+          const _GroupLabel('HỒ SƠ'),
           _Menu(
             items: [
               _Item(
                 Icons.badge_outlined,
-                'Hồ sơ cá nhân',
-                'Thông tin hành chính, liên hệ khẩn cấp, tiền sử',
+                AppColors.primary,
+                'Thông tin cá nhân',
                 () => _open(context, const EditProfileScreen()),
               ),
               _Item(
                 Icons.history_rounded,
+                AppColors.success,
                 'Lịch sử khám',
-                'Kết luận, đơn thuốc, kết quả cận lâm sàng',
                 () => _open(context, const HistoryScreen()),
               ),
               _Item(
                 Icons.notifications_none_rounded,
+                AppColors.orange,
                 'Thông báo',
-                unread > 0 ? '$unread thông báo chưa đọc' : 'Không có thông báo mới',
                 () => _open(context, const NotificationsScreen()),
                 badge: unread,
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const _GroupLabel('CÀI ĐẶT & HỖ TRỢ'),
           _Menu(
             items: [
               _Item(
                 Icons.lock_outline_rounded,
+                AppColors.cyan,
                 'Đổi mật khẩu',
-                'Bảo vệ tài khoản của bạn',
                 () => _open(context, const ChangePasswordScreen()),
               ),
               _Item(
                 Icons.help_outline_rounded,
+                AppColors.violet,
                 'Hướng dẫn sử dụng',
-                'Đặt lịch, check-in, theo dõi lượt khám',
                 () => _open(context, const GuideScreen()),
               ),
               _Item(
                 Icons.info_outline_rounded,
+                AppColors.textSecondary,
                 'Thông tin ứng dụng',
-                'Phiên bản ${AppConfig.appVersion}',
                 () => _showAbout(context),
+                value: 'v${AppConfig.appVersion}',
               ),
             ],
           ),
@@ -142,10 +103,10 @@ class AccountTab extends StatelessWidget {
           AppButton(
             label: 'Đăng xuất',
             icon: Icons.logout_rounded,
-            variant: BtnVariant.dangerLight,
+            variant: BtnVariant.dangerOutline,
             onPressed: () => _logout(context),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           const Text(
             'Phiên bản ${AppConfig.appVersion} · Người sáng lập ${AppConfig.founder}',
             textAlign: TextAlign.center,
@@ -172,14 +133,14 @@ class AccountTab extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      IconTile(icon: Icons.local_hospital_rounded, color: AppColors.nav, size: 48, solid: true),
+                      BrandLogo(size: 48),
                       SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Đặt lịch & hàng đợi khám bệnh',
+                              AppConfig.appName,
                               style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppColors.text),
                             ),
                             Text(
@@ -211,14 +172,101 @@ class AccountTab extends StatelessWidget {
   }
 }
 
+/// Thẻ hồ sơ: ảnh chữ cái, họ tên, số điện thoại; hàng dưới là mã bệnh nhân, ngày sinh, nhóm máu.
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({required this.onEdit});
+
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<AuthController>().profile!;
+    final ids = <(String, String)>[
+      ('Mã BN', p.code),
+      if (p.dateOfBirth != null) ('Ngày sinh', Fmt.date(p.dateOfBirth!)),
+      if ((p.bloodType ?? '').isNotEmpty)
+        ('Nhóm máu', p.bloodType!)
+      else if (p.gender != null)
+        ('Giới tính', p.gender!.label),
+    ];
+    return AppCard(
+      onTap: onEdit,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Avatar(name: p.fullName, size: 58),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p.fullName,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(p.phone, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Divider(height: 1, color: AppColors.border),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final (label, value) in ids)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 20, 2, 8),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.3, color: AppColors.textMuted),
+    ),
+  );
+}
+
 class _Item {
-  const _Item(this.icon, this.title, this.subtitle, this.onTap, {this.badge = 0});
+  const _Item(this.icon, this.color, this.title, this.onTap, {this.badge = 0, this.value});
 
   final IconData icon;
+  final Color color;
   final String title;
-  final String subtitle;
   final VoidCallback onTap;
   final int badge;
+  final String? value;
 }
 
 class _Menu extends StatelessWidget {
@@ -229,33 +277,32 @@ class _Menu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const Divider(height: 1, indent: 60, endIndent: 12, color: AppColors.border),
+            if (i > 0) const Divider(height: 1, indent: 60, endIndent: 14, color: AppColors.border),
             InkWell(
               onTap: items[i].onTap,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+                padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
                 child: Row(
                   children: [
-                    IconTile(icon: items[i].icon, color: AppColors.primary, size: 36),
+                    IconTile(icon: items[i].icon, color: items[i].color, size: 34),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            items[i].title,
-                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
-                          ),
-                          Text(items[i].subtitle, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                        ],
+                      child: Text(
+                        items[i].title,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: AppColors.text),
                       ),
                     ),
-                    if (items[i].badge > 0) ...[Badge(label: Text('${items[i].badge}')), const SizedBox(width: 4)],
-                    const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+                    if (items[i].value != null)
+                      Text(items[i].value!, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+                    if (items[i].badge > 0) ...[
+                      Badge(label: Text('${items[i].badge}'), backgroundColor: AppColors.danger),
+                      const SizedBox(width: 4),
+                    ],
+                    const Icon(Icons.chevron_right_rounded, color: Color(0xFFB3BDCB)),
                   ],
                 ),
               ),

@@ -232,19 +232,21 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             children: [
               _SelectedSpecialtyBar(name: _specialty!.name, onChange: () => setState(() => _step = 0)),
-              const SectionHeader('Chọn ngày', top: 18),
+              SectionHeader('Chọn ngày', top: 18, action: _day == null ? null : 'Tháng ${_day!.month}/${_day!.year}'),
               SizedBox(
-                height: 82,
+                height: 74,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: days.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  separatorBuilder: (_, _) => const SizedBox(width: 7),
                   itemBuilder: (_, i) {
                     final d = days[i];
+                    final open = slots.where((s) => Fmt.sameDay(s.date, d) && s.isOpen);
                     return _DayChip(
                       date: d,
                       selected: _day != null && Fmt.sameDay(_day!, d),
-                      enabled: slots.any((s) => Fmt.sameDay(s.date, d) && s.isOpen),
+                      enabled: open.isNotEmpty,
+                      few: open.isNotEmpty && open.every((s) => s.remaining <= 3),
                       onTap:
                           () => setState(() {
                             _day = d;
@@ -262,22 +264,16 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                   tone: NoteTone.warning,
                 ),
               ] else if (_day != null) ...[
-                const SectionHeader('Chọn buổi'),
-                Row(
-                  children: [
-                    for (final session in Session.values) ...[
-                      if (session != Session.values.first) const SizedBox(width: 10),
-                      Expanded(
-                        child: _SessionCard(
-                          session: session,
-                          slot: daySlots.where((s) => s.session == session).firstOrNull,
-                          selected: _slot != null && _slot!.session == session && Fmt.sameDay(_slot!.date, _day!),
-                          onTap: (s) => setState(() => _slot = s),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                const SectionHeader('Chọn buổi khám', top: 18),
+                for (final session in Session.values) ...[
+                  if (session != Session.values.first) const SizedBox(height: 8),
+                  _SessionCard(
+                    session: session,
+                    slot: daySlots.where((s) => s.session == session).firstOrNull,
+                    selected: _slot != null && _slot!.session == session && Fmt.sameDay(_slot!.date, _day!),
+                    onTap: (s) => setState(() => _slot = s),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 const NoteBox(
                   '',
@@ -360,7 +356,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   }
 }
 
-/// Header trắng của luồng đặt lịch: nút quay lại, tiêu đề bước, thanh tiến trình 3 đoạn.
+/// Header của luồng đặt lịch: nút quay lại, tiêu đề, thanh 3 bước (bước đã qua có dấu tích).
 class _StepHeader extends StatelessWidget {
   const _StepHeader({required this.title, required this.step, required this.onBack});
 
@@ -368,63 +364,92 @@ class _StepHeader extends StatelessWidget {
   final int step;
   final VoidCallback onBack;
 
+  static const _labels = ['Chuyên khoa', 'Thời gian', 'Xác nhận'];
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.white,
-      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 14, 12),
+      color: AppColors.background,
+      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 16, 6),
       child: Column(
         children: [
           Row(
             children: [
-              Material(
-                color: const Color(0xFFF1F4F6),
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: onBack,
-                  child: const SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: Icon(Icons.chevron_left_rounded, color: AppColors.text, size: 24),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 11),
+              HeaderButton(icon: Icons.chevron_left_rounded, tooltip: 'Quay lại', onTap: onBack),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text),
-                    ),
-                    Text('Bước ${step + 1} / 3', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                  ],
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.text),
                 ),
               ),
+              const SizedBox(width: 40),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               for (var i = 0; i < 3; i++) ...[
-                if (i > 0) const SizedBox(width: 4),
-                Expanded(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: i <= step ? AppColors.primary : const Color(0xFFE2E7EB),
-                      borderRadius: BorderRadius.circular(2),
+                if (i > 0)
+                  Expanded(
+                    child: Container(
+                      height: 2,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: i <= step ? AppColors.success : const Color(0xFFDCE2EA),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
+                _StepLabel(n: i + 1, label: _labels[i], state: i < step ? 0 : (i == step ? 1 : 2)),
               ],
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _StepLabel extends StatelessWidget {
+  const _StepLabel({required this.n, required this.label, required this.state});
+
+  final int n;
+  final String label;
+
+  /// 0 = đã xong, 1 = đang làm, 2 = chưa tới.
+  final int state;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (state) {
+      0 => AppColors.success,
+      1 => AppColors.primary,
+      _ => AppColors.textMuted,
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: state == 2 ? const Color(0xFFE3E8EF) : color, shape: BoxShape.circle),
+          child:
+              state == 0
+                  ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                  : Text(
+                    '$n',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: state == 1 ? Colors.white : AppColors.textMuted,
+                    ),
+                  ),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+      ],
     );
   }
 }
@@ -501,49 +526,53 @@ class _SelectedSpecialtyBar extends StatelessWidget {
 }
 
 class _DayChip extends StatelessWidget {
-  const _DayChip({required this.date, required this.selected, required this.enabled, required this.onTap});
+  const _DayChip({
+    required this.date,
+    required this.selected,
+    required this.enabled,
+    required this.few,
+    required this.onTap,
+  });
 
   final DateTime date;
   final bool selected;
   final bool enabled;
+
+  /// Mọi buổi còn mở của ngày đều sắp hết chỗ → chấm cam.
+  final bool few;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now();
-    final label =
-        Fmt.sameDay(date, today)
-            ? 'Hôm nay'
-            : Fmt.sameDay(date, today.add(const Duration(days: 1)))
-            ? 'Ngày mai'
-            : 'th.${date.month}';
     final fgMain = selected ? Colors.white : AppColors.text;
-    final fgSub = selected ? Colors.white.withValues(alpha: 0.8) : AppColors.textSecondary;
+    final fgSub = selected ? Colors.white.withValues(alpha: 0.8) : AppColors.textMuted;
+    final dot =
+        !enabled ? Colors.transparent : (selected ? Colors.white : (few ? AppColors.warning : AppColors.success));
     return Opacity(
-      opacity: enabled ? 1 : 0.42,
+      opacity: enabled ? 1 : 0.45,
       child: Material(
         color: selected ? AppColors.primary : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(11),
-          side: BorderSide(color: selected ? AppColors.primary : AppColors.border, width: 1.5),
-        ),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(11),
+          borderRadius: BorderRadius.circular(12),
           onTap: enabled ? onTap : null,
           child: SizedBox(
-            width: 64,
+            width: 50,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  Fmt.weekday(date).replaceAll('Thứ ', 'T').replaceAll('Chủ nhật', 'CN'),
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fgSub),
+                  Fmt.sameDay(date, DateTime.now())
+                      ? 'H.nay'
+                      : Fmt.weekday(date).replaceAll('Thứ ', 'T').replaceAll('Chủ nhật', 'CN'),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fgSub),
                 ),
                 Text(
                   '${date.day}',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: fgMain, height: 1.25),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: fgMain, height: 1.3),
                 ),
-                Text(label, style: TextStyle(fontSize: 10, color: fgSub)),
+                const SizedBox(height: 3),
+                Container(width: 5, height: 5, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
               ],
             ),
           ),
@@ -553,6 +582,7 @@ class _DayChip extends StatelessWidget {
   }
 }
 
+/// Một buổi khám dạng hàng: icon, tên buổi, khung giờ + số chỗ còn, nút chọn tròn.
 class _SessionCard extends StatelessWidget {
   const _SessionCard({required this.session, required this.slot, required this.selected, required this.onTap});
 
@@ -564,82 +594,63 @@ class _SessionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = slot;
-    final unavailable = s == null || s.status == SlotAvailability.noShift || s.status == SlotAvailability.past;
-    if (unavailable) {
-      return Container(
-        height: 104,
-        decoration: BoxDecoration(
-          color: const Color(0xFFFBFCFD),
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: AppColors.border),
-        ),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    final morning = session == Session.morning;
+    final (String status, Color statusColor, bool canPick) = switch (s) {
+      null => ('Không có lịch trực', AppColors.textMuted, false),
+      Slot(status: SlotAvailability.noShift) => ('Không có lịch trực', AppColors.textMuted, false),
+      Slot(status: SlotAvailability.past) => ('Đã qua', AppColors.textMuted, false),
+      Slot(isOpen: false) => ('Đã đủ chỗ', AppColors.danger, false),
+      Slot(remaining: <= 3) => ('sắp hết, còn ${s.remaining} chỗ', AppColors.warning, true),
+      _ => ('còn ${s.remaining} chỗ', AppColors.success, true),
+    };
+    return Opacity(
+      opacity: canPick ? 1 : 0.6,
+      child: AppCard(
+        onTap: canPick ? () => onTap(s!) : null,
+        color: selected ? const Color(0xFFF7FAFE) : Colors.white,
+        borderColor: selected ? AppColors.primary : null,
+        child: Row(
           children: [
-            Text(
-              session.label,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+            IconTile(
+              icon: morning ? Icons.wb_sunny_outlined : Icons.wb_twilight_rounded,
+              color: morning ? AppColors.orange : AppColors.primary,
+              size: 42,
             ),
-            const SizedBox(height: 3),
-            Text(
-              s?.status == SlotAvailability.past ? 'Đã qua' : 'Không có lịch trực',
-              style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-            ),
-          ],
-        ),
-      );
-    }
-    final full = !s.isOpen;
-    final fg = selected ? Colors.white : (full ? AppColors.textMuted : AppColors.text);
-    return Material(
-      color: selected ? AppColors.primary : (full ? const Color(0xFFF4F6F8) : Colors.white),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(11),
-        side: BorderSide(
-          color: selected ? AppColors.primary : (full ? AppColors.border : AppColors.borderStrong),
-          width: 1.5,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(11),
-        onTap: full ? null : () => onTap(s),
-        child: SizedBox(
-          height: 104,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                session == Session.morning ? Icons.wb_sunny_outlined : Icons.wb_twilight_rounded,
-                size: 20,
-                color: selected ? Colors.white : (full ? AppColors.textMuted : AppColors.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    session.label,
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                  ),
+                  const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        if (s != null && s.time.isNotEmpty) TextSpan(text: '${s.time} · '),
+                        TextSpan(text: status, style: TextStyle(fontWeight: FontWeight.w600, color: statusColor)),
+                      ],
+                    ),
+                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(session.label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: fg)),
-              if (s.time.isNotEmpty)
-                Text(
-                  s.time,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: selected ? Colors.white.withValues(alpha: 0.8) : AppColors.textSecondary,
+            ),
+            if (canPick)
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? AppColors.primary : AppColors.borderStrong,
+                    width: selected ? 6.5 : 2,
                   ),
                 ),
-              const SizedBox(height: 5),
-              Text(
-                full ? 'Đã đủ chỗ' : 'Còn ${s.remaining} chỗ',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color:
-                      selected
-                          ? Colors.white
-                          : full
-                          ? AppColors.danger
-                          : (s.remaining <= 3 ? AppColors.warning : AppColors.success),
-                ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );

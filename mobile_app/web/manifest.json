@@ -1,11 +1,11 @@
 {
-    "name": "Phòng khám — Đặt lịch & hàng đợi",
-    "short_name": "Phòng khám",
+    "name": "TL Health - Y Tế Số",
+    "short_name": "TL Health",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F3F6F9",
-    "theme_color": "#0A2F57",
-    "description": "Ứng dụng bệnh nhân: đặt lịch khám và theo dõi hàng đợi",
+    "background_color": "#F3F5F9",
+    "theme_color": "#F3F5F9",
+    "description": "TL Health - Y Tế Số: đặt lịch khám, nhận số thứ tự và theo dõi hàng đợi",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

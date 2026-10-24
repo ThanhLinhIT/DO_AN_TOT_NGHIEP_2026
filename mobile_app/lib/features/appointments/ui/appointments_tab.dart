@@ -154,7 +154,20 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
                         actionIcon: Icons.add_rounded,
                         onAction: () => _push(const BookingFlowScreen()),
                       ),
-                for (final a in shown) ...[
+                for (final (i, a) in shown.indexed) ...[
+                  if (i == 0 || _group(shown[i - 1]) != _group(a))
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(2, i == 0 ? 0 : 8, 2, 8),
+                      child: Text(
+                        _group(a),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
                   AppointmentCard(
                     appt: a,
                     onQr: () => _push(AppointmentQrScreen(appointment: a)),
@@ -163,13 +176,17 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
                     onResult: a.visitId == null ? null : () => _push(VisitDetailScreen(visitId: a.visitId!)),
                     onRebook: () => _push(BookingFlowScreen(presetSpecialtyName: a.specialtyName)),
                   ),
-                  const SizedBox(height: 11),
+                  const SizedBox(height: 10),
                 ],
               ],
             ),
       ),
     );
   }
+
+  /// Nhãn nhóm: "HÔM NAY" hoặc "THÁNG 10, 2026".
+  static String _group(Appointment a) =>
+      Fmt.sameDay(a.date, DateTime.now()) ? 'HÔM NAY' : 'THÁNG ${a.date.month}, ${a.date.year}';
 
   static int _byDateAsc(Appointment a, Appointment b) {
     final c = a.date.compareTo(b.date);
@@ -197,8 +214,8 @@ class _Segmented extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 9),
             decoration: BoxDecoration(
               color: on ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: on ? const [BoxShadow(color: Color(0x14000000), blurRadius: 3, offset: Offset(0, 1))] : null,
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: on ? const [BoxShadow(color: Color(0x1F0F1E33), blurRadius: 3, offset: Offset(0, 1))] : null,
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -207,8 +224,8 @@ class _Segmented extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: on ? AppColors.primary : AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    color: on ? AppColors.text : AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -236,13 +253,13 @@ class _Segmented extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: const Color(0xFFE7ECF0), borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: const Color(0xFFE4E9F0), borderRadius: BorderRadius.circular(12)),
       child: Row(children: [seg('Sắp tới', upcomingCount, false), seg('Đã qua', pastCount, true)]),
     );
   }
 }
 
-/// Thẻ lịch hẹn: dải ngày + trạng thái, chuyên khoa + mã/bác sĩ, nút thao tác theo trạng thái.
+/// Thẻ lịch hẹn: chuyên khoa + ngày/buổi + trạng thái, ô số liệu (số, giờ dự kiến, bác sĩ), nút thao tác.
 class AppointmentCard extends StatelessWidget {
   const AppointmentCard({
     super.key,
@@ -264,93 +281,80 @@ class AppointmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = appt;
-    final isToday = Fmt.sameDay(a.date, DateTime.now());
+    final now = DateTime.now();
+    final isToday = Fmt.sameDay(a.date, now);
     final visitDone = a.visitStatus == VisitStatus.done;
     final (statusLabel, statusColor) =
         (a.status == AppointmentStatus.checkedIn && a.visitStatus != null && (isToday || visitDone))
             ? (a.visitStatus!.label, a.visitStatus!.color)
             : (a.status.label, a.status.color);
-    final dateColor = isToday && a.isUpcoming ? AppColors.primary : AppColors.textSecondary;
+    final daysLeft = DateUtils.dateOnly(a.date).difference(DateUtils.dateOnly(now)).inDays;
+    final meta = <(String, String)>[
+      if (a.displayNo != null && (a.isUpcoming || a.queueNumber != null))
+        (a.queueNumber != null ? 'Số thứ tự' : 'Số dự kiến', Fmt.queueNo(a.displayNo!)),
+      if (a.isUpcoming && a.expectedAt != null) ('Giờ dự kiến', '~${Fmt.time(a.expectedAt!)}'),
+      if (a.isUpcoming && daysLeft > 0) ('Còn', '$daysLeft ngày'),
+      if (a.doctorName != null) ('Bác sĩ', a.doctorName!),
+      if (!a.isUpcoming && a.doctorName == null) ('Mã lịch hẹn', a.code),
+    ];
 
     return AppCard(
-      padding: EdgeInsets.zero,
       onTap: a.isUpcoming ? onQr : (visitDone ? onResult : null),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-            decoration: const BoxDecoration(
-              color: Color(0xFFFBFCFD),
-              border: Border(bottom: BorderSide(color: AppColors.border)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.calendar_today_outlined, size: 14, color: dateColor),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '${isToday ? 'Hôm nay' : Fmt.weekday(a.date)}, ${Fmt.date(a.date)} · ${a.session.label.toLowerCase()}',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: dateColor),
-                  ),
-                ),
-                StatusChip(label: statusLabel, color: statusColor),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          Row(
+            children: [
+              SpecialtyIcon(a.specialtyName, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SpecialtyIcon(a.specialtyName, size: 40),
-                    const SizedBox(width: 12),
+                    Text(
+                      a.specialtyName,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${isToday ? 'Hôm nay' : Fmt.weekday(a.date)}, ${Fmt.dayMonth(a.date)} · ${a.session.label}',
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusChip(label: statusLabel, color: statusColor),
+            ],
+          ),
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+              decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                children: [
+                  for (final (label, value) in meta.take(3))
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                          const SizedBox(height: 1),
                           Text(
-                            a.specialtyName,
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            a.doctorName != null
-                                ? 'BS. ${a.doctorName}'
-                                : (a.isUpcoming && a.expectedAt != null
-                                    ? 'Dự kiến ${Fmt.time(a.expectedAt!)} · ${a.code}'
-                                    : 'Mã ${a.code}'),
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                            value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text),
                           ),
                         ],
                       ),
                     ),
-                    if (a.displayNo != null && (a.isUpcoming || a.queueNumber != null))
-                      Column(
-                        children: [
-                          const Text(
-                            'SỐ',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-                          ),
-                          Text(
-                            Fmt.queueNo(a.displayNo!),
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
-                              height: 1.1,
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-                ..._actions(visitDone),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
+          ..._actions(visitDone),
         ],
       ),
     );
@@ -361,7 +365,7 @@ class AppointmentCard extends StatelessWidget {
     switch (a.status) {
       case AppointmentStatus.booked:
         return [
-          const SizedBox(height: 13),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -375,7 +379,12 @@ class AppointmentCard extends StatelessWidget {
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: AppButton(label: 'Hủy lịch', variant: BtnVariant.dangerLight, small: true, onPressed: onCancel),
+                child: AppButton(
+                  label: 'Hủy lịch',
+                  variant: BtnVariant.dangerOutline,
+                  small: true,
+                  onPressed: onCancel,
+                ),
               ),
             ],
           ),
@@ -383,7 +392,7 @@ class AppointmentCard extends StatelessWidget {
       case AppointmentStatus.checkedIn:
         if (visitDone) {
           return [
-            const SizedBox(height: 13),
+            const SizedBox(height: 12),
             AppButton(
               label: 'Xem kết quả khám',
               icon: Icons.description_outlined,
@@ -395,14 +404,8 @@ class AppointmentCard extends StatelessWidget {
         }
         if (!Fmt.sameDay(a.date, DateTime.now())) return const [];
         return [
-          const SizedBox(height: 13),
-          AppButton(
-            label: 'Theo dõi hành trình',
-            icon: Icons.monitor_heart_outlined,
-            variant: BtnVariant.outline,
-            small: true,
-            onPressed: onTrack,
-          ),
+          const SizedBox(height: 12),
+          AppButton(label: 'Xem hành trình', icon: Icons.route_outlined, small: true, onPressed: onTrack),
         ];
       case AppointmentStatus.expired:
         return [

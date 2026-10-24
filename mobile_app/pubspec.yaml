@@ -1,5 +1,5 @@
 name: mobile_app
-description: "Ứng dụng bệnh nhân: đặt lịch khám và theo dõi hàng đợi"
+description: "TL Health - Y Tế Số: ứng dụng bệnh nhân đặt lịch khám và theo dõi hàng đợi"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
