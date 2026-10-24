@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -38,8 +40,10 @@ android {
 
     // Khoá ký release: android/key.properties + app/release.jks (không commit, CI tạo từ Secrets).
     // Chưa có thì ký bằng khoá debug để `flutter build apk --release` vẫn chạy được trên máy.
-    val keyProps = java.util.Properties().apply {
-        rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    val keyProps = Properties()
+    val keyPropsFile = rootProject.file("key.properties")
+    if (keyPropsFile.exists()) {
+        keyPropsFile.inputStream().use { stream -> keyProps.load(stream) }
     }
     signingConfigs {
         if (keyProps.containsKey("storeFile")) {
