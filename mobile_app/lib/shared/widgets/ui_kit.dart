@@ -4,12 +4,12 @@ import 'package:flutter/services.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_colors.dart';
 
-// Bộ thành phần giao diện của app bệnh nhân (bám mẫu QLPhongKham/mobile):
-// header navy phẳng, thẻ trắng bo 13 viền mảnh, nút bo 13, nhãn trạng thái bo 6 có chấm.
+// Bộ thành phần giao diện của app bệnh nhân (bám mẫu QLPhongKham/App Bệnh nhân v2.html):
+// header sáng cùng màu nền, thẻ trắng bo 16 không viền, nút bo tròn, nhãn trạng thái bo tròn có chấm.
 
 /* ------------------------------------------------------------------ Header */
 
-/// Phần đầu màn hình màu navy. [big] = tiêu đề lớn dùng cho các tab; ngược lại là thanh tiêu đề có nút quay lại.
+/// Phần đầu màn hình nền sáng. [big] = tiêu đề lớn dùng cho các tab; ngược lại là thanh tiêu đề có nút quay lại.
 class PageHeader extends StatelessWidget {
   const PageHeader({
     super.key,
@@ -32,11 +32,11 @@ class PageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Container(
         width: double.infinity,
-        color: AppColors.nav,
-        padding: EdgeInsets.fromLTRB(back ? 10 : 18, top + 10, 14, 16),
+        color: AppColors.background,
+        padding: EdgeInsets.fromLTRB(back ? 12 : 18, top + 8, 14, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -57,7 +57,7 @@ class PageHeader extends StatelessWidget {
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.4,
-                              color: Colors.white,
+                              color: AppColors.text,
                               height: 1.2,
                             ),
                           ),
@@ -65,7 +65,7 @@ class PageHeader extends StatelessWidget {
                             const SizedBox(height: 4),
                             Text(
                               subtitle!,
-                              style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.68), height: 1.4),
+                              style: const TextStyle(fontSize: 13, color: AppColors.textMuted, height: 1.4),
                             ),
                           ],
                         ],
@@ -98,9 +98,9 @@ class PageHeader extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 16.5,
+                                    fontSize: 17,
                                     fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                    color: AppColors.text,
                                   ),
                                 ),
                                 if (subtitle != null)
@@ -108,7 +108,7 @@ class PageHeader extends StatelessWidget {
                                     subtitle!,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.65)),
+                                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                                   ),
                               ],
                             ),
@@ -124,7 +124,7 @@ class PageHeader extends StatelessWidget {
   }
 }
 
-/// Nút vuông mờ trên header navy (quay lại, thông báo...).
+/// Nút tròn trắng trên header (quay lại, thông báo...).
 class HeaderButton extends StatelessWidget {
   const HeaderButton({super.key, required this.icon, required this.onTap, this.tooltip, this.badge = 0});
 
@@ -136,10 +136,10 @@ class HeaderButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final btn = Material(
-      color: Colors.white.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(11),
+      color: Colors.white,
+      shape: const CircleBorder(),
       child: InkWell(
-        borderRadius: BorderRadius.circular(11),
+        customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
           width: 40,
@@ -148,7 +148,7 @@ class HeaderButton extends StatelessWidget {
             child: Badge(
               isLabelVisible: badge > 0,
               label: Text(badge > 99 ? '99+' : '$badge'),
-              child: Icon(icon, color: Colors.white, size: 22),
+              child: Icon(icon, color: AppColors.text, size: 22),
             ),
           ),
         ),
@@ -199,7 +199,7 @@ class BottomBar extends StatelessWidget {
 
 /* ------------------------------------------------------------------ Nút */
 
-enum BtnVariant { primary, light, outline, success, danger, dangerLight, ghost }
+enum BtnVariant { primary, light, outline, success, danger, dangerLight, dangerOutline, ghost }
 
 class AppButton extends StatelessWidget {
   const AppButton({
@@ -228,33 +228,27 @@ class AppButton extends StatelessWidget {
     final (bg, fg, side) = switch (variant) {
       BtnVariant.primary => (AppColors.primary, Colors.white, null),
       BtnVariant.light => (AppColors.primaryTint, AppColors.primary, null),
-      BtnVariant.outline => (
-        Colors.white,
-        AppColors.primary,
-        const BorderSide(color: AppColors.borderStrong, width: 1.5),
-      ),
+      BtnVariant.outline => (Colors.white, AppColors.primary, const BorderSide(color: AppColors.borderStrong)),
       BtnVariant.success => (AppColors.success, Colors.white, null),
       BtnVariant.danger => (AppColors.danger, Colors.white, null),
       BtnVariant.dangerLight => (AppColors.dangerTint, AppColors.danger, null),
+      BtnVariant.dangerOutline => (Colors.white, AppColors.danger, const BorderSide(color: Color(0xFFF1C9CD))),
       BtnVariant.ghost => (Colors.transparent, AppColors.textSecondary, null),
     };
     final disabled = onPressed == null || loading;
-    final h = small ? 44.0 : 52.0;
+    final h = small ? 42.0 : 50.0;
     return SizedBox(
       height: h,
       width: expand ? double.infinity : null,
       child: TextButton(
         onPressed: disabled ? null : onPressed,
         style: TextButton.styleFrom(
-          backgroundColor: disabled && variant == BtnVariant.primary ? const Color(0xFFA9C0CF) : bg,
+          backgroundColor: disabled && variant == BtnVariant.primary ? AppColors.primary.withValues(alpha: 0.35) : bg,
           foregroundColor: fg,
           disabledForegroundColor: variant == BtnVariant.primary ? Colors.white : fg.withValues(alpha: 0.5),
           padding: const EdgeInsets.symmetric(horizontal: 18),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(small ? 11 : 13),
-            side: side ?? BorderSide.none,
-          ),
-          textStyle: TextStyle(fontSize: small ? 14.5 : 15.5, fontWeight: FontWeight.w700),
+          shape: StadiumBorder(side: side ?? BorderSide.none),
+          textStyle: TextStyle(fontSize: small ? 13.5 : 15, fontWeight: FontWeight.w600),
         ),
         child:
             loading
@@ -281,12 +275,12 @@ class AppButton extends StatelessWidget {
 
 /* ------------------------------------------------------------------ Thẻ, nhãn */
 
-/// Thẻ trắng bo 13, viền mảnh. [borderColor] để nhấn trạng thái (cảnh báo, thành công...).
+/// Thẻ trắng bo 16, không viền. [borderColor] để nhấn trạng thái (cảnh báo, đang chọn...).
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(15),
+    this.padding = const EdgeInsets.all(14),
     this.onTap,
     this.color,
     this.borderColor,
@@ -303,8 +297,8 @@ class AppCard extends StatelessWidget {
     return Material(
       color: color ?? Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(13),
-        side: BorderSide(color: borderColor ?? AppColors.border),
+        borderRadius: BorderRadius.circular(16),
+        side: borderColor == null ? BorderSide.none : BorderSide(color: borderColor!, width: 1.2),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
@@ -312,7 +306,7 @@ class AppCard extends StatelessWidget {
   }
 }
 
-/// Nhãn trạng thái bo 6, nền nhạt cùng tông, có chấm tròn.
+/// Nhãn trạng thái bo tròn, nền nhạt cùng tông, có chấm tròn.
 class StatusChip extends StatelessWidget {
   const StatusChip({super.key, required this.label, required this.color, this.dot = true, this.icon});
 
@@ -325,7 +319,7 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(99)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -336,7 +330,7 @@ class StatusChip extends StatelessWidget {
             Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
             const SizedBox(width: 5),
           ],
-          Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: color)),
+          Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
         ],
       ),
     );
@@ -359,9 +353,39 @@ class IconTile extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: solid ? color : color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(size * 0.26),
+        borderRadius: BorderRadius.circular(size * 0.3),
       ),
       child: Icon(icon, size: size * 0.5, color: solid ? Colors.white : color),
+    );
+  }
+}
+
+/// Ô ngày nền xanh nhạt: thứ / ngày / tháng (lịch hẹn).
+class DateBlock extends StatelessWidget {
+  const DateBlock({super.key, required this.date, this.width = 54});
+
+  final DateTime date;
+  final double width;
+
+  static const _days = ['THỨ 2', 'THỨ 3', 'THỨ 4', 'THỨ 5', 'THỨ 6', 'THỨ 7', 'CN'];
+
+  @override
+  Widget build(BuildContext context) {
+    const small = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.primary);
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      decoration: BoxDecoration(color: AppColors.primaryTint, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        children: [
+          Text(_days[date.weekday - 1], style: small),
+          Text(
+            '${date.day}',
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.15, color: AppColors.primary),
+          ),
+          Text('Th${date.month}', style: small),
+        ],
+      ),
     );
   }
 }
@@ -401,7 +425,7 @@ class Avatar extends StatelessWidget {
   }
 }
 
-/// Tiêu đề nhóm nội dung (đậm, cỡ 13) và liên kết bên phải.
+/// Tiêu đề nhóm nội dung (đậm, cỡ 15.5) và liên kết bên phải.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.title, {super.key, this.action, this.onAction, this.top = 20});
 
@@ -413,13 +437,13 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(2, top, 2, 9),
+      padding: EdgeInsets.fromLTRB(2, top, 2, 10),
       child: Row(
         children: [
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text),
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.text),
             ),
           ),
           if (action != null)
@@ -427,7 +451,7 @@ class SectionHeader extends StatelessWidget {
               onTap: onAction,
               child: Text(
                 action!,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary),
               ),
             ),
         ],
@@ -498,7 +522,7 @@ class NoteBox extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(12),
         border: border == null ? null : Border.all(color: border),
       ),
       child: Row(
@@ -630,7 +654,7 @@ class PageList extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPadding),
+      padding: EdgeInsets.fromLTRB(16, 6, 16, bottomPadding),
       children: children,
     );
   }

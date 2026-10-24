@@ -1,0 +1,251 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/format.dart';
+import '../../../shared/models/enums.dart';
+import '../../booking/models/booking_models.dart';
+import '../../visits/models/visit_models.dart';
+
+/// Thẻ xanh đầu Trang chủ: số thứ tự to, số người phía trước, giờ dự kiến, thanh tiến độ và một nút đi tiếp.
+/// Hai nguồn dữ liệu: lượt khám sau check-in ([TodayHeroCard.visit]) hoặc lịch hẹn hôm nay chưa check-in
+/// ([TodayHeroCard.booking]).
+class TodayHeroCard extends StatelessWidget {
+  const TodayHeroCard._({
+    required this.title,
+    required this.numberLabel,
+    required this.number,
+    required this.stats,
+    required this.progress,
+    required this.footIcon,
+    required this.footText,
+    required this.actionLabel,
+    required this.onAction,
+    this.color = AppColors.primary,
+    this.live = true,
+  });
+
+  factory TodayHeroCard.visit({
+    required CurrentVisit visit,
+    required VoidCallback onTrack,
+    required VoidCallback onResult,
+  }) {
+    final v = visit;
+    final done = v.status == VisitStatus.done;
+    final stats = switch (v.status) {
+      VisitStatus.waiting => [
+        (
+          'Phía trước',
+          switch (v.peopleAhead) {
+            null => '—',
+            0 => 'Tới bạn',
+            final n => '$n người',
+          },
+        ),
+        ('Đang gọi', v.nowServingNumber == null ? '—' : Fmt.queueNo(v.nowServingNumber!)),
+      ],
+      VisitStatus.called => [('Trạng thái', 'Mời vào phòng')],
+      VisitStatus.examining => [('Trạng thái', 'Đang khám')],
+      VisitStatus.waitingCls => [
+        ('Trạng thái', v.returnedFromCls ? 'Chờ gọi lại' : 'Làm CLS'),
+        if (!v.returnedFromCls && v.clsOrders.isNotEmpty) ('Chỉ định', '${v.clsOrders.length} dịch vụ'),
+      ],
+      VisitStatus.done => [('Trạng thái', 'Đã có kết quả')],
+      VisitStatus.skipped => [('Trạng thái', 'Đã bị bỏ qua')],
+    };
+    // Tiến độ theo giai đoạn khám; lúc chờ thì nhích dần theo số người phía trước.
+    final progress = switch (v.status) {
+      VisitStatus.waiting => 0.15 + 0.35 * (1 - ((v.peopleAhead ?? 5).clamp(0, 5) / 5)),
+      VisitStatus.called => 0.55,
+      VisitStatus.examining => 0.65,
+      VisitStatus.waitingCls => v.returnedFromCls ? 0.85 : 0.75,
+      VisitStatus.done => 1.0,
+      VisitStatus.skipped => 0.0,
+    };
+    return TodayHeroCard._(
+      title: 'Hôm nay · ${v.specialtyName}',
+      numberLabel: 'Số thứ tự của bạn',
+      number: v.queueNumber,
+      stats: stats,
+      progress: progress,
+      footIcon: Icons.person_outline_rounded,
+      footText: 'BS. ${v.doctorName}',
+      actionLabel: done ? 'Xem kết quả' : 'Hành trình',
+      onAction: done ? onResult : onTrack,
+      color: done || v.status == VisitStatus.called ? AppColors.success : AppColors.primary,
+      live: !done && v.status != VisitStatus.skipped,
+    );
+  }
+
+  factory TodayHeroCard.booking({
+    required Appointment appointment,
+    required BookingProgress progress,
+    required VoidCallback onQr,
+  }) {
+    final p = progress;
+    final late = DateTime.now().isAfter(p.keepSlotUntil);
+    return TodayHeroCard._(
+      title: 'Hôm nay · ${appointment.specialtyName}',
+      numberLabel: 'Số của bạn · chưa check-in',
+      number: p.bookingNo,
+      stats: [
+        ('Phía trước', p.aheadNotDone == 0 ? 'Tới bạn' : '${p.aheadNotDone} người'),
+        ('Dự kiến', '~${Fmt.time(p.estimatedCallAt)}'),
+      ],
+      progress: 0.08 + 0.07 * (1 - (p.aheadNotDone.clamp(0, 10) / 10)),
+      footIcon: late ? Icons.warning_amber_rounded : Icons.schedule_rounded,
+      footText: late ? 'Đã quá giờ giữ chỗ' : 'Check-in trước ${Fmt.time(p.keepSlotUntil)}',
+      actionLabel: 'Mã QR',
+      onAction: onQr,
+      color: late ? const Color(0xFF9A5B00) : AppColors.primary,
+    );
+  }
+
+  final String title;
+  final String numberLabel;
+  final int number;
+  final List<(String, String)> stats;
+  final double progress;
+  final IconData footIcon;
+  final String footText;
+  final String actionLabel;
+  final VoidCallback onAction;
+  final Color color;
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = Colors.white.withValues(alpha: 0.75);
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onAction,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: soft),
+                    ),
+                  ),
+                  if (live) const _LiveChip(),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(numberLabel, style: TextStyle(fontSize: 12, color: soft)),
+                      Text(
+                        Fmt.queueNo(number),
+                        style: const TextStyle(
+                          fontSize: 44,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -1.5,
+                          height: 1.1,
+                          color: Colors.white,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  for (final (label, value) in stats) ...[
+                    const SizedBox(width: 16),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(label, style: TextStyle(fontSize: 11.5, color: soft)),
+                        const SizedBox(height: 2),
+                        Text(
+                          value,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 6,
+                  color: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.2),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(footIcon, size: 16, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        footText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5, color: Colors.white),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99)),
+                      child: Text(
+                        actionLabel,
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nhãn "Trực tiếp" có chấm xanh — dữ liệu đang cập nhật realtime.
+class _LiveChip extends StatelessWidget {
+  const _LiveChip();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(99)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: const BoxDecoration(color: Color(0xFF5BE3A4), shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          const Text('Trực tiếp', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white)),
+        ],
+      ),
+    );
+  }
+}

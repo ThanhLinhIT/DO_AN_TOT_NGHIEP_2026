@@ -6,13 +6,16 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
+import '../../../shared/models/enums.dart';
 import '../../../shared/widgets/ui_kit.dart';
 import '../../booking/ui/booking_flow_screen.dart';
 import '../data/visit_repository.dart';
+import '../models/prescription.dart';
 import '../models/visit_models.dart';
 
-/// Kết quả một lượt khám (FR-BN-16): bác sĩ, sinh hiệu, triệu chứng, kết luận, lời dặn, đơn thuốc,
-/// cận lâm sàng + file kết quả, hẹn tái khám (đặt lịch tái khám ngay).
+/// Kết quả một lượt khám (FR-BN-16). Đầu trang là chẩn đoán + hẹn tái khám; bên dưới chia 3 tab:
+/// Tổng quan (sinh hiệu có đánh giá, triệu chứng, kết luận, lời dặn, xem nhanh đơn thuốc),
+/// Đơn thuốc (từng thuốc + liều Sáng/Trưa/Chiều/Tối) và Cận lâm sàng (chỉ định + file kết quả).
 class VisitDetailScreen extends StatefulWidget {
   const VisitDetailScreen({super.key, required this.visitId});
 
@@ -22,9 +25,12 @@ class VisitDetailScreen extends StatefulWidget {
   State<VisitDetailScreen> createState() => _VisitDetailScreenState();
 }
 
+enum _Tab { overview, prescription, cls }
+
 class _VisitDetailScreenState extends State<VisitDetailScreen> {
   VisitDetail? _visit;
   Object? _error;
+  _Tab _tab = _Tab.overview;
 
   @override
   void initState() {
@@ -50,15 +56,14 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
     showToast(context, 'Đã sao chép đơn thuốc');
   }
 
+  void _bookRecheck(VisitDetail v) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => BookingFlowScreen(presetSpecialtyName: v.specialtyName)));
+
   @override
   Widget build(BuildContext context) {
-    final v = _visit;
     return HeaderPage(
-      header: PageHeader(
-        title: 'Kết quả lượt khám',
-        subtitle: v == null ? null : '${Fmt.date(v.date)} · ${v.specialtyName}',
-        back: true,
-      ),
+      header: const PageHeader(title: 'Kết quả khám', back: true),
       onRefresh: _load,
       body: AsyncBody<VisitDetail>(
         data: _visit,
@@ -66,185 +71,38 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
         onRetry: _load,
         builder: (v) {
           final e = v.exam;
+          final meds = Prescription.parse(e?.prescription);
+          final clsCount = v.clsOrders.length + v.clsFiles.length;
           return PageList(
             children: [
-              AppCard(
-                child: Row(
-                  children: [
-                    Avatar(name: v.doctorName, size: 42),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'BS. ${v.doctorName}',
-                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.text),
-                          ),
-                          Text(
-                            [
-                              if ((v.doctorTitle ?? '').isNotEmpty) v.doctorTitle!,
-                              v.specialtyName,
-                              'Số ${Fmt.queueNo(v.queueNumber)}',
-                            ].join(' · '),
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 11),
-              if (e == null)
+              _Summary(visit: v),
+              if (e == null) ...[
+                const SizedBox(height: 12),
                 const AppCard(
                   child: MessageView(
                     icon: Icons.description_outlined,
                     title: 'Chưa có nội dung khám',
                     message: 'Kết quả sẽ hiện tại đây khi bác sĩ hoàn tất lượt khám.',
                   ),
-                )
-              else ...[
-                if (e.hasVitals)
-                  _Section(icon: Icons.monitor_heart_outlined, title: 'Sinh hiệu', child: _Vitals(exam: e)),
-                if (_has(e.symptoms))
-                  _Section(icon: Icons.sick_outlined, title: 'Triệu chứng', child: _Body(e.symptoms!)),
-                if (_has(e.diagnosis) || _has(e.conclusion))
-                  _Section(
-                    icon: Icons.assignment_turned_in_outlined,
-                    title: 'Chẩn đoán & kết luận',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_has(e.diagnosis))
-                          Text(
-                            e.diagnosis!.trim(),
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.text,
-                              height: 1.4,
-                            ),
-                          ),
-                        if (_has(e.diagnosis) && _has(e.conclusion)) const SizedBox(height: 8),
-                        if (_has(e.conclusion))
-                          _Body(e.conclusion!, color: _has(e.diagnosis) ? AppColors.textSecondary : AppColors.text),
-                      ],
-                    ),
-                  ),
-                if (_has(e.advice))
-                  _Section(
-                    icon: Icons.tips_and_updates_outlined,
-                    title: 'Lời dặn của bác sĩ',
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: AppColors.primaryTint, borderRadius: BorderRadius.circular(9)),
-                      child: Text(
-                        e.advice!.trim(),
-                        style: const TextStyle(fontSize: 13.5, color: AppColors.primaryDark, height: 1.6),
-                      ),
-                    ),
-                  ),
-                if (_has(e.prescription))
-                  _Section(
-                    icon: Icons.medication_outlined,
-                    title: 'Đơn thuốc',
-                    trailing: IconButton(
-                      tooltip: 'Sao chép đơn thuốc',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.textSecondary),
-                      onPressed: () => _copyPrescription(e.prescription!.trim()),
-                    ),
-                    child: Text(
-                      e.prescription!.trim(),
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.text,
-                        height: 1.75,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: 14),
+                _Tabs(
+                  current: _tab,
+                  labels: {
+                    _Tab.overview: 'Tổng quan',
+                    _Tab.prescription: meds.isEmpty ? 'Đơn thuốc' : 'Đơn thuốc (${meds.length})',
+                    if (clsCount > 0) _Tab.cls: 'Cận lâm sàng (${v.clsOrders.length})',
+                  },
+                  onSelect: (t) => setState(() => _tab = t),
+                ),
+                const SizedBox(height: 4),
+                ...switch (_tab) {
+                  _Tab.overview => _overview(v, e, meds),
+                  _Tab.prescription => _prescription(e, meds),
+                  _Tab.cls => _cls(v),
+                },
               ],
-              if (v.clsOrders.isNotEmpty || v.clsFiles.isNotEmpty)
-                _Section(
-                  icon: Icons.biotech_outlined,
-                  title: 'Cận lâm sàng',
-                  trailing:
-                      v.clsFiles.isEmpty
-                          ? null
-                          : StatusChip(label: '${v.clsFiles.length} file', color: AppColors.textSecondary, dot: false),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final o in v.clsOrders)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.check_circle_outline, size: 16, color: AppColors.success),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(o.name, style: const TextStyle(fontSize: 13.5, color: AppColors.text)),
-                              ),
-                              Text(o.group, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                            ],
-                          ),
-                        ),
-                      if (v.clsFiles.isNotEmpty) const SizedBox(height: 6),
-                      for (final f in v.clsFiles) ...[
-                        _FileTile(
-                          file: f,
-                          onTap:
-                              () =>
-                                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClsFileViewer(file: f))),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                    ],
-                  ),
-                ),
-              if (e?.recheckDate != null)
-                AppCard(
-                  borderColor: AppColors.warning.withValues(alpha: 0.35),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.event_repeat_rounded, size: 18, color: AppColors.warning),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(
-                              'Hẹn tái khám',
-                              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.text),
-                            ),
-                          ),
-                          StatusChip(label: Fmt.date(e!.recheckDate!), color: AppColors.warning, dot: false),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        _has(e.recheckNote)
-                            ? e.recheckNote!.trim()
-                            : 'Vui lòng quay lại khám vào ${Fmt.fullDate(e.recheckDate!)}.',
-                        style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.55),
-                      ),
-                      const SizedBox(height: 13),
-                      AppButton(
-                        label: 'Đặt lịch tái khám',
-                        icon: Icons.add_rounded,
-                        small: true,
-                        onPressed:
-                            () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => BookingFlowScreen(presetSpecialtyName: v.specialtyName),
-                              ),
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
             ],
           );
         },
@@ -252,57 +110,275 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
     );
   }
 
+  List<Widget> _overview(VisitDetail v, ExamRecord e, List<Medicine> meds) => [
+    if (e.hasVitals) ...[const SectionHeader('Sinh hiệu', top: 14), _Vitals(exam: e)],
+    if (_has(e.symptoms)) ...[const SectionHeader('Triệu chứng', top: 18), _TextCard(e.symptoms!)],
+    // Có chẩn đoán thì chẩn đoán đã nằm ở đầu trang; kết luận đứng riêng ở đây.
+    if (_has(e.diagnosis) && _has(e.conclusion)) ...[
+      const SectionHeader('Kết luận của bác sĩ', top: 18),
+      _TextCard(e.conclusion!),
+    ],
+    if (_has(e.advice)) ...[const SectionHeader('Lời dặn', top: 18), _AdviceCard(e.advice!)],
+    if (meds.isNotEmpty) ...[
+      SectionHeader(
+        'Đơn thuốc',
+        top: 18,
+        action: meds.length > 2 ? 'Xem đủ ${meds.length} thuốc' : null,
+        onAction: () => setState(() => _tab = _Tab.prescription),
+      ),
+      _MedicineList(meds: meds.take(2).toList()),
+    ],
+    if (e.recheckDate != null) ...[const SizedBox(height: 14), _RecheckCard(exam: e, onBook: () => _bookRecheck(v))],
+  ];
+
+  List<Widget> _prescription(ExamRecord e, List<Medicine> meds) => [
+    if (meds.isEmpty)
+      const Padding(
+        padding: EdgeInsets.only(top: 14),
+        child: AppCard(child: MessageView(icon: Icons.medication_outlined, title: 'Lượt khám này không có đơn thuốc')),
+      )
+    else ...[
+      SectionHeader(
+        'Đơn thuốc',
+        top: 14,
+        action: 'Sao chép',
+        onAction: () => _copyPrescription(e.prescription!.trim()),
+      ),
+      _MedicineList(meds: meds),
+      const SizedBox(height: 10),
+      const NoteBox(
+        'Dùng thuốc đúng liều bác sĩ kê. Không tự ý ngưng thuốc hoặc dùng chung đơn với người khác.',
+        tone: NoteTone.info,
+      ),
+    ],
+    if (_has(e.advice)) ...[const SectionHeader('Lời dặn', top: 18), _AdviceCard(e.advice!)],
+  ];
+
+  List<Widget> _cls(VisitDetail v) => [
+    if (v.clsOrders.isNotEmpty) ...[
+      const SectionHeader('Chỉ định của bác sĩ', top: 14),
+      AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        child: Column(
+          children: [
+            for (var i = 0; i < v.clsOrders.length; i++)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                decoration: BoxDecoration(
+                  border: i == 0 ? null : const Border(top: BorderSide(color: AppColors.border)),
+                ),
+                child: Row(
+                  children: [
+                    IconTile(icon: clsIcon(v.clsOrders[i].group), color: AppColors.violet, size: 38),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            v.clsOrders[i].name,
+                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.text),
+                          ),
+                          Text(
+                            [
+                              if (v.clsOrders[i].group.isNotEmpty) v.clsOrders[i].group,
+                              if ((v.clsOrders[i].place ?? '').isNotEmpty) v.clsOrders[i].place!,
+                            ].join(' · '),
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    ],
+    SectionHeader('File kết quả', top: 18),
+    if (v.clsFiles.isEmpty)
+      const NoteBox('Bác sĩ chưa đính kèm file kết quả. Bản giấy được trả tại phòng khám.', tone: NoteTone.neutral)
+    else
+      for (final f in v.clsFiles) ...[
+        _FileTile(
+          file: f,
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClsFileViewer(file: f))),
+        ),
+        const SizedBox(height: 8),
+      ],
+  ];
+
   static bool _has(String? s) => (s ?? '').trim().isNotEmpty;
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.icon, required this.title, required this.child, this.trailing});
+/// Đầu trang: chuyên khoa + bác sĩ + ngày, và hộp chẩn đoán (kèm hẹn tái khám nếu có).
+class _Summary extends StatelessWidget {
+  const _Summary({required this.visit});
 
-  final IconData icon;
-  final String title;
-  final Widget child;
-  final Widget? trailing;
+  final VisitDetail visit;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 11),
-      child: AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 18, color: AppColors.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.text),
-                  ),
+    final v = visit;
+    final e = v.exam;
+    final diagnosis = (e?.diagnosis ?? '').trim().isNotEmpty ? e!.diagnosis!.trim() : (e?.conclusion ?? '').trim();
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SpecialtyIcon(v.specialtyName, size: 46),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      v.specialtyName,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'BS. ${v.doctorName} · ${Fmt.date(v.date)}',
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    ),
+                  ],
                 ),
-                if (trailing != null) trailing!,
-              ],
+              ),
+              if (v.status != VisitStatus.done) StatusChip(label: v.status.label, color: v.status.color),
+            ],
+          ),
+          if (diagnosis.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+              decoration: BoxDecoration(color: AppColors.primaryTint, borderRadius: BorderRadius.circular(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (e?.diagnosis ?? '').trim().isNotEmpty ? 'CHẨN ĐOÁN' : 'KẾT LUẬN',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    diagnosis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text,
+                      height: 1.4,
+                    ),
+                  ),
+                  if (e?.recheckDate != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tái khám ${Fmt.fullDate(e!.recheckDate!)}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(height: 11),
-            child,
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-class _Body extends StatelessWidget {
-  const _Body(this.text, {this.color = AppColors.text});
+/// Hàng tab dạng viên: tab đang chọn nền đậm.
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.current, required this.labels, required this.onSelect});
 
-  final String text;
-  final Color color;
+  final _Tab current;
+  final Map<_Tab, String> labels;
+  final ValueChanged<_Tab> onSelect;
 
   @override
-  Widget build(BuildContext context) => Text(text.trim(), style: TextStyle(fontSize: 13.5, color: color, height: 1.6));
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final MapEntry(key: tab, value: label) in labels.entries) ...[
+            Material(
+              color: tab == current ? AppColors.text : Colors.white,
+              shape: const StadiumBorder(),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => onSelect(tab),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: tab == current ? Colors.white : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
+class _TextCard extends StatelessWidget {
+  const _TextCard(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      AppCard(child: Text(text.trim(), style: const TextStyle(fontSize: 13.5, color: AppColors.text, height: 1.6)));
+}
+
+class _AdviceCard extends StatelessWidget {
+  const _AdviceCard(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    color: AppColors.primaryTint,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.tips_and_updates_outlined, size: 18, color: AppColors.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(text.trim(), style: const TextStyle(fontSize: 13.5, color: AppColors.primaryDark, height: 1.6)),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Icon theo nhóm dịch vụ cận lâm sàng: chẩn đoán hình ảnh, thăm dò chức năng, xét nghiệm.
+IconData clsIcon(String group) {
+  final g = group.toLowerCase();
+  if (g.contains('hình ảnh')) return Icons.image_search_rounded;
+  if (g.contains('thăm dò')) return Icons.monitor_heart_outlined;
+  return Icons.biotech_outlined;
+}
+
+/// Số đo dạng gọn: 55.0 → "55", 36.5 → "36.5".
+String _num(num v) => v == v.roundToDouble() ? v.round().toString() : v.toString();
+
+/// Sinh hiệu: lưới 2 cột, mỗi ô có số lớn + đơn vị + đánh giá (theo ngưỡng tham khảo người lớn).
 class _Vitals extends StatelessWidget {
   const _Vitals({required this.exam});
 
@@ -311,46 +387,67 @@ class _Vitals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = exam;
-    final items = <(String, String, String)>[
-      if (e.bpSystolic != null) ('Huyết áp', '${e.bpSystolic}/${e.bpDiastolic ?? '—'}', 'mmHg'),
-      if (e.pulse != null) ('Mạch', '${e.pulse}', 'lần/ph'),
-      if (e.temperature != null) ('Nhiệt độ', '${e.temperature}', '°C'),
-      if (e.spO2 != null) ('SpO₂', '${e.spO2}', '%'),
-      if (e.respiratoryRate != null) ('Nhịp thở', '${e.respiratoryRate}', 'lần/ph'),
-      if (e.weightKg != null) ('Cân nặng', '${e.weightKg}', 'kg'),
-      if (e.heightCm != null) ('Chiều cao', '${e.heightCm}', 'cm'),
-      if (e.bmi != null) ('BMI', e.bmi!.toStringAsFixed(1), ''),
+    final items = <(IconData, String, String, String, Rating?)>[
+      if (e.bpSystolic != null)
+        (
+          Icons.favorite_border_rounded,
+          'Huyết áp',
+          '${e.bpSystolic}/${e.bpDiastolic ?? '—'}',
+          'mmHg',
+          Rating.bloodPressure(e.bpSystolic!, e.bpDiastolic),
+        ),
+      if (e.pulse != null) (Icons.monitor_heart_outlined, 'Mạch', '${e.pulse}', 'lần/phút', Rating.pulse(e.pulse!)),
+      if (e.temperature != null)
+        (Icons.thermostat_outlined, 'Nhiệt độ', _num(e.temperature!), '°C', Rating.temperature(e.temperature!)),
+      if (e.spO2 != null) (Icons.water_drop_outlined, 'SpO₂', '${e.spO2}', '%', Rating.spO2(e.spO2!)),
+      if (e.respiratoryRate != null)
+        (Icons.air_rounded, 'Nhịp thở', '${e.respiratoryRate}', 'lần/phút', Rating.respiratory(e.respiratoryRate!)),
+      if (e.bmi != null) (Icons.accessibility_new_rounded, 'BMI', e.bmi!.toStringAsFixed(1), '', Rating.bmi(e.bmi!)),
+      if (e.weightKg != null) (Icons.monitor_weight_outlined, 'Cân nặng', _num(e.weightKg!), 'kg', null),
+      if (e.heightCm != null) (Icons.height_rounded, 'Chiều cao', _num(e.heightCm!), 'cm', null),
     ];
     return LayoutBuilder(
       builder: (context, c) {
-        final w = (c.maxWidth - 16) / 3;
+        final w = (c.maxWidth - 8) / 2;
         return Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (label, value, unit) in items)
+            for (final (icon, label, value, unit, rating) in items)
               Container(
                 width: w,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(9)),
+                padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
-                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(icon, size: 14, color: AppColors.textMuted),
+                        const SizedBox(width: 5),
+                        Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
                     Text.rich(
                       TextSpan(
                         children: [
                           TextSpan(
                             text: value,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.text),
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.text),
                           ),
                           if (unit.isNotEmpty)
-                            TextSpan(
-                              text: ' $unit',
-                              style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                            ),
+                            TextSpan(text: ' $unit', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                         ],
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      rating?.label ?? ' ',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: rating?.color ?? AppColors.textMuted,
                       ),
                     ),
                   ],
@@ -359,6 +456,157 @@ class _Vitals extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Danh sách thuốc: tên, số lượng, cách dùng và các cữ trong ngày.
+class _MedicineList extends StatelessWidget {
+  const _MedicineList({required this.meds});
+
+  final List<Medicine> meds;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      child: Column(
+        children: [
+          for (var i = 0; i < meds.length; i++)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(border: i == 0 ? null : const Border(top: BorderSide(color: AppColors.border))),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const IconTile(icon: Icons.medication_outlined, color: AppColors.orange, size: 38),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                meds[i].name,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.text,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                            if (meds[i].quantity != null) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                meds[i].quantity!,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (meds[i].usage.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            meds[i].usage,
+                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.45),
+                          ),
+                        ],
+                        if (meds[i].doses.isNotEmpty) ...[
+                          const SizedBox(height: 7),
+                          Wrap(
+                            spacing: 5,
+                            runSpacing: 5,
+                            children: [
+                              for (final part in DayPart.values) _DosePill(part: part, amount: meds[i].doses[part]),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DosePill extends StatelessWidget {
+  const _DosePill({required this.part, this.amount});
+
+  final DayPart part;
+
+  /// null = không uống cữ này; '' = có uống, không ghi số lượng.
+  final String? amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = amount != null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: on ? AppColors.primaryTint : AppColors.background,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        on && amount!.isNotEmpty ? '${part.label} $amount' : part.label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: on ? AppColors.primary : AppColors.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
+class _RecheckCard extends StatelessWidget {
+  const _RecheckCard({required this.exam, required this.onBook});
+
+  final ExamRecord exam;
+  final VoidCallback onBook;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = exam;
+    return AppCard(
+      color: AppColors.warningTint,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.event_repeat_rounded, size: 20, color: AppColors.warning),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Hẹn tái khám ${Fmt.fullDate(e.recheckDate!)}',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text),
+                ),
+              ),
+            ],
+          ),
+          if ((e.recheckNote ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              e.recheckNote!.trim(),
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.5),
+            ),
+          ],
+          const SizedBox(height: 12),
+          AppButton(label: 'Đặt lịch tái khám', icon: Icons.add_rounded, small: true, onPressed: onBook),
+        ],
+      ),
     );
   }
 }
@@ -374,21 +622,18 @@ class _FileTile extends StatelessWidget {
     final f = file;
     final color = f.isImage ? AppColors.primary : AppColors.danger;
     return Material(
-      color: AppColors.background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(9),
-        side: const BorderSide(color: AppColors.border),
-      ),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: InkWell(
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 38,
+                height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(7)),
                 child: Text(

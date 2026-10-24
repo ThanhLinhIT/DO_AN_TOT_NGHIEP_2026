@@ -19,4 +19,8 @@ class AppConfig {
   /// Phiên bản hiển thị ở màn Đăng nhập — giữ khớp với `version` trong pubspec.yaml.
   static const appVersion = '1.0.0';
   static const founder = 'THANHLINHIT';
+
+  /// Tên thương hiệu: đầy đủ (tiêu đề, giới thiệu) và ngắn (dưới icon trên màn hình chính).
+  static const appName = 'TL Health - Y Tế Số';
+  static const appShortName = 'TL Health';
 }

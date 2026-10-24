@@ -150,7 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              '© 2026 ${AppConfig.founder} · Phòng khám đa khoa',
+              '© 2026 ${AppConfig.founder} · ${AppConfig.appShortName}',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
             ),

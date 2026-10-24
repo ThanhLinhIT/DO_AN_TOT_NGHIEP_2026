@@ -8,6 +8,7 @@ import '../../core/realtime/patient_hub.dart';
 import '../../core/theme/app_colors.dart';
 import '../account/ui/account_tab.dart';
 import '../appointments/ui/appointments_tab.dart';
+import '../booking/ui/booking_flow_screen.dart';
 import '../home/ui/home_tab.dart';
 import '../notifications/data/notification_repository.dart';
 import '../visits/ui/journey_tab.dart';
@@ -198,12 +199,41 @@ class _TabBar extends StatelessWidget {
   final int unread;
   final ValueChanged<ShellTab> onSelect;
 
-  static const _items = [
+  static const _left = [
     (ShellTab.home, Icons.home_outlined, Icons.home_rounded, 'Trang chủ'),
     (ShellTab.appointments, Icons.event_note_outlined, Icons.event_note_rounded, 'Lịch hẹn'),
-    (ShellTab.journey, Icons.monitor_heart_outlined, Icons.monitor_heart_rounded, 'Hành trình'),
+  ];
+  static const _right = [
+    (ShellTab.journey, Icons.route_outlined, Icons.route_rounded, 'Hành trình'),
     (ShellTab.account, Icons.person_outline_rounded, Icons.person_rounded, 'Tài khoản'),
   ];
+
+  Widget _item((ShellTab, IconData, IconData, String) it) {
+    final (tab, icon, activeIcon, label) = it;
+    final on = tab == current;
+    final color = on ? AppColors.primary : const Color(0xFF8391A5);
+    return Expanded(
+      child: InkWell(
+        onTap: () => onSelect(tab),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Badge(
+              isLabelVisible: (tab == ShellTab.journey && liveVisit) || (tab == ShellTab.account && unread > 0),
+              smallSize: 9,
+              backgroundColor: tab == ShellTab.journey ? AppColors.success : AppColors.danger,
+              child: Icon(on ? activeIcon : icon, size: 24, color: color),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -215,40 +245,54 @@ class _TabBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 62,
+          height: 64,
           child: Row(
             children: [
-              for (final (tab, icon, activeIcon, label) in _items)
-                Expanded(
-                  child: InkWell(
-                    onTap: () => onSelect(tab),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Badge(
-                          isLabelVisible:
-                              (tab == ShellTab.journey && liveVisit) || (tab == ShellTab.account && unread > 0),
-                          smallSize: 9,
-                          backgroundColor: tab == ShellTab.journey ? AppColors.success : AppColors.danger,
-                          child: Icon(
-                            tab == current ? activeIcon : icon,
-                            size: 24,
-                            color: tab == current ? AppColors.primary : const Color(0xFF98A4AF),
+              ..._left.map(_item),
+              // Nút "Đặt khám" nổi ở giữa: mở luồng đặt lịch, không phải một tab.
+              Expanded(
+                child: InkWell(
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BookingFlowScreen())),
+                  // Nhãn đặt cùng vị trí với nhãn các tab; nút tròn nổi lên trên mép thanh.
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox(height: 28),
+                          Text(
+                            'Đặt khám',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: tab == current ? FontWeight.w700 : FontWeight.w500,
-                            color: tab == current ? AppColors.primary : const Color(0xFF98A4AF),
+                        ],
+                      ),
+                      Positioned(
+                        top: -16,
+                        child: Container(
+                          width: 50,
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(17),
+                            border: Border.all(color: Colors.white, width: 4),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primary.withValues(alpha: 0.35),
+                                blurRadius: 14,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
                           ),
+                          child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
+              ),
+              ..._right.map(_item),
             ],
           ),
         ),

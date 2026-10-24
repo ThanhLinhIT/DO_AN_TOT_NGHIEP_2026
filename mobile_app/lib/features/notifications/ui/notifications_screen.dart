@@ -85,14 +85,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with HubRefre
         title: 'Thông báo',
         subtitle: unread > 0 ? '$unread chưa đọc' : null,
         back: true,
-        actions: [
-          if (unread > 0)
-            TextButton(
-              onPressed: _readAll,
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
-              child: const Text('Đọc hết'),
-            ),
-        ],
+        actions: [if (unread > 0) TextButton(onPressed: _readAll, child: const Text('Đọc hết'))],
       ),
       onRefresh: _load,
       body: AsyncBody<List<AppNotification>>(
@@ -102,25 +95,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> with HubRefre
         builder: (items) {
           final shown = _unreadOnly ? items.where((n) => !n.isRead).toList() : items;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
             children: [
               if (items.isNotEmpty)
-                Row(
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Tất cả'),
-                      selected: !_unreadOnly,
-                      onSelected: (_) => setState(() => _unreadOnly = false),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: Text('Chưa đọc ($unread)'),
-                      selected: _unreadOnly,
-                      onSelected: (_) => setState(() => _unreadOnly = true),
-                    ),
-                  ],
-                ),
-              const SizedBox(height: 12),
+                _Filter(unreadOnly: _unreadOnly, unread: unread, onChanged: (v) => setState(() => _unreadOnly = v)),
+              const SizedBox(height: 4),
               if (shown.isEmpty)
                 MessageView(
                   icon: Icons.notifications_none_rounded,
@@ -131,11 +110,80 @@ class _NotificationsScreenState extends State<NotificationsScreen> with HubRefre
                           : 'Bạn sẽ nhận thông báo khi sắp đến lượt, được gọi vào phòng, có chỉ định cận lâm sàng '
                               'hoặc có kết quả khám.',
                 ),
-              for (final n in shown) ...[_Tile(n: n, onTap: () => _open(n)), const SizedBox(height: 9)],
+              for (final (i, n) in shown.indexed) ...[
+                if (i == 0 || _group(shown[i - 1].createdAt) != _group(n.createdAt))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+                    child: Text(
+                      _group(n.createdAt),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                _Tile(n: n, onTap: () => _open(n)),
+                const SizedBox(height: 8),
+              ],
             ],
           );
         },
       ),
+    );
+  }
+
+  /// Nhãn nhóm theo ngày: HÔM NAY / HÔM QUA / ngày cụ thể.
+  static String _group(DateTime d) {
+    final now = DateTime.now();
+    if (Fmt.sameDay(d, now)) return 'HÔM NAY';
+    if (Fmt.sameDay(d, now.subtract(const Duration(days: 1)))) return 'HÔM QUA';
+    return Fmt.fullDate(d).toUpperCase();
+  }
+}
+
+/// Lọc 2 mục dạng thanh chọn: Tất cả / Chưa đọc (n).
+class _Filter extends StatelessWidget {
+  const _Filter({required this.unreadOnly, required this.unread, required this.onChanged});
+
+  final bool unreadOnly;
+  final int unread;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget seg(String label, bool value) {
+      final on = unreadOnly == value;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => onChanged(value),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: on ? const [BoxShadow(color: Color(0x1F0F1E33), blurRadius: 3, offset: Offset(0, 1))] : null,
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: on ? AppColors.text : AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: const Color(0xFFE4E9F0), borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [seg('Tất cả', false), seg(unread > 0 ? 'Chưa đọc ($unread)' : 'Chưa đọc', true)]),
     );
   }
 }
@@ -151,7 +199,6 @@ class _Tile extends StatelessWidget {
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
-      borderColor: n.isRead ? null : n.kind.color.withValues(alpha: 0.35),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -169,7 +216,7 @@ class _Tile extends StatelessWidget {
                         n.title,
                         style: TextStyle(
                           fontSize: 13.5,
-                          fontWeight: n.isRead ? FontWeight.w600 : FontWeight.w800,
+                          fontWeight: n.isRead ? FontWeight.w600 : FontWeight.w700,
                           color: AppColors.text,
                           height: 1.35,
                         ),
@@ -180,7 +227,7 @@ class _Tile extends StatelessWidget {
                         width: 8,
                         height: 8,
                         margin: const EdgeInsets.only(top: 5, left: 6),
-                        decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle),
+                        decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
                       ),
                   ],
                 ),
@@ -190,7 +237,9 @@ class _Tile extends StatelessWidget {
                 ],
                 const SizedBox(height: 6),
                 Text(
-                  '${Fmt.ago(n.createdAt)} · ${Fmt.time(n.createdAt)}',
+                  Fmt.sameDay(n.createdAt, DateTime.now())
+                      ? '${Fmt.time(n.createdAt)} · ${Fmt.ago(n.createdAt)}'
+                      : Fmt.time(n.createdAt),
                   style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                 ),
               ],

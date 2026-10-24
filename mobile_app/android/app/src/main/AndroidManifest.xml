@@ -1,8 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Bản release gọi API qua mạng (Flutter chỉ khai báo sẵn ở debug/profile) -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Android 13+: xin quyền hiện thông báo (thông báo đẩy gọi số, kết quả CLS...) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
-        android:label="Phòng khám"
+        android:label="TL Health"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
