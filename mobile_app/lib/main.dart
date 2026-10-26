@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'core/network/api_client.dart';
+import 'core/platform/web_safe_area.dart';
 import 'core/push/push_service.dart';
 import 'core/realtime/patient_hub.dart';
 import 'core/storage/token_storage.dart';
@@ -17,6 +18,7 @@ import 'features/visits/data/visit_repository.dart';
 /// Khởi tạo phụ thuộc một lần tại đây (không dùng service locator) để dễ lần theo khi debug.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  WebSafeArea.init();
 
   final tokenStorage = TokenStorage();
   final api = ApiClient(tokenStorage: tokenStorage);
