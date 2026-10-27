@@ -5,6 +5,7 @@ import '../../../core/utils/format.dart';
 import '../../../shared/models/enums.dart';
 import '../../booking/models/booking_models.dart';
 import '../../visits/models/visit_models.dart';
+import '../../booking/ui/arrival_text.dart';
 
 /// Thẻ xanh đầu Trang chủ: số thứ tự to, số người phía trước, giờ dự kiến, thanh tiến độ và một nút đi tiếp.
 /// Hai nguồn dữ liệu: lượt khám sau check-in ([TodayHeroCard.visit]) hoặc lịch hẹn hôm nay chưa check-in
@@ -37,11 +38,14 @@ class TodayHeroCard extends StatelessWidget {
           'Phía trước',
           switch (v.peopleAhead) {
             null => '—',
-            0 => 'Tới bạn',
+            0 => 'Không còn ai',
             final n => '$n người',
           },
         ),
-        ('Đang gọi', v.nowServingNumber == null ? '—' : Fmt.queueNo(v.nowServingNumber!)),
+        if (v.estimatedExamAt != null)
+          ('Khám dự kiến', '~${Fmt.time(v.estimatedExamAt!)}')
+        else if (v.nowServingNumber != null)
+          ('Đang gọi', Fmt.queueNo(v.nowServingNumber!)),
       ],
       VisitStatus.called => [('Trạng thái', 'Mời vào phòng')],
       VisitStatus.examining => [('Trạng thái', 'Đang khám')],
@@ -82,18 +86,19 @@ class TodayHeroCard extends StatelessWidget {
     required VoidCallback onQr,
   }) {
     final p = progress;
-    final late = DateTime.now().isAfter(p.keepSlotUntil);
+    final arrival = p.arrival;
+    final late = arrival.isLateNow;
     return TodayHeroCard._(
       title: 'Hôm nay · ${appointment.specialtyName}',
       numberLabel: 'Số của bạn · chưa check-in',
       number: p.bookingNo,
       stats: [
-        ('Phía trước', p.aheadNotDone == 0 ? 'Tới bạn' : '${p.aheadNotDone} người'),
-        ('Dự kiến', '~${Fmt.time(p.estimatedCallAt)}'),
+        ('Phía trước', p.aheadNotDone == 0 ? 'Không còn ai' : '${p.aheadNotDone} người'),
+        ('Có mặt lúc', Fmt.time(arrival.at)),
       ],
       progress: 0.08 + 0.07 * (1 - (p.aheadNotDone.clamp(0, 10) / 10)),
       footIcon: late ? Icons.warning_amber_rounded : Icons.schedule_rounded,
-      footText: late ? 'Đã quá giờ giữ chỗ' : 'Check-in trước ${Fmt.time(p.keepSlotUntil)}',
+      footText: late ? 'Đã qua giờ hẹn — sẽ xếp theo giờ check-in' : arrival.noteText,
       actionLabel: 'Mã QR',
       onAction: onQr,
       color: late ? const Color(0xFF9A5B00) : AppColors.primary,

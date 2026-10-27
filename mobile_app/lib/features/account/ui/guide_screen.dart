@@ -17,8 +17,8 @@ class GuideScreen extends StatelessWidget {
     (
       Icons.qr_code_scanner_rounded,
       'Check-in tại quầy',
-      'Đến quầy tiếp đón trong khung giờ của buổi, đưa mã QR (tab Lịch hẹn) để nhân viên quét. '
-          'Bạn nhận số thứ tự và bác sĩ khám ngay khi check-in.',
+      'Số thứ tự cấp ngay khi đặt lịch. Có mặt tại quầy tiếp đón đúng giờ ghi trên phiếu hẹn, đưa mã QR để nhân viên '
+          'quét và phân bác sĩ. Quầy nhận check-in từ giờ mở buổi; đến muộn vẫn được khám nhưng xếp theo giờ check-in.',
     ),
     (
       Icons.monitor_heart_outlined,
@@ -40,7 +40,8 @@ class GuideScreen extends StatelessWidget {
   static const _faq = [
     (
       'Lỡ hẹn thì sao?',
-      'Lịch hẹn không check-in trước khi buổi khám kết thúc sẽ chuyển sang Hết hạn. Bạn có thể đặt lại lịch khác.',
+      'Đến muộn vẫn được khám, xếp theo giờ check-in. Gần hết buổi quầy ngừng nhận người đến muộn; lịch không '
+          'check-in trước khi buổi kết thúc sẽ chuyển sang Hết hạn. Bạn có thể đặt lại lịch khác.',
     ),
     (
       'Bị gọi mà không có mặt?',

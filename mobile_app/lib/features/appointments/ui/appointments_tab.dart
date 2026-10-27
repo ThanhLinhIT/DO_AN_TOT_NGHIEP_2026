@@ -291,8 +291,8 @@ class AppointmentCard extends StatelessWidget {
     final daysLeft = DateUtils.dateOnly(a.date).difference(DateUtils.dateOnly(now)).inDays;
     final meta = <(String, String)>[
       if (a.displayNo != null && (a.isUpcoming || a.queueNumber != null))
-        (a.queueNumber != null ? 'Số thứ tự' : 'Số dự kiến', Fmt.queueNo(a.displayNo!)),
-      if (a.isUpcoming && a.expectedAt != null) ('Giờ dự kiến', '~${Fmt.time(a.expectedAt!)}'),
+        (a.queueNumber != null ? 'Số thứ tự' : 'Số của bạn', Fmt.queueNo(a.displayNo!)),
+      if (a.isUpcoming && a.arrival != null) ('Có mặt lúc', Fmt.time(a.arrival!.at)),
       if (a.isUpcoming && daysLeft > 0) ('Còn', '$daysLeft ngày'),
       if (a.doctorName != null) ('Bác sĩ', a.doctorName!),
       if (!a.isUpcoming && a.doctorName == null) ('Mã lịch hẹn', a.code),

@@ -245,9 +245,9 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       AppCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         child: KeyValueList([
-          ('Giờ dự kiến', Fmt.time(_progress!.expectedAt)),
-          ('Có mặt trước', Fmt.time(_progress!.keepSlotUntil)),
-          ('Ước tính được gọi', 'khoảng ${Fmt.time(_progress!.estimatedCallAt)}'),
+          ('Có mặt tại quầy', Fmt.time(_progress!.arrival.at)),
+          if (_progress!.arrival.beforeCounterOpens) ('Quầy mở', Fmt.time(_progress!.arrival.counterOpensAt!)),
+          ('Đến muộn', 'sau ${Fmt.time(_progress!.keepSlotUntil)} xếp theo giờ check-in'),
           (
             'Đang gọi tới',
             _progress!.nowServingNo == null ? 'Chưa gọi số nào' : 'Số ${Fmt.queueNo(_progress!.nowServingNo!)}',
@@ -273,9 +273,12 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
         color: near ? AppColors.warning : AppColors.primary,
         progress: ((10 - ahead.clamp(0, 10)) / 10).clamp(0.06, 1.0),
         stats: [
-          ('Đang gọi', v.nowServingNumber == null ? '—' : Fmt.queueNo(v.nowServingNumber!)),
-          ('Phía trước', ahead == 0 ? 'Tới bạn' : '$ahead người'),
-          ('Check-in', Fmt.time(v.checkedInAt)),
+          if (v.nowServingNumber != null) ('Đang gọi', Fmt.queueNo(v.nowServingNumber!)),
+          ('Phía trước', ahead == 0 ? 'Không còn ai' : '$ahead người'),
+          if (v.estimatedExamAt != null)
+            ('Khám dự kiến', '~${Fmt.time(v.estimatedExamAt!)}')
+          else
+            ('Check-in', Fmt.time(v.checkedInAt)),
         ],
       ),
       const SizedBox(height: 12),

@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
 import '../../booking/models/booking_models.dart';
+import '../../booking/ui/arrival_text.dart';
 
 /// Phiếu hẹn khám kiểu phiếu giấy: dải xanh (chuyên khoa + số), ô thông tin, đường cắt răng cưa, mã QR check-in.
 /// Đặt trên nền [AppColors.background] để hai khuyết tròn ở đường cắt hiện đúng.
@@ -21,9 +22,9 @@ class AppointmentTicket extends StatelessWidget {
     final a = appointment;
     final fields = <(String, String)>[
       ('Ngày khám', Fmt.fullDate(a.date)),
-      ('Buổi', a.expectedAt == null ? a.session.label : '${a.session.label} · ~${Fmt.time(a.expectedAt!)}'),
+      ('Buổi', a.session.label),
       if (patientName != null && patientName!.isNotEmpty) ('Bệnh nhân', patientName!),
-      if (a.keepSlotUntil != null && !dimQr) ('Có mặt trước', Fmt.time(a.keepSlotUntil!)),
+      if (a.arrival != null && !dimQr) ('Có mặt tại quầy', Fmt.time(a.arrival!.at)),
       if (a.doctorName != null) ('Bác sĩ', a.doctorName!),
     ];
     return ClipRRect(
@@ -114,6 +115,14 @@ class AppointmentTicket extends StatelessWidget {
                 },
               ),
             ),
+            if (a.arrival != null && !dimQr)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Text(
+                  a.arrival!.noteText,
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
+                ),
+              ),
             const _Cut(),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),

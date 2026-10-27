@@ -21,6 +21,7 @@ import '../../visits/models/visit_models.dart';
 import '../../visits/ui/history_screen.dart';
 import '../../visits/ui/visit_detail_screen.dart';
 import 'today_hero_card.dart';
+import '../../booking/ui/arrival_text.dart';
 
 /// Tab Trang chủ: thẻ lượt khám hôm nay (realtime), lối tắt, lịch hẹn sắp tới, nhắc tái khám, chuyên khoa.
 class HomeTab extends StatefulWidget {
@@ -328,19 +329,16 @@ class _NextAppointmentCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  [a.session.label, if (a.displayNo != null) 'STT dự kiến ${Fmt.queueNo(a.displayNo!)}'].join(' · '),
+                  [a.session.label, if (a.displayNo != null) 'Số ${Fmt.queueNo(a.displayNo!)}'].join(' · '),
                   style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                 ),
-                if (a.expectedAt != null) ...[
+                if (a.arrival != null) ...[
                   const SizedBox(height: 3),
                   Row(
                     children: [
                       const Icon(Icons.schedule_rounded, size: 14, color: AppColors.textSecondary),
                       const SizedBox(width: 5),
-                      Text(
-                        'Dự kiến vào khám ~${Fmt.time(a.expectedAt!)}',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                      ),
+                      Text(a.arrival!.atText, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
                     ],
                   ),
                 ],
