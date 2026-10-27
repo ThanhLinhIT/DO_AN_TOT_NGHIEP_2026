@@ -26,8 +26,8 @@ public record SpecialtyDto(int Id, string Name, string? Description, bool IsActi
 public record SaveSpecialtyRequest([Required, MaxLength(100)] string Name, [MaxLength(300)] string? Description, bool IsActive = true);
 
 // ---------- QT-02: Bác sĩ ----------
-public record DoctorDto(int Id, string Code, string FullName, string? Title, int SpecialtyId, string SpecialtyName, bool IsActive, int? UserId, string? Phone);
-public record SaveDoctorRequest([Required, MaxLength(120)] string FullName, [MaxLength(60)] string? Title, [Required] int SpecialtyId, bool IsActive = true);
+public record DoctorDto(int Id, string Code, string FullName, string? Title, int SpecialtyId, string SpecialtyName, bool IsActive, int? UserId, string? Phone, string? Room);
+public record SaveDoctorRequest([Required, MaxLength(120)] string FullName, [MaxLength(60)] string? Title, [Required] int SpecialtyId, bool IsActive = true, [MaxLength(60)] string? Room = null);
 
 // ---------- Dịch vụ CLS ----------
 public record ClsServiceDto(int Id, string Code, string Name, string Group, string? Place, bool IsActive);

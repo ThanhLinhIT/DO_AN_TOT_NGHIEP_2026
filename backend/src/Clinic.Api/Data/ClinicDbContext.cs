@@ -69,6 +69,7 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             e.Property(x => x.Code).HasMaxLength(10).IsRequired();
             e.Property(x => x.FullName).HasMaxLength(120).IsRequired();
             e.Property(x => x.Title).HasMaxLength(60);
+            e.Property(x => x.Room).HasMaxLength(60);
             e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("UX_Doctors_Code");
             // Một tài khoản chỉ gắn với một bác sĩ (filtered vì UserId có thể null)
             e.HasIndex(x => x.UserId).IsUnique().HasFilter("[UserId] IS NOT NULL").HasDatabaseName("UX_Doctors_UserId");

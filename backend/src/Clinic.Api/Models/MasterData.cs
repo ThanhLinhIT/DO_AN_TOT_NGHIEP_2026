@@ -76,6 +76,8 @@ public class Doctor
     public string? Title { get; set; }
     public int SpecialtyId { get; set; }
     public Specialty Specialty { get; set; } = null!;
+    /// <summary>Phòng khám của bác sĩ, ví dụ "Phòng 102 · Tầng 1" — app chỉ đường cho bệnh nhân.</summary>
+    public string? Room { get; set; }
     /// <summary>Tài khoản đăng nhập của bác sĩ (có thể chưa tạo).</summary>
     public int? UserId { get; set; }
     public User? User { get; set; }

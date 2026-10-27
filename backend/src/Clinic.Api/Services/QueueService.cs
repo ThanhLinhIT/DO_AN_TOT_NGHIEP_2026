@@ -146,7 +146,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         });
 
         await notify.Send(v.PatientId, NotificationType.Called, "Đến lượt bạn, mời vào phòng khám",
-            $"Số {VisitMapper.No(v.QueueNumber)} · BS. {v.Doctor.FullName}. Vui lòng vào phòng khám ngay.", v.Id);
+            $"Số {VisitMapper.No(v.QueueNumber)} · BS. {v.Doctor.FullName}{(v.Doctor.Room is { } r ? " · " + r : "")}. Vui lòng vào phòng khám ngay.", v.Id);
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
         await AfterQueueChanged(doctorId, date, session);
         return await Snapshot(doctorId, date, session);

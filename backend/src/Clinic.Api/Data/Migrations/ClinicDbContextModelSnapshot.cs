@@ -261,6 +261,10 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Room")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<int>("SpecialtyId")
                         .HasColumnType("int");
 
