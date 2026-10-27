@@ -125,7 +125,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             const Text('Thông tin cá nhân'),
             Text(
               'Bước 2/2 · Tài khoản $phone',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w400, color: AppColors.textMuted),
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w400, color: AppColors.textMuted),
             ),
           ],
         ),
@@ -259,7 +259,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
               if (field.hasError)
                 Padding(
                   padding: const EdgeInsets.only(top: 6, left: 12),
-                  child: Text(field.errorText!, style: const TextStyle(fontSize: 12, color: AppColors.danger)),
+                  child: Text(field.errorText!, style: const TextStyle(fontSize: 13, color: AppColors.danger)),
                 ),
             ],
           ),
@@ -301,7 +301,7 @@ class _InfoNote extends StatelessWidget {
           Expanded(
             child: Text(
               'Thông tin dùng để lập hồ sơ khám và đối chiếu khi check-in. Vui lòng khai báo đúng như trên CCCD.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.text, height: 1.5),
+              style: TextStyle(fontSize: 13.5, color: AppColors.text, height: 1.5),
             ),
           ),
         ],

@@ -173,7 +173,7 @@ class TodayHeroCard extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text(label, style: TextStyle(fontSize: 12.5, color: soft)),
+                                Text(label, style: TextStyle(fontSize: 13.5, color: soft)),
                                 const SizedBox(height: 2),
                                 Text(
                                   value,
@@ -261,7 +261,7 @@ class _LiveChip extends StatelessWidget {
             decoration: const BoxDecoration(color: Color(0xFF5BE3A4), shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          const Text('Trực tiếp', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white)),
+          const Text('Trực tiếp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
         ],
       ),
     );

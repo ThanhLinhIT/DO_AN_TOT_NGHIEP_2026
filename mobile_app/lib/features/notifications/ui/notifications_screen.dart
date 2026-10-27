@@ -117,7 +117,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with HubRefre
                     child: Text(
                       _group(n.createdAt),
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.3,
                         color: AppColors.textMuted,
@@ -233,14 +233,14 @@ class _Tile extends StatelessWidget {
                 ),
                 if (n.body.isNotEmpty) ...[
                   const SizedBox(height: 3),
-                  Text(n.body, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.45)),
+                  Text(n.body, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.45)),
                 ],
                 const SizedBox(height: 6),
                 Text(
                   Fmt.sameDay(n.createdAt, DateTime.now())
                       ? '${Fmt.time(n.createdAt)} · ${Fmt.ago(n.createdAt)}'
                       : Fmt.time(n.createdAt),
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                 ),
               ],
             ),

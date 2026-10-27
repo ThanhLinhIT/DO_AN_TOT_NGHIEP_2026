@@ -103,7 +103,7 @@ class GuideScreen extends StatelessWidget {
                                 const SizedBox(height: 3),
                                 Text(
                                   _steps[i].$3,
-                                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                                  style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.5),
                                 ),
                               ],
                             ),

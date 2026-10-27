@@ -108,7 +108,7 @@ class PageHeader extends StatelessWidget {
                                     subtitle!,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                                    style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                                   ),
                               ],
                             ),
@@ -330,7 +330,7 @@ class StatusChip extends StatelessWidget {
             Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
             const SizedBox(width: 5),
           ],
-          Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
+          Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
         ],
       ),
     );
@@ -371,7 +371,7 @@ class DateBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const small = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.primary);
+    const small = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primary);
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(vertical: 7),
@@ -443,7 +443,7 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.text),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.text),
             ),
           ),
           if (action != null)
@@ -451,7 +451,7 @@ class SectionHeader extends StatelessWidget {
               onTap: onAction,
               child: Text(
                 action!,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary),
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.primary),
               ),
             ),
         ],
@@ -480,13 +480,13 @@ class KeyValueList extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(rows[i].$1, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                Text(rows[i].$1, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     rows[i].$2,
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.text),
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
                   ),
                 ),
               ],
@@ -531,7 +531,7 @@ class NoteBox extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon ?? defIcon, size: 16, color: fg)),
           const SizedBox(width: 9),
           Expanded(
-            child: Text.rich(rich ?? TextSpan(text: text), style: TextStyle(fontSize: 12.5, color: fg, height: 1.5)),
+            child: Text.rich(rich ?? TextSpan(text: text), style: TextStyle(fontSize: 14, color: fg, height: 1.5)),
           ),
         ],
       ),

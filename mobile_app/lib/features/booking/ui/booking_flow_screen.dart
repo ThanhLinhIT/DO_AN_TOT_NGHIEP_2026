@@ -341,7 +341,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                           ),
                           Text(
                             _specialty!.isUndetermined ? 'Quầy tiếp nhận chọn khoa khi bạn đến' : 'Chuyên khoa',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                           ),
                         ],
                       ),
@@ -476,14 +476,14 @@ class _StepLabel extends StatelessWidget {
                   : Text(
                     '$n',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: state == 1 ? Colors.white : AppColors.textMuted,
                     ),
                   ),
         ),
         const SizedBox(width: 6),
-        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+        Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
       ],
     );
   }
@@ -520,7 +520,7 @@ class _SpecialtyOption extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       s.description!,
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.35),
                     ),
                   ),
               ],
@@ -600,7 +600,7 @@ class _DayChip extends StatelessWidget {
                   Fmt.sameDay(date, DateTime.now())
                       ? 'H.nay'
                       : Fmt.weekday(date).replaceAll('Thứ ', 'T').replaceAll('Chủ nhật', 'CN'),
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fgSub),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fgSub),
                 ),
                 Text(
                   '${date.day}',
@@ -668,7 +668,7 @@ class _SessionCard extends StatelessWidget {
                         TextSpan(text: status, style: TextStyle(fontWeight: FontWeight.w600, color: statusColor)),
                       ],
                     ),
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                   ),
                 ],
               ),

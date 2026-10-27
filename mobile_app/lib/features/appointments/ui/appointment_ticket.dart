@@ -46,7 +46,7 @@ class AppointmentTicket extends StatelessWidget {
                         Text(
                           'PHIẾU HẸN KHÁM',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             letterSpacing: 0.4,
                             color: Colors.white.withValues(alpha: 0.8),
                           ),
@@ -65,7 +65,7 @@ class AppointmentTicket extends StatelessWidget {
                       children: [
                         Text(
                           a.queueNumber != null ? 'Số thứ tự' : 'Số của bạn',
-                          style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.8)),
+                          style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.8)),
                         ),
                         Text(
                           Fmt.queueNo(a.displayNo!),
@@ -97,7 +97,7 @@ class AppointmentTicket extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                              Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
                               const SizedBox(height: 1),
                               Text(
                                 value,
@@ -120,7 +120,7 @@ class AppointmentTicket extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                 child: Text(
                   a.arrival!.noteText,
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
+                  style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.4),
                 ),
               ),
             const _Cut(),
@@ -163,7 +163,7 @@ class AppointmentTicket extends StatelessWidget {
                         ),
                       ],
                     ),
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                   ),
                 ],
               ),

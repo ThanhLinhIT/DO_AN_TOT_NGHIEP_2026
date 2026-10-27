@@ -187,7 +187,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                               if (v.clsOrders[i].group.isNotEmpty) v.clsOrders[i].group,
                               if ((v.clsOrders[i].place ?? '').isNotEmpty) v.clsOrders[i].place!,
                             ].join(' · '),
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                           ),
                         ],
                       ),
@@ -245,7 +245,7 @@ class _Summary extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       'BS. ${v.doctorName} · ${Fmt.date(v.date)}',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -264,7 +264,7 @@ class _Summary extends StatelessWidget {
                   Text(
                     (e?.diagnosis ?? '').trim().isNotEmpty ? 'CHẨN ĐOÁN' : 'KẾT LUẬN',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.4,
                       color: AppColors.primary,
@@ -284,7 +284,7 @@ class _Summary extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       'Tái khám ${Fmt.fullDate(e!.recheckDate!)}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                     ),
                   ],
                 ],
@@ -428,7 +428,7 @@ class _Vitals extends StatelessWidget {
                       children: [
                         Icon(icon, size: 14, color: AppColors.textMuted),
                         const SizedBox(width: 5),
-                        Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                        Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -440,7 +440,7 @@ class _Vitals extends StatelessWidget {
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.text),
                           ),
                           if (unit.isNotEmpty)
-                            TextSpan(text: ' $unit', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                            TextSpan(text: ' $unit', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
                         ],
                       ),
                     ),
@@ -448,7 +448,7 @@ class _Vitals extends StatelessWidget {
                     Text(
                       rating?.label ?? ' ',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: rating?.color ?? AppColors.textMuted,
                       ),
@@ -507,7 +507,7 @@ class _MedicineList extends StatelessWidget {
                               Text(
                                 meds[i].quantity!,
                                 style: const TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.textSecondary,
                                 ),
@@ -519,7 +519,7 @@ class _MedicineList extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             meds[i].usage,
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.45),
+                            style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.45),
                           ),
                         ],
                         if (meds[i].doses.isNotEmpty) ...[
@@ -564,7 +564,7 @@ class _DosePill extends StatelessWidget {
       child: Text(
         on && amount!.isNotEmpty ? '${part.label} $amount' : part.label,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: on ? AppColors.primary : AppColors.textMuted,
         ),
@@ -657,7 +657,7 @@ class _FileTile extends StatelessWidget {
                     ),
                     Text(
                       '${Fmt.fileSize(f.sizeBytes)} · ${Fmt.dateTime(f.uploadedAt)}',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                     ),
                   ],
                 ),

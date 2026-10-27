@@ -10,7 +10,7 @@ class AppColors {
 
   static const text = Color(0xFF0D253D);
   static const textSecondary = Color(0xFF425466);
-  static const textMuted = Color(0xFF6B7C93);
+  static const textMuted = Color(0xFF5A6B80);
 
   static const background = Color(0xFFF3F6F9);
   static const inputFill = Color(0xFFF8FAFB);

@@ -224,7 +224,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
                       ),
                       Text(
                         'Hôm nay · ${a.sessionText}',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                        style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                       ),
                     ],
                   ),
@@ -427,7 +427,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
             'Số ${Fmt.queueNo(v.queueNumber)} · BS. ${v.doctorName}'
             '${v.completedAt != null ? ' · ${Fmt.time(v.completedAt!)}' : ''}',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 16),
           AppButton(
@@ -460,7 +460,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
                     ),
                     Text(
                       'Vắng mặt ${v.absentCount} lần trong buổi',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -528,7 +528,7 @@ class _NowCard extends StatelessWidget {
                     const Text(
                       'SỐ CỦA BẠN',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.5,
                         color: AppColors.textMuted,
@@ -579,7 +579,7 @@ class _NowCard extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: [
-                        Text(stats[i].$1, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                        Text(stats[i].$1, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
                         const SizedBox(height: 2),
                         Text(
                           stats[i].$2,
@@ -674,7 +674,7 @@ class _Timeline extends StatelessWidget {
                         if ((i == idx ? hint ?? steps[i].$2 : (i < idx ? steps[i].$2 : null)) case final sub?)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
-                            child: Text(sub, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                            child: Text(sub, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
                           ),
                       ],
                     ),
@@ -753,7 +753,7 @@ class _LiveIndicatorState extends State<_LiveIndicator> with SingleTickerProvide
           const SizedBox(width: 5),
           Text(
             connected ? 'Trực tiếp' : 'Đang kết nối lại',
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color),
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color),
           ),
         ],
       ),
@@ -793,7 +793,7 @@ class _ClsBanner extends StatelessWidget {
                   ),
                   child: Text(
                     'Phiếu ${v.clsSlipNo}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
                   ),
                 ),
             ],
@@ -802,7 +802,7 @@ class _ClsBanner extends StatelessWidget {
           Text(
             'BS. ${v.doctorName} đã chỉ định ${v.clsOrders.length} dịch vụ. Làm xong tất cả rồi bấm '
             '"Tôi đã có kết quả" để quay lại hàng đợi nghe kết luận.',
-            style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.85), height: 1.5),
+            style: TextStyle(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85), height: 1.5),
           ),
         ],
       ),
@@ -838,7 +838,7 @@ class _ClsOrderTile extends StatelessWidget {
                 if ((o.note ?? '').isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(o.note!, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    child: Text(o.note!, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
                   ),
                 const SizedBox(height: 4),
                 Row(
@@ -848,7 +848,7 @@ class _ClsOrderTile extends StatelessWidget {
                     Flexible(
                       child: Text(
                         (o.place ?? '').isNotEmpty ? o.place! : '${o.group} — hỏi quầy tiếp đón',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary),
                       ),
                     ),
                   ],
@@ -881,12 +881,12 @@ class _NumberedLine extends StatelessWidget {
             backgroundColor: AppColors.primaryTint,
             child: Text(
               '$n',
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primary),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(text, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5)),
+            child: Text(text, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.5)),
           ),
         ],
       ),

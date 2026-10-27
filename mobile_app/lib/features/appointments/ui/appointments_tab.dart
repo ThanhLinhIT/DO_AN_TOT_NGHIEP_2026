@@ -85,7 +85,7 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
                       ),
                       Text(
                         '${Fmt.fullDate(a.date)} · ${a.session.label.toLowerCase()}',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                        style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                       ),
                     ],
                   ),
@@ -250,7 +250,7 @@ class _Segmented extends StatelessWidget {
                   child: Text(
                     '$n',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: on ? AppColors.primary : AppColors.textSecondary,
                     ),
@@ -332,7 +332,7 @@ class AppointmentCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${isToday ? 'Hôm nay' : Fmt.weekday(a.date)}, ${Fmt.dayMonth(a.date)} · ${a.session.label}',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -353,7 +353,7 @@ class AppointmentCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
                           const SizedBox(height: 1),
                           Text(
                             value,
