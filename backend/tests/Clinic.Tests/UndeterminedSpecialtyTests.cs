@@ -151,6 +151,10 @@ public class UndeterminedSpecialtyTests
         var nd = await Assert.ThrowsAsync<AppException>(() => s.Checkin.CheckinToSpecialty(und.Id, noDoctor.Id));
         Assert.Equal(ErrorCode.NoDoctorOnDuty, nd.Code);
 
+        var list = await s.Checkin.Specialties();
+        Assert.Equal((1, 1, (int?)1), list.Where(x => x.Id == full.Id).Select(x => (x.DoctorsOnDuty, x.Booked, x.MaxBookings)).Single());
+        Assert.Equal(0, list.Single(x => x.Id == noDoctor.Id).DoctorsOnDuty);
+
         var ok = await s.Checkin.CheckinToSpecialty(und.Id, full.Id);
         Assert.NotNull(ok.Warning);
 

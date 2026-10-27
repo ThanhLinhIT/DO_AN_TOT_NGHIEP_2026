@@ -153,6 +153,20 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         return warning;
     }
 
+    /// <summary>Khoa đang hoạt động kèm tình hình buổi hiện tại (rỗng ngoài giờ khám) — cho hộp thoại chọn / đổi khoa.</summary>
+    public async Task<List<ReceptionSpecialtyDto>> Specialties()
+    {
+        if (sessionTime.CurrentSession() is not { } s) return [];
+        var d = clock.Today;
+        return await db.Specialties.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name)
+            .Select(x => new ReceptionSpecialtyDto(x.Id, x.Name,
+                db.Shifts.Count(sh => sh.Doctor.SpecialtyId == x.Id && sh.Date == d && sh.Session == s && !sh.IsOnLeave && sh.Doctor.IsActive),
+                db.Appointments.Count(a => a.SpecialtyId == x.Id && a.Date == d && a.Session == s
+                    && (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.CheckedIn)),
+                db.SessionQuotas.Where(q => q.SpecialtyId == x.Id && q.Date == d && q.Session == s).Select(q => (int?)q.MaxBookings).FirstOrDefault()))
+            .ToListAsync();
+    }
+
     /// <summary>Lịch hẹn "Đã đặt lịch" của một buổi (mặc định buổi hiện tại) — danh sách chờ check-in.</summary>
     public async Task<List<PendingAppointmentDto>> Pending(DateOnly? date, Session? session)
     {

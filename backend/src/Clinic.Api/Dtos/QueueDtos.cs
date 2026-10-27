@@ -7,6 +7,9 @@ namespace Clinic.Api.Dtos;
 /// <summary>Quét QR gửi <c>Token</c>; nhập tay gửi <c>Code</c> (LH…). Chỉ cần một trong hai.</summary>
 public record CheckinRequest(string? Token, string? Code);
 
+/// <summary>Khoa để lễ tân chọn khi phân / đổi khoa: số bác sĩ đang trực và số lịch đã đặt / hạn mức của buổi hiện tại.</summary>
+public record ReceptionSpecialtyDto(int Id, string Name, int DoctorsOnDuty, int Booked, int? MaxBookings);
+
 /// <summary>"Chọn khoa & check-in" / "Đổi khoa" tại quầy.</summary>
 public record CheckinToSpecialtyRequest([Required] int SpecialtyId);
 
