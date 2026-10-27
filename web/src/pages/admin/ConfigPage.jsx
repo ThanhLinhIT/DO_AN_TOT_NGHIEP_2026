@@ -8,6 +8,8 @@ const DEFS = [
   { group: 'Thông báo cho bệnh nhân', icon: 'bell', items: [
     { key: 'NearTurnThreshold', label: 'Ngưỡng báo "sắp đến lượt"', unit: 'người', min: 0, max: 20,
       desc: 'Khi số người phía trước giảm xuống bằng hoặc thấp hơn giá trị này, bệnh nhân nhận thông báo “Sắp đến lượt khám của bạn”.' },
+    { key: 'ArrivalReminderMinutes', label: 'Nhắc giờ có mặt trước', unit: 'phút', min: 0, max: 180,
+      desc: 'Số phút trước giờ có mặt tại quầy, hệ thống gửi thông báo nhắc bệnh nhân (số thứ tự + giờ có mặt).' },
     { key: 'RecheckReminderDays', label: 'Nhắc lịch tái khám trước', unit: 'ngày', min: 0, max: 30,
       desc: 'Số ngày trước ngày tái khám bác sĩ hẹn, hệ thống gửi thông báo nhắc bệnh nhân đặt lịch.' },
   ] },
@@ -16,8 +18,12 @@ const DEFS = [
       desc: 'Lần vắng mặt cuối trong buổi chuyển lượt khám sang “Bỏ lượt”. Các lần trước đó đưa bệnh nhân về cuối hàng đợi.' },
     { key: 'AvgExamMinutes', label: 'Thời gian khám trung bình', unit: 'phút', min: 1, max: 60,
       desc: 'Dùng tính giờ dự kiến khi đặt lịch: giờ bắt đầu buổi + (số − 1) ÷ số bác sĩ trực × giá trị này. Chỉ áp dụng cho lịch đặt sau khi lưu.' },
+    { key: 'ArriveBeforeMinutes', label: 'Có mặt trước giờ dự kiến', unit: 'phút', min: 0, max: 60,
+      desc: 'Giờ có mặt tại quầy báo cho bệnh nhân = giờ dự kiến − giá trị này.' },
     { key: 'LateGraceMinutes', label: 'Cho phép đến trễ', unit: 'phút', min: 0, max: 120,
-      desc: 'Check-in trễ không quá số phút này so với giờ dự kiến vẫn giữ chỗ theo số đặt lịch; trễ hơn thì xếp theo giờ có mặt.' },
+      desc: 'Check-in trễ không quá số phút này so với giờ dự kiến vẫn xếp theo số; trễ hơn thì xếp theo giờ check-in. Mặc định 0: luôn xếp theo giờ muộn hơn trong hai mốc.' },
+    { key: 'LateCheckinCutoffMinutes', label: 'Ngừng nhận người đến trễ trước khi hết buổi', unit: 'phút', min: 0, max: 120,
+      desc: 'Trong khoảng này cuối buổi, quầy từ chối bệnh nhân đã quá giờ dự kiến (người đúng giờ vẫn được nhận).' },
   ] },
   { group: 'Kết quả cận lâm sàng', icon: 'cls', items: [
     { key: 'ClsAttachDays', label: 'Thời hạn đính kèm bổ sung', unit: 'ngày', min: 0, max: 90,
