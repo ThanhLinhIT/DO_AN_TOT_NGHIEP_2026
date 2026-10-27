@@ -31,6 +31,12 @@ public static class Tx
                 db.ChangeTracker.Clear();
                 await Task.Delay(Random.Shared.Next(10, 40) * attempt); // lùi ngẫu nhiên để các giao dịch không va lại cùng lúc
             }
+            catch
+            {
+                // Lỗi nghiệp vụ: transaction rollback → bỏ các thay đổi còn trong bộ nhớ để lần đọc sau khớp CSDL
+                db.ChangeTracker.Clear();
+                throw;
+            }
         }
     }
 
