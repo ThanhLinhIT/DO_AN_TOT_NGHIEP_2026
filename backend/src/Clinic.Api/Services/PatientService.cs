@@ -54,7 +54,8 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
             serving?.QueueNumber, ahead, waiting.Count, v.AbsentCount, v.ReturnedFromCls,
             v.ClsSlipNo, v.ClsOrderedAt, v.ClsOrders.OrderBy(o => o.Id).Select(VisitMapper.ToOrder).ToList(),
             v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt,
-            await settings.NearTurnThreshold(), await settings.AbsentLimit());
+            await settings.NearTurnThreshold(), await settings.AbsentLimit(),
+            ahead is { } n ? clock.Now.AddMinutes(n * await settings.AvgExamMinutes()) : null);
     }
 
     /// <summary>Bệnh nhân bấm "Tôi đã có kết quả CLS" → quay lại cuối hàng đợi bác sĩ cũ (luồng CLS theo prototype).</summary>

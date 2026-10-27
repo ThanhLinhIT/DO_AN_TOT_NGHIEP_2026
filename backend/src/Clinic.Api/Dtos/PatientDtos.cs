@@ -47,7 +47,9 @@ public record PatientVisitDto(
     string? ClsSlipNo, DateTime? ClsOrderedAt, List<ClsOrderDto> ClsOrders,
     DateTime CheckedInAt, DateTime? CalledAt, DateTime? StartedAt, DateTime? CompletedAt,
     /// <summary>Ngưỡng "sắp đến lượt" và số lần vắng tối đa (cấu hình) để app hiển thị đúng như server xử lý.</summary>
-    int NearTurnThreshold, int AbsentLimit);
+    int NearTurnThreshold, int AbsentLimit,
+    /// <summary>Khi Đang chờ: ước tính giờ được khám = bây giờ + người phía trước × thời gian khám TB.</summary>
+    DateTime? EstimatedExamAt);
 
 /// <summary>Token FCM của thiết bị bệnh nhân (đăng ký nhận thông báo đẩy).</summary>
 public record PushTokenRequest([Required(ErrorMessage = "Thiếu token thiết bị"), MaxLength(300, ErrorMessage = "Token thiết bị không hợp lệ")] string Token);

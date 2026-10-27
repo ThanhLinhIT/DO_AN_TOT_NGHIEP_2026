@@ -150,6 +150,17 @@ public class TwoStageQueueTests
         Assert.Contains("buổi sáng ngày 15/09/2026", otherDay.Message);
     }
 
+    [Fact] // Sau check-in: giờ khám ước tính = bây giờ + người phía trước trong hàng bác sĩ × 10'
+    public async Task Current_visit_estimates_exam_time()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var (_, _, a, pids) = await Booked(s, 1, 3);
+        foreach (var x in a) await CheckinAt(s, x, At(7, 30));
+        s.Clock.Now = At(7, 35);
+        var v = await s.Patient.Current(pids[2]);
+        Assert.Equal((2, At(7, 55)), (v!.PeopleAhead, v.EstimatedExamAt));
+    }
+
     [Fact] // Bác sĩ gọi sớm: chỉ xếp người đã có mặt; người chưa đến (số 1, 2) không chặn hàng
     public async Task Absent_bookings_do_not_block_the_doctor()
     {
