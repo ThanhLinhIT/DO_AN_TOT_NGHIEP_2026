@@ -372,6 +372,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
             decoration: const InputDecoration(
               hintText: 'VD: Đau đầu, chóng mặt 3 ngày nay',
               helperText: 'Ít nhất $_minSymptom ký tự — quầy tiếp nhận dựa vào đây để chọn khoa phù hợp.',
+              helperMaxLines: 2,
             ),
           ),
         ],
