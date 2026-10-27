@@ -6,7 +6,7 @@ namespace Clinic.Tests;
 
 /// <summary>
 /// Hàng đợi hai giai đoạn: đặt lịch có số + giờ dự kiến (giai đoạn 1) → check-in vào hàng đợi bác sĩ theo mốc ưu tiên (giai đoạn 2).
-/// Cấu hình mặc định: khám TB 10 phút, cho phép trễ 15 phút; buổi sáng bắt đầu 07:30.
+/// Cấu hình mặc định: khám TB 10 phút, có mặt trước 5 phút, cho phép trễ 0 phút; buổi sáng bắt đầu 07:30.
 /// </summary>
 [Collection("db")]
 public class TwoStageQueueTests
@@ -44,7 +44,7 @@ public class TwoStageQueueTests
         var (_, _, one, _) = await Booked(s, 1, 3);
         Assert.Equal(new[] { 1, 2, 3 }, one.Select(a => a.BookingNo));
         Assert.Equal(new[] { At(7, 30), At(7, 40), At(7, 50) }, one.Select(a => a.ExpectedAt));
-        Assert.Equal(At(7, 45), one[0].KeepSlotUntil);
+        Assert.Equal((At(7, 25), At(7, 30)), (one[0].ArriveAt, one[0].KeepSlotUntil));
 
         var (_, _, two, _) = await Booked(s, 2, 3); // chuyên khoa khác, 2 bác sĩ → dãy số riêng, giờ dày gấp đôi
         Assert.Equal(new[] { 1, 2, 3 }, two.Select(a => a.BookingNo));
@@ -90,35 +90,36 @@ public class TwoStageQueueTests
         Assert.Equal(Enumerable.Range(1, 8), nos.Order());
     }
 
-    [Fact] // CP11: 1 BS. Số 3 đến sớm, số 2 trễ 5' (giữ chỗ), số 1 trễ 30' (mất chỗ) → gọi sau 08:00: 2 → 3 → 1
-    public async Task Priority_keeps_slot_within_grace_and_drops_late_arrivals()
+    [Fact] // Mốc xếp hàng = max(giờ dự kiến, giờ check-in). 1 BS, dự kiến 07:30/07:40/07:50/08:00.
+    // Số 2 đến sớm (07:31) không vượt; số 1 trễ đến 07:52 → sau số 2, 3, trước số 4 → gọi 2 → 3 → 1 → 4
+    public async Task Queue_order_is_later_of_expected_and_checkin_time()
     {
         var s = new Stack { Clock = { Now = At(6, 0) } };
-        var (_, doctors, a, _) = await Booked(s, 1, 3);
+        var (_, doctors, a, _) = await Booked(s, 1, 4);
         var d = doctors[0].Id;
 
-        var r3 = await CheckinAt(s, a[2], At(7, 31));   // dự kiến 07:50 → đến sớm
-        var r2 = await CheckinAt(s, a[1], At(7, 45));   // dự kiến 07:40 → trễ 5' ≤ 15'
-        var r1 = await CheckinAt(s, a[0], At(8, 0));    // dự kiến 07:30 → trễ 30' > 15'
+        var r2 = await CheckinAt(s, a[1], At(7, 31));
+        var r3 = await CheckinAt(s, a[2], At(7, 50));   // đúng giờ
+        var r4 = await CheckinAt(s, a[3], At(7, 51));
+        var r1 = await CheckinAt(s, a[0], At(7, 52));   // trễ 22'
 
-        Assert.Equal((3, At(7, 50), false), (r3.QueueNumber, r3.PriorityAt, r3.ArrivedLate));
         Assert.Equal((2, At(7, 40), false), (r2.QueueNumber, r2.PriorityAt, r2.ArrivedLate));
-        Assert.Equal((1, At(8, 0), true), (r1.QueueNumber, r1.PriorityAt, r1.ArrivedLate));
+        Assert.Equal((3, At(7, 50), false), (r3.QueueNumber, r3.PriorityAt, r3.ArrivedLate));
+        Assert.Equal((4, At(8, 0), false), (r4.QueueNumber, r4.PriorityAt, r4.ArrivedLate));
+        Assert.Equal((1, At(7, 52), true), (r1.QueueNumber, r1.PriorityAt, r1.ArrivedLate));
 
-        s.Clock.Now = At(8, 1);
         var q = await s.Queue.Snapshot(d, Day, Session.Morning);
-        Assert.Equal(new[] { 2, 3, 1 }, q.Waiting.Select(v => v.QueueNumber));
-        Assert.True(q.Waiting.Single(v => v.QueueNumber == 1).ArrivedLate);
+        Assert.Equal(new[] { 2, 3, 1, 4 }, q.Waiting.Select(v => v.QueueNumber));
 
         var called = new List<int>();
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 4; i++)
         {
             q = await s.Queue.CallNext(d);
             called.Add(q.Called!.QueueNumber);
             q = await s.Queue.ConfirmArrived(d, q.Called.Id);
             var v = s.Db.Visits.Single(x => x.Id == q.Examining!.Id); v.Status = VisitStatus.Done; v.CompletedAt = s.Clock.Now; s.Db.SaveChanges();
         }
-        Assert.Equal(new[] { 2, 3, 1 }, called);
+        Assert.Equal(new[] { 2, 3, 1, 4 }, called);
     }
 
     [Fact] // Bác sĩ gọi sớm: chỉ xếp người đã có mặt; người chưa đến (số 1, 2) không chặn hàng
@@ -154,7 +155,7 @@ public class TwoStageQueueTests
         var p = await s.Booking.Progress(pids[3], a[3].Id);
         Assert.Equal((4, 3, 0, (int?)null), (p.BookingNo, p.AheadNotDone, p.AheadCheckedIn, p.NowServingNo));
         Assert.Equal(At(8, 0), p.ExpectedAt);
-        Assert.Equal(At(8, 15), p.KeepSlotUntil);
+        Assert.Equal((At(7, 55), At(8, 0)), (p.ArriveAt, p.KeepSlotUntil));
 
         await s.Booking.Cancel(pids[1], a[1].Id);                   // số 2 hủy
         Assert.Contains(s.Notifier.BookingQueueChanges, x => x.patientId == pids[3]);

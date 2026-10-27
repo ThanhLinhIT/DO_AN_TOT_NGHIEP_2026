@@ -50,7 +50,8 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             var (doctor, why) = await queue.PickLeastLoadedDoctor(appt.SpecialtyId, appt.Date, appt.Session)
                 ?? throw new AppException(ErrorCode.NoDoctorOnDuty, $"Chuyên khoa {appt.Specialty.Name} hiện không có bác sĩ nào đang trực buổi này");
 
-            // BR-06: giữ số đặt lịch. Mốc ưu tiên: đến trước / trễ trong ngưỡng → giờ dự kiến (giữ chỗ); trễ hơn → giờ có mặt
+            // BR-06: giữ số đặt lịch. Mốc xếp hàng = max(giờ dự kiến, giờ check-in): đến sớm không vượt số trước,
+            // đến trễ (quá LateGraceMinutes, mặc định 0) xếp theo giờ check-in
             var now = clock.Now;
             var late = now > appt.ExpectedAt.AddMinutes(grace);
             var v = new Visit

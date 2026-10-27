@@ -107,14 +107,14 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
     {
         var list = await Query().Where(a => a.PatientId == patientId)
             .OrderByDescending(a => a.Date).ThenByDescending(a => a.Session).ThenByDescending(a => a.Id).ToListAsync();
-        var grace = await settings.LateGraceMinutes();
-        return list.Select(a => ToDto(a, grace)).ToList();
+        var times = await ArrivalTimes();
+        return list.Select(a => ToDto(a, times)).ToList();
     }
 
     public async Task<AppointmentDto> Get(int patientId, int id)
     {
         var a = await Query().FirstOrDefaultAsync(a => a.Id == id && a.PatientId == patientId) ?? throw AppException.NotFound("lịch hẹn");
-        return ToDto(a, await settings.LateGraceMinutes());
+        return ToDto(a, await ArrivalTimes());
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
 
         var doctors = await DoctorsOnDuty(a.SpecialtyId, a.Date, a.Session);
         var avg = await settings.AvgExamMinutes();
-        var grace = await settings.LateGraceMinutes();
+        var (before, grace) = await ArrivalTimes();
         // Ước lượng theo tiến độ thật: từ bây giờ (hoặc giờ bắt đầu buổi nếu chưa tới) + người phía trước chia đều cho bác sĩ đang trực
         var start = sessionTime.StartOf(a.Date, a.Session);
         var from = clock.Now > start ? clock.Now : start;
@@ -144,7 +144,7 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
         if (estimate < a.ExpectedAt) estimate = a.ExpectedAt;
 
         return new BookingProgressDto(a.Id, a.Status, a.SpecialtyId, a.Specialty.Name, a.Date, a.Session, sessionTime.LabelWithTime(a.Session),
-            a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(grace), nowServing, ahead.Count, ahead.Count(x => x == AppointmentStatus.CheckedIn),
+            a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(-before), a.ExpectedAt.AddMinutes(grace), nowServing, ahead.Count, ahead.Count(x => x == AppointmentStatus.CheckedIn),
             doctors, estimate, a.Date == clock.Today, a.Visit?.Id);
     }
 
@@ -164,9 +164,12 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
 
     private IQueryable<Appointment> Query() => db.Appointments.AsNoTracking().Include(a => a.Specialty).Include(a => a.Visit).ThenInclude(v => v!.Doctor);
 
-    private AppointmentDto ToDto(Appointment a, int graceMinutes) => new(
+    /// <summary>Số phút nên có mặt trước giờ dự kiến và số phút cho phép trễ (cấu hình).</summary>
+    private async Task<(int Before, int Grace)> ArrivalTimes() => (await settings.ArriveBeforeMinutes(), await settings.LateGraceMinutes());
+
+    private AppointmentDto ToDto(Appointment a, (int Before, int Grace) times) => new(
         a.Id, a.Code, a.SpecialtyId, a.Specialty.Name, a.Date, a.Session, sessionTime.LabelWithTime(a.Session),
         a.Status, a.Status == AppointmentStatus.Booked ? a.QrToken : null, a.CreatedAt, a.CheckedInAt,
         a.Visit?.Id, a.Visit?.QueueNumber, a.Visit?.Doctor.FullName, a.Visit?.Status,
-        a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(graceMinutes));
+        a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(-times.Before), a.ExpectedAt.AddMinutes(times.Grace));
 }
