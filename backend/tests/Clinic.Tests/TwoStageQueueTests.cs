@@ -1,3 +1,4 @@
+using Clinic.Api.BackgroundJobs;
 using Clinic.Api.Common;
 using Clinic.Api.Dtos;
 using Clinic.Api.Models;
@@ -159,6 +160,27 @@ public class TwoStageQueueTests
         s.Clock.Now = At(7, 35);
         var v = await s.Patient.Current(pids[2]);
         Assert.Equal((2, At(7, 55)), (v!.PeopleAhead, v.EstimatedExamAt));
+    }
+
+    [Fact] // Nhắc giờ có mặt trước 30': giờ có mặt 07:25 / 07:35 / 07:45; mỗi lịch nhắc một lần, lịch đã hủy không nhắc
+    public async Task Arrival_reminder_is_sent_once_before_arrive_time()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var (_, _, a, pids) = await Booked(s, 1, 3);
+        await s.Booking.Cancel(pids[1], a[1].Id);
+        // CSDL test dùng chung → chỉ đếm thông báo của bệnh nhân trong test
+        async Task<int[]> Run(DateTime at)
+        {
+            s.Clock.Now = at;
+            await ArrivalReminderJob.RunOnce(s.Db, s.Settings, s.Notify, s.Clock);
+            return pids.Select(id => s.Db.Notifications.Count(x => x.PatientId == id && x.Type == NotificationType.ArrivalReminder)).ToArray();
+        }
+
+        Assert.Equal(new[] { 1, 0, 0 }, await Run(At(6, 55)));  // số 1 (07:25)
+        Assert.Equal(new[] { 1, 0, 0 }, await Run(At(6, 56)));
+        Assert.Equal(new[] { 1, 0, 1 }, await Run(At(7, 20)));  // số 3 (07:45); số 2 đã hủy
+        var n = s.Db.Notifications.Where(x => x.PatientId == pids[0] && x.Type == NotificationType.ArrivalReminder).ToList();
+        Assert.Contains("lúc 07:25", Assert.Single(n).Body);
     }
 
     [Fact] // Bác sĩ gọi sớm: chỉ xếp người đã có mặt; người chưa đến (số 1, 2) không chặn hàng

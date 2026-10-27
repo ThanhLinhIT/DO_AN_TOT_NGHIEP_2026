@@ -127,6 +127,7 @@ builder.Services.AddScoped<PatientRecordService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddHostedService<ExpireAppointmentsJob>();
 builder.Services.AddHostedService<RecheckReminderJob>();
+builder.Services.AddHostedService<ArrivalReminderJob>();
 
 var app = builder.Build();
 

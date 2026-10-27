@@ -30,6 +30,9 @@ namespace Clinic.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("ArrivalReminded")
+                        .HasColumnType("bit");
+
                     b.Property<int>("BookingNo")
                         .HasColumnType("int");
 

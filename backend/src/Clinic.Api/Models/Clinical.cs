@@ -26,6 +26,8 @@ public class Appointment
     public DateTime? CheckedInAt { get; set; }
     public DateTime? CancelledAt { get; set; }
     public DateTime? ExpiredAt { get; set; }
+    /// <summary>Đã đẩy tin nhắc giờ có mặt (ArrivalReminderJob) — mỗi lịch nhắc một lần.</summary>
+    public bool ArrivalReminded { get; set; }
 
     public Visit? Visit { get; set; }
 }
