@@ -11,8 +11,13 @@ public class Appointment
     public string Code { get; set; } = "";
     public int PatientId { get; set; }
     public Patient Patient { get; set; } = null!;
-    public int SpecialtyId { get; set; }
-    public Specialty Specialty { get; set; } = null!;
+    /// <summary>null = "Chưa xác định khoa": bệnh nhân mô tả triệu chứng, lễ tân chọn khoa khi check-in.</summary>
+    public int? SpecialtyId { get; set; }
+    public Specialty? Specialty { get; set; }
+    /// <summary>Triệu chứng bệnh nhân mô tả khi đặt lịch (bắt buộc với lịch chưa xác định khoa).</summary>
+    public string? SymptomNote { get; set; }
+    /// <summary>Khoa do lễ tân chọn / đổi tại quầy (hiện nhãn "Phân khoa tại quầy" ở màn bác sĩ).</summary>
+    public bool AssignedAtCounter { get; set; }
     public DateOnly Date { get; set; }
     public Session Session { get; set; }
     /// <summary>Số đặt lịch: tăng dần trong (chuyên khoa, ngày, buổi), không dùng lại số của lịch đã hủy. Thành số thứ tự khi khám.</summary>

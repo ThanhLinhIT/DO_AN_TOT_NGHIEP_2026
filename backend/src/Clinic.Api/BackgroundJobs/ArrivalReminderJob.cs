@@ -47,7 +47,7 @@ public class ArrivalReminderJob(IServiceScopeFactory scopes, ILogger<ArrivalRemi
 
         foreach (var a in due)
             await notify.Send(a.PatientId, NotificationType.ArrivalReminder, "Nhắc giờ có mặt",
-                $"Số {a.BookingNo:D3} · {a.Specialty.Name}: có mặt tại quầy tiếp nhận lúc {a.ExpectedAt.AddMinutes(-before):HH:mm}. " +
+                $"Số {a.BookingNo:D3} · {BookingService.SpecialtyNameOf(a)}: có mặt tại quầy tiếp nhận lúc {a.ExpectedAt.AddMinutes(-before):HH:mm}. " +
                 "Đến muộn hơn sẽ được xếp theo giờ check-in.", appointmentId: a.Id);
         return due.Count;
     }

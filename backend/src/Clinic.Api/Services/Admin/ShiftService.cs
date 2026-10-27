@@ -23,8 +23,9 @@ public class ShiftService(ClinicDbContext db)
 
         var shifts = await db.Shifts.Include(s => s.Doctor).Where(s => s.Date >= from && s.Date <= to).ToListAsync();
         var quotas = await db.SessionQuotas.Where(q => q.Date >= from && q.Date <= to).ToListAsync();
-        var booked = await Occupying(db.Appointments).Where(a => a.Date >= from && a.Date <= to)
-            .GroupBy(a => new { a.SpecialtyId, a.Date, a.Session })
+        // Lịch chưa xác định khoa không thuộc ô nào của ma trận lịch trực
+        var booked = await Occupying(db.Appointments).Where(a => a.SpecialtyId != null && a.Date >= from && a.Date <= to)
+            .GroupBy(a => new { SpecialtyId = a.SpecialtyId!.Value, a.Date, a.Session })
             .Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
 
         var keys = shifts.Select(s => (s.Doctor.SpecialtyId, s.Date, s.Session))

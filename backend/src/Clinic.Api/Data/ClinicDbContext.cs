@@ -97,14 +97,17 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
         {
             e.Property(x => x.Code).HasMaxLength(20).IsRequired();
             e.Property(x => x.QrToken).HasMaxLength(64).IsRequired();
+            e.Property(x => x.SymptomNote).HasMaxLength(500);
             e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("UX_Appointments_Code");
             e.HasIndex(x => x.QrToken).IsUnique().HasDatabaseName("UX_Appointments_QrToken");
             e.HasIndex(x => new { x.SpecialtyId, x.Date, x.Session, x.Status }).HasDatabaseName("IX_Appointments_Slot");
             // Số đặt lịch không trùng trong một chuyên khoa-ngày-buổi (bảo vệ thêm cho MAX+1 trong transaction)
-            e.HasIndex(x => new { x.SpecialtyId, x.Date, x.Session, x.BookingNo }).IsUnique().HasDatabaseName("UX_Appointments_Slot_BookingNo");
+            // HasFilter(null): giữ ràng buộc cho cả dãy số 50x của lịch chưa xác định khoa (SpecialtyId NULL)
+            e.HasIndex(x => new { x.SpecialtyId, x.Date, x.Session, x.BookingNo }).IsUnique().HasFilter(null).HasDatabaseName("UX_Appointments_Slot_BookingNo");
             // Danh sách chờ check-in của quầy (Status + Date + Session) và job chuyển "Hết hạn" (Status = Booked, Date <= hôm nay)
             e.HasIndex(x => new { x.Status, x.Date, x.Session }).HasDatabaseName("IX_Appointments_Status_Date");
             // BR-01: mỗi bệnh nhân giữ tối đa 1 lịch hẹn "Đã đặt lịch" cho mỗi chuyên khoa
+            // (SQL Server coi các NULL là bằng nhau → cũng chỉ 1 lịch "Chưa xác định khoa")
             e.HasIndex(x => new { x.PatientId, x.SpecialtyId }).IsUnique()
                 .HasFilter($"[Status] = {(int)AppointmentStatus.Booked}")
                 .HasDatabaseName("UX_Appointments_Patient_Specialty_Booked");

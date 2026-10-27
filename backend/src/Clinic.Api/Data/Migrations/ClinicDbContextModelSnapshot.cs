@@ -33,6 +33,9 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<bool>("ArrivalReminded")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("AssignedAtCounter")
+                        .HasColumnType("bit");
+
                     b.Property<int>("BookingNo")
                         .HasColumnType("int");
 
@@ -70,11 +73,15 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<int>("Session")
                         .HasColumnType("int");
 
-                    b.Property<int>("SpecialtyId")
+                    b.Property<int?>("SpecialtyId")
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<string>("SymptomNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.HasKey("Id");
 
@@ -743,8 +750,7 @@ namespace Clinic.Api.Data.Migrations
                     b.HasOne("Clinic.Api.Models.Specialty", "Specialty")
                         .WithMany()
                         .HasForeignKey("SpecialtyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Patient");
 

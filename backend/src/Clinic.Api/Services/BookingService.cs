@@ -14,13 +14,26 @@ namespace Clinic.Api.Services;
 /// </summary>
 public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessionTime, SettingsService settings, NotificationService notify)
 {
-    /// <summary>Tình trạng từng buổi của một chuyên khoa trong N ngày kể từ <paramref name="from"/> (FR-BN-05).</summary>
-    public async Task<List<SlotDto>> Availability(int specialtyId, DateOnly from, int days)
+    /// <summary>Tên hiển thị của lịch hẹn chưa xác định khoa.</summary>
+    public const string UndeterminedName = "Chưa xác định khoa";
+    /// <summary>Lịch chưa xác định khoa: tối đa 10 lịch mỗi buổi, số riêng từ 501 (không trùng số của khoa khi vào hàng bác sĩ).</summary>
+    public const int UndeterminedMax = 10;
+    public const int UndeterminedNoBase = 500;
+    public const int MinSymptomLength = 10;
+
+    public static string SpecialtyNameOf(Appointment a) => a.Specialty?.Name ?? UndeterminedName;
+
+    /// <summary>
+    /// Tình trạng từng buổi của một chuyên khoa trong N ngày kể từ <paramref name="from"/> (FR-BN-05).
+    /// <paramref name="specialtyId"/> = null: lịch chưa xác định khoa — buổi nào có bác sĩ trực là nhận, hạn mức <see cref="UndeterminedMax"/>.
+    /// </summary>
+    public async Task<List<SlotDto>> Availability(int? specialtyId, DateOnly from, int days)
     {
         days = Math.Clamp(days, 1, 31);
         var to = from.AddDays(days - 1);
-        var quotas = await db.SessionQuotas.Where(q => q.SpecialtyId == specialtyId && q.Date >= from && q.Date <= to).ToListAsync();
-        var shiftSlots = await db.Shifts.Where(s => s.Doctor.SpecialtyId == specialtyId && s.Date >= from && s.Date <= to && !s.IsOnLeave)
+        var quotas = specialtyId == null ? []
+            : await db.SessionQuotas.Where(q => q.SpecialtyId == specialtyId && q.Date >= from && q.Date <= to).ToListAsync();
+        var shiftSlots = await db.Shifts.Where(s => (specialtyId == null || s.Doctor.SpecialtyId == specialtyId) && s.Date >= from && s.Date <= to && !s.IsOnLeave)
             .Select(s => new { s.Date, s.Session }).Distinct().ToListAsync();
         var booked = await ShiftService.Occupying(db.Appointments).Where(a => a.SpecialtyId == specialtyId && a.Date >= from && a.Date <= to)
             .GroupBy(a => new { a.Date, a.Session }).Select(g => new { g.Key.Date, g.Key.Session, Count = g.Count() }).ToListAsync();
@@ -29,15 +42,15 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
         for (var d = from; d <= to; d = d.AddDays(1))
             foreach (var s in new[] { Session.Morning, Session.Afternoon })
             {
-                var quota = quotas.FirstOrDefault(q => q.Date == d && q.Session == s);
+                var max = specialtyId == null ? UndeterminedMax : quotas.FirstOrDefault(q => q.Date == d && q.Session == s)?.MaxBookings;
                 var hasShift = shiftSlots.Any(x => x.Date == d && x.Session == s);
                 var count = booked.FirstOrDefault(b => b.Date == d && b.Session == s)?.Count ?? 0;
-                var status = !hasShift || quota == null ? SlotAvailability.NoShift
+                var status = !hasShift || max == null ? SlotAvailability.NoShift
                     : sessionTime.HasEnded(d, s) ? SlotAvailability.Past
-                    : count >= quota.MaxBookings ? SlotAvailability.Full
+                    : count >= max ? SlotAvailability.Full
                     : SlotAvailability.Open;
                 var (start, end) = sessionTime.Window(s);
-                result.Add(new SlotDto(d, s, status, quota?.MaxBookings, count, Math.Max(0, (quota?.MaxBookings ?? 0) - count),
+                result.Add(new SlotDto(d, s, status, max, count, Math.Max(0, (max ?? 0) - count),
                     $"{start.ToString("HH:mm")} – {end.ToString("HH:mm")}"));
             }
         return result;
@@ -46,41 +59,44 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
     /// <summary>
     /// Tạo lịch hẹn "Đã đặt lịch" + mã QR. Kiểm tra BR-01 và BR-02 trong một transaction Serializable
     /// (SRS 11.1: nhiều người đặt cùng lúc khi buổi gần đầy vẫn không vượt ngưỡng).
+    /// Không chọn khoa (<c>SpecialtyId = null</c>): bắt buộc mô tả triệu chứng, số riêng từ 501, tối đa <see cref="UndeterminedMax"/> lịch/buổi.
     /// </summary>
     public Task<AppointmentDto> Book(int patientId, BookRequest req) => Tx.Serializable(db, async () =>
     {
         if (sessionTime.HasEnded(req.Date, req.Session))
             throw new AppException(ErrorCode.PastSession, "Buổi khám này đã kết thúc, vui lòng chọn buổi khác");
 
-        var quota = await db.SessionQuotas.FirstOrDefaultAsync(q => q.SpecialtyId == req.SpecialtyId && q.Date == req.Date && q.Session == req.Session);
-        var hasShift = await db.Shifts.AnyAsync(s => s.Doctor.SpecialtyId == req.SpecialtyId && s.Date == req.Date && s.Session == req.Session && !s.IsOnLeave);
-        if (quota == null || !hasShift)
+        var undetermined = req.SpecialtyId == null;
+        var note = string.IsNullOrWhiteSpace(req.SymptomNote) ? null : req.SymptomNote.Trim();
+        if (undetermined && (note?.Length ?? 0) < MinSymptomLength)
+            throw new AppException(ErrorCode.Validation, $"Mô tả triệu chứng ít nhất {MinSymptomLength} ký tự để quầy tiếp nhận chọn khoa phù hợp");
+
+        var max = undetermined ? UndeterminedMax
+            : (await db.SessionQuotas.FirstOrDefaultAsync(q => q.SpecialtyId == req.SpecialtyId && q.Date == req.Date && q.Session == req.Session))?.MaxBookings;
+        var hasShift = await db.Shifts.AnyAsync(s => (undetermined || s.Doctor.SpecialtyId == req.SpecialtyId) && s.Date == req.Date && s.Session == req.Session && !s.IsOnLeave);
+        if (max == null || !hasShift)
             throw new AppException(ErrorCode.NoShift, "Buổi này chưa có lịch trực, chưa nhận đặt lịch");
 
-        // BR-01: mỗi bệnh nhân giữ tối đa 1 lịch hẹn "Đã đặt lịch" cho mỗi chuyên khoa
+        // BR-01: mỗi bệnh nhân giữ tối đa 1 lịch hẹn "Đã đặt lịch" cho mỗi chuyên khoa (và 1 lịch chưa xác định khoa)
         if (await db.Appointments.AnyAsync(a => a.PatientId == patientId && a.SpecialtyId == req.SpecialtyId && a.Status == AppointmentStatus.Booked))
-            throw new AppException(ErrorCode.DuplicateBooking, "Bạn đang có một lịch hẹn chưa check-in ở chuyên khoa này");
+            throw new AppException(ErrorCode.DuplicateBooking, undetermined
+                ? "Bạn đang có một lịch hẹn chưa xác định khoa chưa check-in"
+                : "Bạn đang có một lịch hẹn chưa check-in ở chuyên khoa này");
 
         // BR-02: không vượt ngưỡng ước lượng — đếm và ghi trong cùng transaction
         var occupied = await ShiftService.Occupying(db.Appointments)
             .CountAsync(a => a.SpecialtyId == req.SpecialtyId && a.Date == req.Date && a.Session == req.Session);
-        if (occupied >= quota.MaxBookings)
+        if (occupied >= max)
             throw new AppException(ErrorCode.QuotaFull, "Buổi này đã đủ ngưỡng đặt lịch, vui lòng chọn buổi khác");
 
         var seq = await db.Appointments.CountAsync(a => a.Date == req.Date) + 1;
-        // Số đặt lịch = MAX + 1 của chuyên khoa-buổi (kể cả lịch đã hủy → không cấp lại số cũ, người sau không bị đổi giờ)
-        var bookingNo = (await db.Appointments.Where(a => a.SpecialtyId == req.SpecialtyId && a.Date == req.Date && a.Session == req.Session)
-            .MaxAsync(a => (int?)a.BookingNo) ?? 0) + 1;
-        var doctors = await DoctorsOnDuty(req.SpecialtyId, req.Date, req.Session);
-        // Đặt khi buổi đang diễn ra: giờ dự kiến không sớm hơn lúc đặt (làm tròn lên phút), tránh vừa đặt đã quá hạn giữ chỗ
-        var expected = ExpectedTime(req.Date, req.Session, bookingNo, doctors, await settings.AvgExamMinutes());
-        var now = clock.Now;
-        if (expected < now) expected = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddMinutes(now.Second > 0 ? 1 : 0);
+        var bookingNo = await NextBookingNo(req.SpecialtyId, req.Date, req.Session);
         var appt = new Appointment
         {
             Code = $"LH{req.Date:yyMMdd}{seq:D4}",
             BookingNo = bookingNo,
-            ExpectedAt = expected,
+            ExpectedAt = await ExpectedAtFor(req.SpecialtyId, req.Date, req.Session, bookingNo),
+            SymptomNote = note,
             PatientId = patientId, SpecialtyId = req.SpecialtyId, Date = req.Date, Session = req.Session,
             Status = AppointmentStatus.Booked,
             QrToken = RandomNumberGenerator.GetHexString(32, lowercase: true),
@@ -92,9 +108,27 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
     });
 
     /// <summary>
-    /// Giờ dự kiến = giờ bắt đầu buổi + (số − 1) ÷ số bác sĩ trực × thời gian khám TB (làm tròn xuống phút).
-    /// Khi đặt, nếu kết quả đã qua thì lấy thời điểm đặt (xem <see cref="Book"/>).
+    /// Số đặt lịch = MAX + 1 của chuyên khoa-buổi (kể cả lịch đã hủy → không cấp lại số cũ, người sau không bị đổi giờ).
+    /// Lịch chưa xác định khoa có dãy riêng bắt đầu từ 501.
     /// </summary>
+    public async Task<int> NextBookingNo(int? specialtyId, DateOnly date, Session session)
+        => (await db.Appointments.Where(a => a.SpecialtyId == specialtyId && a.Date == date && a.Session == session)
+            .MaxAsync(a => (int?)a.BookingNo) ?? (specialtyId == null ? UndeterminedNoBase : 0)) + 1;
+
+    /// <summary>
+    /// Giờ dự kiến của một số: theo <see cref="ExpectedTime"/> (lịch chưa xác định khoa coi như 1 bác sĩ, tính từ số 501);
+    /// đặt khi buổi đang diễn ra thì không sớm hơn lúc đặt (làm tròn lên phút).
+    /// </summary>
+    public async Task<DateTime> ExpectedAtFor(int? specialtyId, DateOnly date, Session session, int bookingNo)
+    {
+        var expected = specialtyId is int id
+            ? ExpectedTime(date, session, bookingNo, await DoctorsOnDuty(id, date, session), await settings.AvgExamMinutes())
+            : ExpectedTime(date, session, bookingNo - UndeterminedNoBase, 1, await settings.AvgExamMinutes());
+        var now = clock.Now;
+        return expected >= now ? expected : new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddMinutes(now.Second > 0 ? 1 : 0);
+    }
+
+    /// <summary>Giờ dự kiến = giờ bắt đầu buổi + (số − 1) ÷ số bác sĩ trực × thời gian khám TB (làm tròn xuống phút).</summary>
     public DateTime ExpectedTime(DateOnly date, Session session, int bookingNo, int doctors, int avgMinutes)
         => sessionTime.StartOf(date, session).AddMinutes((bookingNo - 1) * avgMinutes / Math.Max(1, doctors));
 
@@ -134,7 +168,7 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
         var nowServing = await slot.Where(x => x.Visit != null && x.Visit.CalledAt != null)
             .OrderByDescending(x => x.Visit!.CalledAt).Select(x => (int?)x.Visit!.QueueNumber).FirstOrDefaultAsync();
 
-        var doctors = await DoctorsOnDuty(a.SpecialtyId, a.Date, a.Session);
+        var doctors = a.SpecialtyId is int sid ? await DoctorsOnDuty(sid, a.Date, a.Session) : 1;
         var avg = await settings.AvgExamMinutes();
         var (before, grace) = await ArrivalTimes();
         // Ước lượng theo tiến độ thật: từ bây giờ (hoặc giờ bắt đầu buổi nếu chưa tới) + người phía trước chia đều cho bác sĩ đang trực
@@ -143,7 +177,7 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
         var estimate = from.AddMinutes(ahead.Count * avg / Math.Max(1, doctors));
         if (estimate < a.ExpectedAt) estimate = a.ExpectedAt;
 
-        return new BookingProgressDto(a.Id, a.Status, a.SpecialtyId, a.Specialty.Name, a.Date, a.Session, sessionTime.LabelWithTime(a.Session),
+        return new BookingProgressDto(a.Id, a.Status, a.SpecialtyId, SpecialtyNameOf(a), a.Date, a.Session, sessionTime.LabelWithTime(a.Session),
             a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(-before), a.ExpectedAt.AddMinutes(grace), nowServing, ahead.Count, ahead.Count(x => x == AppointmentStatus.CheckedIn),
             doctors, estimate, a.Date == clock.Today, a.Visit?.Id);
     }
@@ -168,8 +202,8 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
     private async Task<(int Before, int Grace)> ArrivalTimes() => (await settings.ArriveBeforeMinutes(), await settings.LateGraceMinutes());
 
     private AppointmentDto ToDto(Appointment a, (int Before, int Grace) times) => new(
-        a.Id, a.Code, a.SpecialtyId, a.Specialty.Name, a.Date, a.Session, sessionTime.LabelWithTime(a.Session),
+        a.Id, a.Code, a.SpecialtyId, SpecialtyNameOf(a), a.Date, a.Session, sessionTime.LabelWithTime(a.Session),
         a.Status, a.Status == AppointmentStatus.Booked ? a.QrToken : null, a.CreatedAt, a.CheckedInAt,
         a.Visit?.Id, a.Visit?.QueueNumber, a.Visit?.Doctor.FullName, a.Visit?.Status,
-        a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(-times.Before), a.ExpectedAt.AddMinutes(times.Grace));
+        a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(-times.Before), a.ExpectedAt.AddMinutes(times.Grace), a.SymptomNote);
 }

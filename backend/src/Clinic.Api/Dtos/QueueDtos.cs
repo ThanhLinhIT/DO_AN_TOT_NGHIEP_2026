@@ -17,8 +17,9 @@ public record CheckinResult(
     DateTime ExpectedAt, DateTime PriorityAt, bool ArrivedLate);
 
 /// <summary>Lịch hẹn "Đã đặt lịch" của buổi hiện tại — tiện bấm nhanh khi demo (UI-04).</summary>
-public record PendingAppointmentDto(int Id, string Code, string PatientName, string? Phone, int SpecialtyId, string SpecialtyName, DateOnly Date, Session Session,
-    int PatientId, string PatientCode, int? PatientAge, Gender? PatientGender, int BookingNo, DateTime ExpectedAt);
+/// <param name="SpecialtyId">null = chưa xác định khoa (lễ tân chọn khoa khi check-in, xem <see cref="SymptomNote"/>).</param>
+public record PendingAppointmentDto(int Id, string Code, string PatientName, string? Phone, int? SpecialtyId, string SpecialtyName, DateOnly Date, Session Session,
+    int PatientId, string PatientCode, int? PatientAge, Gender? PatientGender, int BookingNo, DateTime ExpectedAt, string? SymptomNote);
 
 // ---------- BS-02: Hàng đợi ----------
 public record VisitItemDto(

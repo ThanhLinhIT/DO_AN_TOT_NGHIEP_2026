@@ -59,8 +59,11 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
                 throw new AppException(ErrorCode.LateCheckinClosed,
                     $"Đã quá giờ hẹn {appt.ExpectedAt:HH:mm} và còn dưới {cutoff} phút là hết buổi {label} ({end:HH:mm}) — quầy ngừng nhận. Vui lòng đặt lịch buổi khác");
 
+            if (appt.SpecialtyId is not int specialtyId || appt.Specialty == null)
+                throw new AppException(ErrorCode.SpecialtyRequired, "Lịch hẹn chưa xác định khoa — chọn khoa cho bệnh nhân rồi check-in");
+
             // BR-05: phân bác sĩ ít người chờ nhất, dựa trên lịch trực tại thời điểm check-in
-            var (doctor, why) = await queue.PickLeastLoadedDoctor(appt.SpecialtyId, appt.Date, appt.Session)
+            var (doctor, why) = await queue.PickLeastLoadedDoctor(specialtyId, appt.Date, appt.Session)
                 ?? throw new AppException(ErrorCode.NoDoctorOnDuty, $"Chuyên khoa {appt.Specialty.Name} hiện không có bác sĩ nào đang trực buổi này");
 
             // BR-06: giữ số đặt lịch. Mốc xếp hàng = max(giờ dự kiến, giờ check-in): đến sớm không vượt số trước,
@@ -86,7 +89,7 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
 
         var d = visit.Doctor;
         var p = visit.Patient;
-        return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, visit.Appointment.Specialty.Name,
+        return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, visit.Appointment.Specialty!.Name,
             p.FullName, VisitMapper.Age(p, today), p.Gender, p.AllergyNote, visit.Appointment.Code, reason,
             p.Id, PatientRecordService.CodeOf(p.Id), visit.Appointment.ExpectedAt, visit.QueuedAt, visit.ArrivedLate);
     }
@@ -102,7 +105,8 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             .OrderBy(a => a.SpecialtyId).ThenBy(a => a.BookingNo)
             .ToListAsync();
         var today = clock.Today;
-        return rows.Select(a => new PendingAppointmentDto(a.Id, a.Code, a.Patient.FullName, a.Patient.User.Phone, a.SpecialtyId, a.Specialty.Name, a.Date, a.Session,
-            a.PatientId, PatientRecordService.CodeOf(a.PatientId), VisitMapper.Age(a.Patient, today), a.Patient.Gender, a.BookingNo, a.ExpectedAt)).ToList();
+        return rows.Select(a => new PendingAppointmentDto(a.Id, a.Code, a.Patient.FullName, a.Patient.User.Phone, a.SpecialtyId, BookingService.SpecialtyNameOf(a), a.Date, a.Session,
+            a.PatientId, PatientRecordService.CodeOf(a.PatientId), VisitMapper.Age(a.Patient, today), a.Patient.Gender, a.BookingNo, a.ExpectedAt,
+            a.SymptomNote)).ToList();
     }
 }

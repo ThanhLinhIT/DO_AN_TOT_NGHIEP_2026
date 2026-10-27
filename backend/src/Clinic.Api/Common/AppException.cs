@@ -30,6 +30,7 @@ public static class ErrorCode
     public const string QrCancelled = "QR_CANCELLED";
     public const string NoDoctorOnDuty = "NO_DOCTOR_ON_DUTY";
     public const string LateCheckinClosed = "LATE_CHECKIN_CLOSED";
+    public const string SpecialtyRequired = "SPECIALTY_REQUIRED";
 
     // Hàng đợi / khám
     public const string AlreadyCalling = "ALREADY_CALLING";

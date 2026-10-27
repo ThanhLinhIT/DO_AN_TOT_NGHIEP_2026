@@ -19,7 +19,7 @@ public class BookingController(BookingService booking, MasterDataService master,
 
     /// <summary>Tình trạng còn nhận / đã đầy của từng buổi (mặc định 7 ngày từ hôm nay).</summary>
     [HttpGet("availability")]
-    public Task<List<SlotDto>> Availability([FromQuery] int specialtyId, [FromQuery] DateOnly? from, [FromQuery] int days = 7)
+    public Task<List<SlotDto>> Availability([FromQuery] int? specialtyId, [FromQuery] DateOnly? from, [FromQuery] int days = 7)
         => booking.Availability(specialtyId, from ?? DateOnly.FromDateTime(DateTime.Now), days);
 
     [HttpPost("appointments")]

@@ -58,7 +58,7 @@ public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime,
     /// Tiến độ hàng đợi đặt lịch của chuyên khoa-buổi đổi → báo cho các bệnh nhân còn "Đã đặt lịch" ở buổi đó
     /// (người đã check-in theo dõi qua VisitChanged).
     /// </summary>
-    public async Task PushBookingQueueChanged(int specialtyId, DateOnly date, Session session)
+    public async Task PushBookingQueueChanged(int? specialtyId, DateOnly date, Session session)
     {
         try
         {
