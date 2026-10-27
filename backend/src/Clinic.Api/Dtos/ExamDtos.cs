@@ -51,4 +51,6 @@ public record VisitHistoryItemDto(
     string? Diagnosis, string? Conclusion, DateOnly? RecheckDate, int ClsOrderCount, int ClsFileCount, DateTime? CompletedAt,
     int QueueNumber, int PatientId, string PatientName,
     /// <summary>Hạn cuối được đính kèm bổ sung file CLS (BR-11); null nếu không áp dụng.</summary>
-    DateTime? AttachDeadline = null);
+    DateTime? AttachDeadline = null,
+    /// <summary>Số dòng thuốc trong đơn (mỗi thuốc một dòng) — app hiện "Đơn thuốc N loại".</summary>
+    int MedicineCount = 0);

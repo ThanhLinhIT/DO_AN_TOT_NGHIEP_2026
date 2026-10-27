@@ -63,7 +63,8 @@ public static class VisitMapper
     public static VisitHistoryItemDto ToHistoryItem(Visit v, DateTime? attachDeadline) => new(
         v.Id, v.Date, v.Session, v.Doctor.FullName, v.Doctor.Specialty.Name, v.Status,
         v.Exam?.Diagnosis, v.Exam?.Conclusion, v.Exam?.RecheckDate, v.ClsOrders.Count, v.ClsFiles.Count, v.CompletedAt,
-        v.QueueNumber, v.PatientId, v.Patient.FullName, attachDeadline);
+        v.QueueNumber, v.PatientId, v.Patient.FullName, attachDeadline,
+        v.Exam?.Prescription?.Split('\n').Count(l => !string.IsNullOrWhiteSpace(l)) ?? 0);
 
     public static string No(int queueNumber) => queueNumber.ToString("D2");
 }
