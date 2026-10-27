@@ -57,6 +57,8 @@ class CurrentVisit {
     this.nearTurnThreshold = 3,
     this.absentLimit = 2,
     this.estimatedExamAt,
+    this.room,
+    this.diagnosis,
   });
 
   final int id;
@@ -87,6 +89,12 @@ class CurrentVisit {
   /// Khi đang chờ: ước tính giờ được khám = bây giờ + người phía trước × thời gian khám trung bình.
   final DateTime? estimatedExamAt;
 
+  /// Phòng khám của bác sĩ, ví dụ "Phòng 102 · Tầng 1" (null = chưa khai báo).
+  final String? room;
+
+  /// Chẩn đoán khi lượt đã hoàn tất.
+  final String? diagnosis;
+
   /// Đang chờ và đã tới ngưỡng sắp đến lượt.
   bool get isNearTurn => status == VisitStatus.waiting && peopleAhead != null && peopleAhead! <= nearTurnThreshold;
 
@@ -116,6 +124,8 @@ class CurrentVisit {
     nearTurnThreshold: (j['nearTurnThreshold'] as int?) ?? 3,
     absentLimit: (j['absentLimit'] as int?) ?? 2,
     estimatedExamAt: parseDateOrNull(j['estimatedExamAt']),
+    room: j['room'] as String?,
+    diagnosis: j['diagnosis'] as String?,
   );
 }
 

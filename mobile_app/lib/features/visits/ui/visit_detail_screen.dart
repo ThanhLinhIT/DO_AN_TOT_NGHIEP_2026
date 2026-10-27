@@ -17,9 +17,12 @@ import '../models/visit_models.dart';
 /// Tổng quan (sinh hiệu có đánh giá, triệu chứng, kết luận, lời dặn, xem nhanh đơn thuốc),
 /// Đơn thuốc (từng thuốc + liều Sáng/Trưa/Chiều/Tối) và Cận lâm sàng (chỉ định + file kết quả).
 class VisitDetailScreen extends StatefulWidget {
-  const VisitDetailScreen({super.key, required this.visitId});
+  const VisitDetailScreen({super.key, required this.visitId, this.openPrescription = false});
 
   final int visitId;
+
+  /// Mở thẳng tab Đơn thuốc (lối tắt "Đơn thuốc" ở Trang chủ).
+  final bool openPrescription;
 
   @override
   State<VisitDetailScreen> createState() => _VisitDetailScreenState();
@@ -30,7 +33,7 @@ enum _Tab { overview, prescription, cls }
 class _VisitDetailScreenState extends State<VisitDetailScreen> {
   VisitDetail? _visit;
   Object? _error;
-  _Tab _tab = _Tab.overview;
+  late _Tab _tab = widget.openPrescription ? _Tab.prescription : _Tab.overview;
 
   @override
   void initState() {
