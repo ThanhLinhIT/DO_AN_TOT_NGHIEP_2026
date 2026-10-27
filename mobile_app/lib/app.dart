@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -22,8 +23,28 @@ class ClinicApp extends StatelessWidget {
       locale: const Locale('vi'),
       supportedLocales: const [Locale('vi'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      builder: (context, child) => _WebSafeAreaScope(child: child!),
+      builder: (context, child) => _WebFrame(child: _WebSafeAreaScope(child: child!)),
       home: const AuthGate(),
+    );
+  }
+}
+
+/// Bản web trên màn hình rộng: khung app tối đa 480px giữa trang, hai bên nền xám như khung điện thoại.
+class _WebFrame extends StatelessWidget {
+  const _WebFrame({required this.child});
+
+  static const maxWidth = 480.0;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!kIsWeb) return child;
+    return ColoredBox(
+      color: const Color(0xFFDDE3EA),
+      child: Center(
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: maxWidth), child: ClipRect(child: child)),
+      ),
     );
   }
 }
