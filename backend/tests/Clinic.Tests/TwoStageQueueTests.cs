@@ -122,6 +122,34 @@ public class TwoStageQueueTests
         Assert.Equal(new[] { 2, 3, 1, 4 }, called);
     }
 
+    [Fact] // Trễ và đã vào 30 phút cuối buổi (sáng từ 11:00) → từ chối; người đúng giờ có giờ dự kiến trong khoảng đó vẫn nhận
+    public async Task Late_checkin_is_refused_near_session_end()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var (spec, _, a, _) = await Booked(s, 1, 1);           // số 1: 07:30
+        var late = await Assert.ThrowsAsync<AppException>(() => CheckinAt(s, a[0], At(11, 10)));
+        Assert.Equal(ErrorCode.LateCheckinClosed, late.Code);
+
+        s.Clock.Now = At(11, 2);
+        var p = await T.Patient(s.Db);
+        var onTime = await s.Booking.Book(p.Id, new BookRequest(spec.Id, Day, Session.Morning)); // dự kiến 11:02
+        var r = await CheckinAt(s, onTime, At(11, 2));
+        Assert.False(r.ArrivedLate);
+    }
+
+    [Fact] // Câu báo lỗi: trước giờ mở quầy → giờ mở buổi; khác ngày → buổi + ngày của lịch
+    public async Task Wrong_session_messages_say_when_to_come()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var (_, _, a, _) = await Booked(s, 1, 1);
+        var early = await Assert.ThrowsAsync<AppException>(() => CheckinAt(s, a[0], At(7, 20)));
+        Assert.Equal(ErrorCode.QrWrongSession, early.Code);
+        Assert.Contains("buổi sáng từ 07:30", early.Message);
+
+        var otherDay = await Assert.ThrowsAsync<AppException>(() => CheckinAt(s, a[0], At(8, 0).AddDays(-1)));
+        Assert.Contains("buổi sáng ngày 15/09/2026", otherDay.Message);
+    }
+
     [Fact] // Bác sĩ gọi sớm: chỉ xếp người đã có mặt; người chưa đến (số 1, 2) không chặn hàng
     public async Task Absent_bookings_do_not_block_the_doctor()
     {

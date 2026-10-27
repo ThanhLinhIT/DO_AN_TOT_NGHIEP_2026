@@ -29,6 +29,7 @@ public static class ErrorCode
     public const string QrExpired = "QR_EXPIRED";
     public const string QrCancelled = "QR_CANCELLED";
     public const string NoDoctorOnDuty = "NO_DOCTOR_ON_DUTY";
+    public const string LateCheckinClosed = "LATE_CHECKIN_CLOSED";
 
     // Hàng đợi / khám
     public const string AlreadyCalling = "ALREADY_CALLING";

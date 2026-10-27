@@ -23,6 +23,7 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         var today = clock.Today;
         var current = sessionTime.CurrentSession();
         var grace = await settings.LateGraceMinutes();
+        var cutoff = await settings.LateCheckinCutoffMinutes();
 
         var (visit, reason) = await Tx.Serializable<(Visit, string)>(db, async () =>
         {
@@ -40,11 +41,23 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
                 case AppointmentStatus.Expired:
                     throw new AppException(ErrorCode.QrExpired, "Lịch hẹn đã hết hạn do không check-in trong buổi đã đăng ký");
             }
+            var label = sessionTime.Label(appt.Session).ToLower();
             if (sessionTime.HasEnded(appt.Date, appt.Session))
-                throw new AppException(ErrorCode.QrExpired, $"Buổi {sessionTime.Label(appt.Session).ToLower()} {appt.Date:dd/MM/yyyy} đã kết thúc — mã hết hiệu lực");
-            if (appt.Date != today || current == null || appt.Session != current)
+                throw new AppException(ErrorCode.QrExpired, $"Buổi {label} {appt.Date:dd/MM/yyyy} đã kết thúc — mã hết hiệu lực");
+            if (appt.Date != today)
                 throw new AppException(ErrorCode.QrWrongSession,
-                    $"Mã QR thuộc buổi {sessionTime.Label(appt.Session).ToLower()} {appt.Date:dd/MM/yyyy}, không phải buổi hiện tại");
+                    $"Lịch hẹn thuộc buổi {label} ngày {appt.Date:dd/MM/yyyy} — chỉ check-in được trong buổi đó");
+            if (appt.Session != current) // cùng ngày, buổi của lịch chưa bắt đầu (đã kết thúc thì bị chặn ở trên)
+                throw new AppException(ErrorCode.QrWrongSession,
+                    $"Quầy nhận check-in buổi {label} từ {sessionTime.Window(appt.Session).Start:HH:mm} (lịch hẹn buổi {label} hôm nay)");
+
+            // Trễ và đã vào N phút cuối buổi → không nhận; người đúng giờ có giờ dự kiến trong khoảng này vẫn được nhận
+            var now = clock.Now;
+            var late = now > appt.ExpectedAt.AddMinutes(grace);
+            var end = sessionTime.EndOf(appt.Date, appt.Session);
+            if (late && now >= end.AddMinutes(-cutoff))
+                throw new AppException(ErrorCode.LateCheckinClosed,
+                    $"Đã quá giờ hẹn {appt.ExpectedAt:HH:mm} và còn dưới {cutoff} phút là hết buổi {label} ({end:HH:mm}) — quầy ngừng nhận. Vui lòng đặt lịch buổi khác");
 
             // BR-05: phân bác sĩ ít người chờ nhất, dựa trên lịch trực tại thời điểm check-in
             var (doctor, why) = await queue.PickLeastLoadedDoctor(appt.SpecialtyId, appt.Date, appt.Session)
@@ -52,8 +65,6 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
 
             // BR-06: giữ số đặt lịch. Mốc xếp hàng = max(giờ dự kiến, giờ check-in): đến sớm không vượt số trước,
             // đến trễ (quá LateGraceMinutes, mặc định 0) xếp theo giờ check-in
-            var now = clock.Now;
-            var late = now > appt.ExpectedAt.AddMinutes(grace);
             var v = new Visit
             {
                 AppointmentId = appt.Id, PatientId = appt.PatientId, DoctorId = doctor.Id,
