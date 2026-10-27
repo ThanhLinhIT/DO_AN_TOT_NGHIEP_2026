@@ -154,7 +154,7 @@ class AccountTab extends StatelessWidget {
                   ),
                   SizedBox(height: 14),
                   Text(
-                    'Đặt lịch khám trực tuyến, nhận số thứ tự khi check-in, theo dõi hàng đợi theo thời gian thực '
+                    'Đặt lịch khám trực tuyến, nhận số thứ tự ngay khi đặt, theo dõi hàng đợi theo thời gian thực '
                     'và xem kết quả khám, đơn thuốc ngay trên điện thoại.',
                     style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.55),
                   ),

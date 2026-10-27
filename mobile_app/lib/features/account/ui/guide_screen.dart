@@ -11,7 +11,7 @@ class GuideScreen extends StatelessWidget {
     (
       Icons.event_available_outlined,
       'Đặt lịch khám',
-      'Chọn chuyên khoa, ngày và buổi (sáng/chiều) còn chỗ. Bạn khám theo buổi, không theo giờ cố định. '
+      'Chọn chuyên khoa, ngày và buổi (sáng/chiều) còn chỗ. Bạn nhận ngay số thứ tự, giờ có mặt và mã QR. '
           'Mỗi chuyên khoa giữ được một lịch hẹn chưa check-in.',
     ),
     (
@@ -42,6 +42,11 @@ class GuideScreen extends StatelessWidget {
       'Lỡ hẹn thì sao?',
       'Đến muộn vẫn được khám, xếp theo giờ check-in. Gần hết buổi quầy ngừng nhận người đến muộn; lịch không '
           'check-in trước khi buổi kết thúc sẽ chuyển sang Hết hạn. Bạn có thể đặt lại lịch khác.',
+    ),
+    (
+      'Không biết nên khám khoa nào?',
+      'Tìm khoa theo triệu chứng ở bước chọn chuyên khoa. Vẫn chưa rõ thì chọn "Chưa xác định khoa" và mô tả '
+          'triệu chứng — nhân viên quầy tiếp nhận sẽ chọn khoa giúp bạn khi check-in.',
     ),
     (
       'Bị gọi mà không có mặt?',
