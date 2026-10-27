@@ -284,7 +284,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       const SizedBox(height: 12),
       NoteBox(
         near
-            ? 'Sắp đến lượt bạn — vui lòng có mặt trước phòng khám của BS. ${v.doctorName} và chú ý loa gọi số.'
+            ? 'Sắp đến lượt bạn — vui lòng có mặt trước ${v.room ?? 'phòng khám'} của BS. ${v.doctorName} và chú ý loa gọi số.'
             : 'Bạn sẽ nhận thông báo khi còn ${v.nearTurnThreshold} người phía trước. '
                 'Có thể rời khu chờ một lúc nhưng nhớ quay lại kịp.',
         tone: near ? NoteTone.warning : NoteTone.info,
@@ -298,7 +298,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       chip: 'Mời vào phòng khám',
       color: AppColors.success,
       progress: 1,
-      stats: [('Bác sĩ', 'BS. ${v.doctorName}')],
+      stats: [if (v.room != null) ('Mời vào', v.room!), ('Bác sĩ', 'BS. ${v.doctorName}')],
     ),
     const SizedBox(height: 12),
     NoteBox(
@@ -391,7 +391,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       color: AppColors.orange,
       progress: ((10 - (v.peopleAhead ?? 10).clamp(0, 10)) / 10).clamp(0.06, 1.0),
       stats: [
-        ('Đang gọi', v.nowServingNumber == null ? '—' : Fmt.queueNo(v.nowServingNumber!)),
+        if (v.nowServingNumber != null) ('Đang gọi', Fmt.queueNo(v.nowServingNumber!)),
         if (v.peopleAhead != null) ('Phía trước', '${v.peopleAhead} người'),
       ],
     ),
@@ -528,7 +528,7 @@ class _NowCard extends StatelessWidget {
                     const Text(
                       'SỐ CỦA BẠN',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.5,
                         color: AppColors.textMuted,
@@ -550,6 +550,24 @@ class _NowCard extends StatelessWidget {
               ],
             ),
           ),
+          if (visit.room != null && visit.status != VisitStatus.done) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.meeting_room_outlined, size: 18, color: AppColors.textSecondary),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    '${visit.room} · BS. ${visit.doctorName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           const Divider(height: 1, color: AppColors.border),
           const SizedBox(height: 12),
@@ -561,7 +579,7 @@ class _NowCard extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: [
-                        Text(stats[i].$1, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                        Text(stats[i].$1, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
                         const SizedBox(height: 2),
                         Text(
                           stats[i].$2,
