@@ -160,8 +160,8 @@ function SpecialtyModal({ appt, busy, onClose, onSubmit }) {
                 <input type="radio" name="specialty" disabled={!!why} checked={picked === s.id} onChange={() => setPicked(s.id)} />
                 <span className="flex-1 font-medium">{s.name}</span>
                 <span className="num text-xs text-ink-2">{s.doctorsOnDuty} BS trực · {s.booked}/{s.maxBookings ?? '—'}</span>
-                {why ? <span className="w-[120px] text-right text-xs">{why}</span>
-                  : <span className="w-[120px] text-right">{full(s) && <Badge size="sm" variant="orange">Vượt hạn mức</Badge>}</span>}
+                {why ? <span className="w-[140px] text-right text-xs">{why}</span>
+                  : <span className="w-[140px] text-right">{full(s) && <Badge size="sm" variant="orange">Vượt hạn mức</Badge>}</span>}
               </label>
             );
           })}
