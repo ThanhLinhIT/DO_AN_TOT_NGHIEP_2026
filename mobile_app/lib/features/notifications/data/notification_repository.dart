@@ -15,7 +15,8 @@ enum NotificationKind {
   clsFileAdded('ClsFileAdded', Icons.attach_file_rounded, AppColors.primary),
   queueTransferred('QueueTransferred', Icons.swap_horiz_rounded, AppColors.primary),
   completed('Completed', Icons.task_alt_rounded, AppColors.success),
-  arrivalReminder('ArrivalReminder', Icons.alarm_rounded, AppColors.primary);
+  arrivalReminder('ArrivalReminder', Icons.alarm_rounded, AppColors.primary),
+  specialtyChanged('SpecialtyChanged', Icons.swap_horiz_rounded, AppColors.primary);
 
   const NotificationKind(this.apiValue, this.icon, this.color);
 

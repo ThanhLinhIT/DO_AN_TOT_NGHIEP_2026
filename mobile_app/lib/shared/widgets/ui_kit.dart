@@ -748,6 +748,7 @@ class SpecialtyStyle {
 
   static SpecialtyStyle of(String name) {
     final n = name.toLowerCase();
+    if (n.startsWith('chưa xác định')) return const SpecialtyStyle(Icons.help_outline_rounded, Color(0xFF5B4BB7));
     if (n.contains('tim')) return const SpecialtyStyle(Icons.favorite_border_rounded, Color(0xFFB3455F));
     if (n.contains('nhi')) return const SpecialtyStyle(Icons.child_care_outlined, Color(0xFF2A9D78));
     if (n.contains('tai') || n.contains('họng')) return const SpecialtyStyle(Icons.hearing_outlined, Color(0xFF1B8AA6));

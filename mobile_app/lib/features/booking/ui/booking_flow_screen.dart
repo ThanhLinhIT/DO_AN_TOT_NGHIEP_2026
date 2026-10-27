@@ -35,11 +35,21 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   Slot? _slot;
 
   bool _booking = false;
+  final _symptom = TextEditingController();
+
+  /// Lịch chưa xác định khoa bắt buộc mô tả triệu chứng (server kiểm tra lại).
+  static const _minSymptom = 10;
 
   @override
   void initState() {
     super.initState();
     _loadSpecialties();
+  }
+
+  @override
+  void dispose() {
+    _symptom.dispose();
+    super.dispose();
   }
 
   Future<void> _loadSpecialties() async {
@@ -76,7 +86,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
     if (spec == null) return;
     setState(() => _slotError = null);
     try {
-      final slots = await context.read<BookingRepository>().availability(spec.id, days: 14);
+      final slots = await context.read<BookingRepository>().availability(spec.apiId, days: 14);
       if (!mounted || spec.id != _specialty?.id) return;
       setState(() {
         _slots = slots;
@@ -115,9 +125,10 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
     setState(() => _booking = true);
     try {
       final appt = await context.read<BookingRepository>().book(
-        specialtyId: _specialty!.id,
+        specialtyId: _specialty!.apiId,
         date: slot.date,
         session: slot.session,
+        symptomNote: _specialty!.isUndetermined ? _symptom.text.trim() : null,
       );
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => BookingSuccessScreen(appointment: appt)));
@@ -130,6 +141,8 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
       if (mounted) setState(() => _booking = false);
     }
   }
+
+  bool get _symptomOk => !_specialty!.isUndetermined || _symptom.text.trim().length >= _minSymptom;
 
   bool get _canNext => switch (_step) {
     0 => _specialty != null,
@@ -170,7 +183,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                     label: 'Xác nhận đặt lịch',
                     icon: Icons.check_rounded,
                     loading: _booking,
-                    onPressed: _confirm,
+                    onPressed: _symptomOk ? _confirm : null,
                   ),
         ),
       ),
@@ -184,14 +197,14 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
       error: _specError,
       onRetry: _loadSpecialties,
       builder: (all) {
-        final list = all.where((s) => s.name.toLowerCase().contains(_query)).toList();
+        final list = all.where((s) => s.matches(_query)).toList();
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           children: [
             TextField(
               onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
               decoration: const InputDecoration(
-                hintText: 'Tìm chuyên khoa',
+                hintText: 'Tìm theo tên khoa hoặc triệu chứng',
                 prefixIcon: Icon(Icons.search_rounded),
                 isDense: true,
               ),
@@ -207,6 +220,12 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
               ),
               const SizedBox(height: 9),
             ],
+            const SizedBox(height: 6),
+            _SpecialtyOption(
+              specialty: Specialty.undetermined,
+              selected: _specialty?.isUndetermined ?? false,
+              onTap: () => _pickSpecialty(Specialty.undetermined, advance: true),
+            ),
           ],
         );
       },
@@ -281,7 +300,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                     children: [
                       TextSpan(text: 'Bạn nhận '),
                       TextSpan(
-                        text: 'số thứ tự và giờ dự kiến',
+                        text: 'số thứ tự và giờ có mặt',
                         style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
                       ),
                       TextSpan(text: ' ngay khi đặt. Bác sĩ được phân khi bạn check-in tại quầy.'),
@@ -320,7 +339,10 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                             _specialty!.name,
                             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
                           ),
-                          const Text('Chuyên khoa', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                          Text(
+                            _specialty!.isUndetermined ? 'Quầy tiếp nhận chọn khoa khi bạn đến' : 'Chuyên khoa',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
                         ],
                       ),
                     ),
@@ -340,6 +362,19 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
             ],
           ),
         ),
+        if (_specialty!.isUndetermined) ...[
+          const SectionHeader('Mô tả triệu chứng', top: 16),
+          TextField(
+            controller: _symptom,
+            maxLines: 3,
+            maxLength: 500,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              hintText: 'VD: Đau đầu, chóng mặt 3 ngày nay',
+              helperText: 'Ít nhất $_minSymptom ký tự — quầy tiếp nhận dựa vào đây để chọn khoa phù hợp.',
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         const NoteBox(
           '',

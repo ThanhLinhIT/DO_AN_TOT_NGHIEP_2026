@@ -9,6 +9,23 @@ class Specialty {
   final String? description;
   final int doctorCount;
 
+  /// Lựa chọn "Chưa xác định khoa": gửi `specialtyId = null` kèm mô tả triệu chứng, quầy tiếp nhận chọn khoa.
+  static const undetermined = Specialty(
+    id: 0,
+    name: 'Chưa xác định khoa',
+    description: 'Không rõ nên khám khoa nào? Mô tả triệu chứng, quầy tiếp nhận sẽ chọn khoa giúp bạn khi đến khám.',
+    doctorCount: 0,
+  );
+
+  bool get isUndetermined => id == undetermined.id;
+
+  /// Id gửi lên API (null = chưa xác định khoa).
+  int? get apiId => isUndetermined ? null : id;
+
+  /// Tìm theo tên khoa hoặc triệu chứng trong mô tả.
+  bool matches(String query) =>
+      query.isEmpty || name.toLowerCase().contains(query) || (description ?? '').toLowerCase().contains(query);
+
   factory Specialty.fromJson(Map<String, dynamic> j) => Specialty(
     id: j['id'] as int,
     name: j['name'] as String,

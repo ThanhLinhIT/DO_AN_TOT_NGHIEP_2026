@@ -129,6 +129,13 @@ void main() {
     expect(Fmt.time(p.arrival.counterOpensAt!), '07:30');
   });
 
+  test('Specialty: tìm theo triệu chứng, chưa xác định khoa gửi id null', () {
+    const s = Specialty(id: 3, name: 'Tai Mũi Họng', description: 'Viêm họng, ù tai, nghẹt mũi', doctorCount: 2);
+    expect(s.matches('ù tai'), isTrue);
+    expect(s.matches('đau bụng'), isFalse);
+    expect((s.apiId, Specialty.undetermined.apiId, Specialty.undetermined.isUndetermined), (3, null, true));
+  });
+
   test('Slot: buổi còn chỗ / đã đủ', () {
     final open = Slot.fromJson({
       'date': '2026-10-13',
