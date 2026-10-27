@@ -49,6 +49,24 @@ class Slot {
   );
 }
 
+/// Giờ có mặt tại quầy (= giờ dự kiến − vài phút), mốc mà đến sau sẽ xếp theo giờ check-in, và giờ mở quầy của buổi.
+class Arrival {
+  const Arrival(this.at, this.lateAfter, this.counterOpensAt);
+
+  final DateTime at;
+  final DateTime lateAfter;
+  final DateTime? counterOpensAt;
+
+  /// Số đầu buổi: giờ có mặt sớm hơn giờ quầy mở (quầy chỉ nhận check-in từ giờ mở buổi).
+  bool get beforeCounterOpens => counterOpensAt != null && at.isBefore(counterOpensAt!);
+}
+
+/// Giờ bắt đầu buổi lấy từ chuỗi server ghép, ví dụ "Sáng · 07:30 – 11:30" → 07:30 của [date].
+DateTime? _sessionStart(DateTime date, String sessionTime) {
+  final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(sessionTime);
+  return m == null ? null : DateTime(date.year, date.month, date.day, int.parse(m[1]!), int.parse(m[2]!));
+}
+
 /// Lịch hẹn — `AppointmentDto`. Có số đặt lịch + giờ dự kiến ngay khi đặt; sau khi check-in có thêm bác sĩ.
 class Appointment {
   const Appointment({
@@ -68,6 +86,7 @@ class Appointment {
     this.visitStatus,
     this.bookingNo = 0,
     this.expectedAt,
+    this.arriveAt,
     this.keepSlotUntil,
   });
 
@@ -89,9 +108,16 @@ class Appointment {
   /// Số đặt lịch — giữ đến khi khám (thành số thứ tự sau check-in).
   final int bookingNo;
 
-  /// Giờ dự kiến được khám; có mặt trước [keepSlotUntil] để giữ chỗ theo số.
+  /// Giờ dự kiến (nội bộ — không hiện cho bệnh nhân trước check-in); giờ nên có mặt tại quầy;
+  /// check-in sau [keepSlotUntil] thì xếp theo giờ check-in.
   final DateTime? expectedAt;
+  final DateTime? arriveAt;
   final DateTime? keepSlotUntil;
+
+  Arrival? get arrival =>
+      arriveAt == null || keepSlotUntil == null
+          ? null
+          : Arrival(arriveAt!, keepSlotUntil!, _sessionStart(date, sessionTime));
 
   /// Số hiển thị: số thứ tự sau check-in, trước đó là số đặt lịch (hai số trùng nhau).
   int? get displayNo => queueNumber ?? (bookingNo > 0 ? bookingNo : null);
@@ -119,6 +145,7 @@ class Appointment {
     visitStatus: j['visitStatus'] == null ? null : VisitStatus.fromApi(j['visitStatus'] as String),
     bookingNo: (j['bookingNo'] as int?) ?? 0,
     expectedAt: parseDateOrNull(j['expectedAt']),
+    arriveAt: parseDateOrNull(j['arriveAt']),
     keepSlotUntil: parseDateOrNull(j['keepSlotUntil']),
   );
 }
@@ -127,8 +154,11 @@ class Appointment {
 class BookingProgress {
   const BookingProgress({
     required this.appointmentId,
+    required this.date,
+    required this.sessionTime,
     required this.bookingNo,
     required this.expectedAt,
+    required this.arriveAt,
     required this.keepSlotUntil,
     this.nowServingNo,
     required this.aheadNotDone,
@@ -139,9 +169,14 @@ class BookingProgress {
   });
 
   final int appointmentId;
+  final DateTime date;
+  final String sessionTime;
   final int bookingNo;
   final DateTime expectedAt;
+  final DateTime arriveAt;
   final DateTime keepSlotUntil;
+
+  Arrival get arrival => Arrival(arriveAt, keepSlotUntil, _sessionStart(date, sessionTime));
 
   /// Số vừa được gọi gần nhất của chuyên khoa trong buổi (null = chưa gọi ai).
   final int? nowServingNo;
@@ -157,8 +192,11 @@ class BookingProgress {
 
   factory BookingProgress.fromJson(Map<String, dynamic> j) => BookingProgress(
     appointmentId: j['appointmentId'] as int,
+    date: parseDate(j['date']),
+    sessionTime: (j['sessionTime'] as String?) ?? '',
     bookingNo: j['bookingNo'] as int,
     expectedAt: parseDate(j['expectedAt']),
+    arriveAt: parseDate(j['arriveAt']),
     keepSlotUntil: parseDate(j['keepSlotUntil']),
     nowServingNo: j['nowServingNo'] as int?,
     aheadNotDone: (j['aheadNotDone'] as int?) ?? 0,
