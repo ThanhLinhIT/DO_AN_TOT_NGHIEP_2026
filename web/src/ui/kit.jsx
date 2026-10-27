@@ -501,6 +501,12 @@ export function AllergyTag({ note }) {
 }
 /** Nhãn "đến trễ": check-in sau giờ dự kiến + thời gian cho phép trễ → mất chỗ giữ, xếp theo giờ có mặt. */
 export function LateTag({ expectedAt }) {
-  return <span title={expectedAt ? `Giờ dự kiến ${fmtTime(expectedAt)} — đến trễ quá thời gian cho phép nên xếp theo giờ có mặt` : 'Đến trễ quá thời gian cho phép'}
+  return <span title={expectedAt ? `Giờ hẹn ${fmtTime(expectedAt)} — đến trễ nên xếp theo giờ check-in` : 'Đến trễ — xếp theo giờ check-in'}
     className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-warning/40 px-1 text-[11px] font-semibold tracking-wide text-warning">ĐẾN TRỄ</span>;
+}
+
+/** Khoa do lễ tân chọn / đổi tại quầy (bệnh nhân chưa xác định khoa hoặc chọn nhầm). */
+export function CounterTag({ symptom }) {
+  return <span title={symptom ? `Triệu chứng: ${symptom}` : 'Khoa do quầy tiếp nhận chọn'}
+    className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-violet/40 px-1 text-[11px] font-semibold tracking-wide text-violet">PHÂN KHOA TẠI QUẦY</span>;
 }

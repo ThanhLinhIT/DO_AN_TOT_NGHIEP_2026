@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/Icon.jsx';
-import { Alert, AllergyTag, Button, LateTag, Code, EmptyState, INPUT, Kbd, Modal, Panel, SearchInput, Select, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { Alert, AllergyTag, Badge, Button, CounterTag, LateTag, Code, EmptyState, INPUT, Kbd, Modal, Panel, SearchInput, Select, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api, describeError } from '../../lib/api.js';
 import { useHotkey, useLoad } from '../../lib/hooks.js';
@@ -13,6 +13,9 @@ const CHECKIN_REASON = {
   QR_USED: 'Mã đã được sử dụng',
   QR_WRONG_SESSION: 'Chưa đến buổi của lịch hẹn',
   LATE_CHECKIN_CLOSED: 'Quá giờ nhận người đến trễ',
+  SPECIALTY_REQUIRED: 'Lịch hẹn chưa xác định khoa',
+  QUOTA_FULL: 'Khoa đã đủ ngưỡng',
+  DUPLICATE_BOOKING: 'Trùng lịch hẹn ở khoa đích',
   QR_EXPIRED: 'Lịch hẹn đã hết hạn',
   QR_CANCELLED: 'Lịch hẹn đã bị hủy',
   NO_DOCTOR_ON_DUTY: 'Không có bác sĩ trực',
@@ -117,6 +120,58 @@ function CameraModal({ open, onClose, onDetect }) {
   );
 }
 
+/* ---------- Chọn khoa & check-in / Đổi khoa ---------- */
+/**
+ * Lịch chưa xác định khoa: chọn khoa, giữ số 50x, khoa đầy vẫn nhận (máy chủ trả cảnh báo).
+ * Lịch đã có khoa (chọn nhầm): đổi sang khoa còn chỗ, cấp số mới ở khoa đích. Cả hai check-in luôn.
+ */
+function SpecialtyModal({ appt, busy, onClose, onSubmit }) {
+  const list = useLoad(() => (appt ? api.get('/reception/specialties') : Promise.resolve([])), [appt?.id]);
+  const [picked, setPicked] = useState(null);
+  if (!appt) return null;
+  const change = appt.specialtyId != null;
+  const full = (s) => s.maxBookings == null || s.booked >= s.maxBookings;
+  const disabledWhy = (s) => s.id === appt.specialtyId ? 'Khoa hiện tại' : !s.doctorsOnDuty ? 'Không có bác sĩ trực' : change && full(s) ? 'Đã đủ ngưỡng' : null;
+  const target = list.data?.find((s) => s.id === picked);
+  return (
+    <Modal open onClose={onClose} width={560} title={change ? 'Đổi khoa & check-in' : 'Chọn khoa & check-in'}
+      subtitle={`${appt.patientName} · ${appt.code} · số ${queueNo(appt.bookingNo)}`}
+      footer={<>
+        <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy bỏ</Button>
+        <Button loading={busy} disabled={!target} onClick={() => onSubmit(appt, target)}>{target ? `Check-in vào ${target.name}` : 'Chọn một khoa'}</Button>
+      </>}>
+      {appt.symptomNote && (
+        <div className="mb-3 rounded-md border border-violet/25 bg-violet-tint px-3 py-2 text-[13px]">
+          <b className="font-semibold text-violet">Triệu chứng bệnh nhân ghi:</b> {appt.symptomNote}
+        </div>
+      )}
+      <div className="mb-2 text-xs text-ink-2">
+        {change
+          ? `Đang ở khoa ${appt.specialtyName}. Đổi khoa sẽ cấp số mới ở cuối dãy khoa đích; mã lịch hẹn giữ nguyên.`
+          : `Bệnh nhân giữ số ${queueNo(appt.bookingNo)}. Khoa đã đủ ngưỡng vẫn nhận được (vượt hạn mức).`}
+      </div>
+      {list.error ? <ErrorNotice error={list.error} onRetry={list.reload} /> : (
+        <div role="radiogroup" aria-label="Khoa" className="max-h-[50vh] overflow-auto rounded-md border border-line">
+          {(list.data || []).map((s) => {
+            const why = disabledWhy(s);
+            return (
+              <label key={s.id} className={cn('flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2 text-[13.5px] last:border-b-0',
+                why ? 'cursor-not-allowed text-ink-3' : 'hover:bg-[#f4f7fa]', picked === s.id && 'bg-primary-tint')}>
+                <input type="radio" name="specialty" disabled={!!why} checked={picked === s.id} onChange={() => setPicked(s.id)} />
+                <span className="flex-1 font-medium">{s.name}</span>
+                <span className="num text-xs text-ink-2">{s.doctorsOnDuty} BS trực · {s.booked}/{s.maxBookings ?? '—'}</span>
+                {why ? <span className="w-[120px] text-right text-xs">{why}</span>
+                  : <span className="w-[120px] text-right">{full(s) && <Badge size="sm" variant="orange">Vượt hạn mức</Badge>}</span>}
+              </label>
+            );
+          })}
+          {list.data?.length === 0 && <EmptyState title="Ngoài giờ khám — không có khoa nào đang nhận" />}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /* ---------- Phiếu số thứ tự để in (máy in nhiệt 80mm) ---------- */
 function PrintTicket({ r }) {
   if (!r) return null;
@@ -183,6 +238,7 @@ export default function CheckinPage() {
   const [recent, setRecent] = useState([]);
   const [tab, setTab] = useState('pending');
   const [now, setNow] = useState(() => new Date());
+  const [assign, setAssign] = useState(null); // lịch hẹn đang chọn / đổi khoa
   const [q, setQ] = useState('');
   const inputRef = useRef(null);
   const busyRef = useRef(false);
@@ -212,27 +268,54 @@ export default function CheckinPage() {
     // Nội dung QR là token hex 32 ký tự (máy quét/camera); mã hiển thị dạng LH… khi nhập tay
     const body = kind === 'token' || /^[0-9a-f]{32}$/i.test(value) ? { token: value } : { code: value.toUpperCase() };
     try {
-      const data = await api.post('/reception/checkin', body);
-      // Giữ Date (giờ máy) — toISOString() là giờ UTC, hiển thị sẽ lệch 7 tiếng
-      const withTime = { ...data, checkedInAt: new Date() };
-      setTicket(withTime);
-      setError(null);
-      setRecent((rs) => [withTime, ...rs].slice(0, 50));
-      setCode('');
-      showToast({
-        type: data.arrivedLate ? 'warning' : 'success', title: `Số ${queueNo(data.queueNumber)} · BS. ${data.doctorName}`,
-        msg: data.arrivedLate
-          ? `${data.patientName} đến trễ (giờ hẹn ${fmtTime(data.expectedAt)}) — xếp theo giờ check-in.`
-          : `${data.patientName} đã vào hàng đợi theo số, giờ hẹn ${fmtTime(data.expectedAt)}.`,
-      });
-      reloadPending();
+      onCheckedIn(await api.post('/reception/checkin', body));
     } catch (e) {
-      const d = describeError(e);
-      setError({ input: value, reason: CHECKIN_REASON[e.code] || d.title, detail: d.message, ref: d.ref });
+      // Quét / nhập mã của lịch chưa xác định khoa → mở luôn hộp thoại chọn khoa
+      const row = e.code === 'SPECIALTY_REQUIRED' && list.find((a) => a.code === value.toUpperCase());
+      if (row) setAssign(row);
+      else checkinError(e, value);
     } finally {
       busyRef.current = false;
       setBusy(false);
       setTimeout(() => inputRef.current?.select(), 0);
+    }
+  }
+
+  function onCheckedIn(data) {
+    // Giữ Date (giờ máy) — toISOString() là giờ UTC, hiển thị sẽ lệch 7 tiếng
+    const withTime = { ...data, checkedInAt: new Date() };
+    setTicket(withTime);
+    setError(null);
+    setRecent((rs) => [withTime, ...rs].slice(0, 50));
+    setCode('');
+    showToast({
+      type: data.arrivedLate || data.warning ? 'warning' : 'success', title: `Số ${queueNo(data.queueNumber)} · ${data.specialtyName} · BS. ${data.doctorName}`,
+      msg: [data.arrivedLate
+        ? `${data.patientName} đến trễ (giờ hẹn ${fmtTime(data.expectedAt)}) — xếp theo giờ check-in.`
+        : `${data.patientName} đã vào hàng đợi theo số, giờ hẹn ${fmtTime(data.expectedAt)}.`, data.warning].filter(Boolean).join(' '),
+    });
+    reloadPending();
+  }
+
+  function checkinError(e, input) {
+    const d = describeError(e);
+    setError({ input, reason: CHECKIN_REASON[e.code] || d.title, detail: d.message, ref: d.ref });
+  }
+
+  async function checkinToSpecialty(a, s) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      onCheckedIn(await api.post(`/reception/appointments/${a.id}/checkin`, { specialtyId: s.id }));
+      setAssign(null);
+    } catch (e) {
+      setAssign(null);
+      checkinError(e, a.code);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+      focusInput();
     }
   }
 
@@ -258,17 +341,31 @@ export default function CheckinPage() {
     { key: 'age', label: 'Tuổi', width: 64, render: (a) => <span className="num">{a.patientAge ?? '—'}</span> },
     { key: 'gender', label: 'Giới', width: 60, render: (a) => GENDER_LABEL[a.patientGender] || '—' },
     { key: 'phone', label: 'Điện thoại', width: 124, render: (a) => <span className="num">{fmtPhone(a.phone) || '—'}</span> },
-    { key: 'specialtyName', label: 'Chuyên khoa', width: 150, sortable: true },
-    { key: 'act', label: '', width: 124, align: 'right', render: (a) => (
-      <Button size="sm" variant={isLate(a) ? 'warningOutline' : 'primary'} disabled={busy} onClick={(e) => { e.stopPropagation(); doCheckin(a.code, 'code'); }}>
-        {isLate(a) ? 'Check-in muộn' : 'Check-in'}
-      </Button>
+    { key: 'specialtyName', label: 'Chuyên khoa', width: 190, sortable: true, render: (a) => a.specialtyId != null ? a.specialtyName : (
+      <div className="min-w-0 py-0.5">
+        <Badge size="sm" variant="violet">Chưa xác định khoa</Badge>
+        {a.symptomNote && <div className="mt-0.5 truncate text-xs text-ink-2" title={a.symptomNote}>{a.symptomNote}</div>}
+      </div>
+    ) },
+    { key: 'act', label: '', width: 200, align: 'right', render: (a) => (
+      <span className="inline-flex items-center gap-2">
+        {a.specialtyId != null && (
+          <Button size="sm" variant="link" disabled={busy} onClick={(e) => { e.stopPropagation(); setAssign(a); }}>Đổi khoa</Button>
+        )}
+        {a.specialtyId == null ? (
+          <Button size="sm" variant={isLate(a) ? 'warningOutline' : 'primary'} disabled={busy} onClick={(e) => { e.stopPropagation(); setAssign(a); }}>Chọn khoa & check-in</Button>
+        ) : (
+          <Button size="sm" variant={isLate(a) ? 'warningOutline' : 'primary'} disabled={busy} onClick={(e) => { e.stopPropagation(); doCheckin(a.code, 'code'); }}>
+            {isLate(a) ? 'Check-in muộn' : 'Check-in'}
+          </Button>
+        )}
+      </span>
     ) },
   ];
   const recentCols = [
     { key: 'queueNumber', label: 'STT', width: 60, render: (r) => <span className="num font-bold">{queueNo(r.queueNumber)}</span> },
     { key: 'patientName', label: 'Họ tên', render: (r) => (
-      <span className="inline-flex items-center gap-2"><span className="font-medium">{r.patientName}</span>{r.arrivedLate && <LateTag expectedAt={r.expectedAt} />}{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
+      <span className="inline-flex items-center gap-2"><span className="font-medium">{r.patientName}</span>{r.arrivedLate && <LateTag expectedAt={r.expectedAt} />}{r.assignedAtCounter && <CounterTag />}{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
     ) },
     { key: 'specialtyName', label: 'Chuyên khoa', width: 140 },
     { key: 'doctor', label: 'Bác sĩ được phân', width: 220, render: (r) => <span><Code>{r.doctorCode}</Code> BS. {r.doctorName}</span> },
@@ -360,6 +457,7 @@ export default function CheckinPage() {
         </Panel>
       </div>
 
+      <SpecialtyModal key={assign?.id} appt={assign} busy={busy} onClose={() => { setAssign(null); focusInput(); }} onSubmit={checkinToSpecialty} />
       <CameraModal open={camOpen} onClose={() => { setCamOpen(false); focusInput(); }} onDetect={(t) => doCheckin(t, 'token')} />
       <PrintTicket r={ticket} />
     </div>

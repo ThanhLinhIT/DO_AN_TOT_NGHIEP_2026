@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AllergyTag, Button, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
+import { AllergyTag, Button, CounterTag, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useHotkey, useLoad, useNow } from '../../lib/hooks.js';
@@ -31,6 +31,7 @@ function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCal
                 {who(v) && <span className="text-[13px] text-ink-2">{who(v)}</span>}
                 <AllergyTag note={v.allergyNote} />
                 {v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}
+                {v.assignedAtCounter && <CounterTag symptom={v.symptomNote} />}
                 {v.returnedFromCls && <span className="text-xs font-medium text-orange">Khám lần 2 · đã có KQ CLS</span>}
                 {called && v.absentCount > 0 && <span className="text-[12.5px] font-semibold text-danger">đã vắng {v.absentCount}/{absentLimit}</span>}
                 <span className="num text-xs text-ink-3">{examining ? `vào khám ${fmtTime(v.startedAt)}` : `gọi lúc ${fmtTime(v.calledAt)}`}</span>
@@ -130,7 +131,7 @@ export default function QueuePage() {
     { key: 'pos', label: '#', width: 40, render: (v) => <span className="num text-ink-3">{waiting.indexOf(v) + 1}</span> },
     { key: 'queueNumber', label: 'STT', width: 60, render: (v) => <span className="num font-bold">{queueNo(v.queueNumber)}</span> },
     { key: 'patientName', label: 'Họ tên', render: (v) => (
-      <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span>{v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}<AllergyTag note={v.allergyNote} /></span>
+      <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span>{v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}{v.assignedAtCounter && <CounterTag symptom={v.symptomNote} />}<AllergyTag note={v.allergyNote} /></span>
     ) },
     { key: 'ag', label: 'Tuổi · Giới', width: 110, render: (v) => <span className="text-ink-2">{who(v) || '—'}</span> },
     { key: 'expectedAt', label: 'Dự kiến', width: 76, render: (v) => <span className="num text-ink-2">{fmtTime(v.expectedAt)}</span> },
