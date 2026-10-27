@@ -68,7 +68,10 @@ builder.Services.Configure<ApiBehaviorOptions>(o =>
     // Lỗi validate model → cùng định dạng { code, message } như AppException
     o.InvalidModelStateResponseFactory = ctx =>
     {
-        var msg = ctx.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).FirstOrDefault() ?? "Dữ liệu không hợp lệ";
+        // Lỗi đọc JSON (khóa "$..." — sai kiểu ngày/buổi, JSON hỏng) chỉ có câu tiếng Anh của bộ phân tích → thay bằng câu chung
+        var badJson = ctx.ModelState.Any(kv => kv.Key.StartsWith('$') && kv.Value!.Errors.Count > 0);
+        var msg = badJson ? "Dữ liệu gửi lên không đúng định dạng, vui lòng kiểm tra lại"
+            : ctx.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).FirstOrDefault() ?? "Dữ liệu không hợp lệ";
         return new BadRequestObjectResult(new { code = ErrorCode.Validation, message = msg });
     };
 });
