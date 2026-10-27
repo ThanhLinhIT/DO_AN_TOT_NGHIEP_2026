@@ -142,6 +142,7 @@ class VisitHistoryItem {
     this.conclusion,
     this.recheckDate,
     required this.clsFileCount,
+    this.medicineCount = 0,
   });
 
   final int id;
@@ -155,6 +156,9 @@ class VisitHistoryItem {
   final DateTime? recheckDate;
   final int clsFileCount;
 
+  /// Số loại thuốc trong đơn (0 = không kê đơn).
+  final int medicineCount;
+
   factory VisitHistoryItem.fromJson(Map<String, dynamic> j) => VisitHistoryItem(
     id: j['id'] as int,
     date: parseDate(j['date']),
@@ -166,6 +170,7 @@ class VisitHistoryItem {
     conclusion: j['conclusion'] as String?,
     recheckDate: parseDateOrNull(j['recheckDate']),
     clsFileCount: (j['clsFileCount'] as int?) ?? 0,
+    medicineCount: (j['medicineCount'] as int?) ?? 0,
   );
 }
 
