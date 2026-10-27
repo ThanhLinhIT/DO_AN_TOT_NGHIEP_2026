@@ -108,6 +108,24 @@ public class UndeterminedSpecialtyTests
         Assert.Equal((true, Note), (item.AssignedAtCounter, item.SymptomNote));
     }
 
+    [Fact] // Hồi quy: số 50x đã phân vào khoa không làm lệch dãy số của khoa, và không bị cấp lại cho lịch chưa xác định khoa sau
+    public async Task Assigned_50x_number_does_not_shift_specialty_or_get_reused()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var day = Day.AddDays(6);
+        var spec = await T.Specialty(s.Db);
+        await T.Doctor(s.Db, spec, day, Session.Morning);
+        await T.Quota(s.Db, spec, day, Session.Morning, 20);
+        var a = await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(null, day, Session.Morning, Note)); // 501
+        s.Clock.Now = day.ToDateTime(new TimeOnly(7, 31));
+        await s.Checkin.CheckinToSpecialty(a.Id, spec.Id);
+
+        var next = await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(spec.Id, day, Session.Morning));
+        var und = await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(null, day, Session.Morning, Note));
+        Assert.Equal((1, 502), (next.BookingNo, und.BookingNo));
+        Assert.Equal(day, DateOnly.FromDateTime(next.ExpectedAt));
+    }
+
     [Fact] // Đổi khoa khi chọn nhầm: mã lịch giữ nguyên, cấp số mới cuối dãy khoa đích
     public async Task Reception_changes_wrong_specialty_with_new_number()
     {

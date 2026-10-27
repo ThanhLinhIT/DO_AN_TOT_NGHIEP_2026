@@ -109,11 +109,17 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
 
     /// <summary>
     /// Số đặt lịch = MAX + 1 của chuyên khoa-buổi (kể cả lịch đã hủy → không cấp lại số cũ, người sau không bị đổi giờ).
-    /// Lịch chưa xác định khoa có dãy riêng bắt đầu từ 501.
+    /// Lịch chưa xác định khoa có dãy 50x chung cho cả buổi — tính cả lịch đã được quầy phân vào khoa (vẫn giữ số 50x),
+    /// và dãy của khoa bỏ qua các số 50x đó. Hạn mức một khoa-buổi vì vậy phải dưới 500.
     /// </summary>
     public async Task<int> NextBookingNo(int? specialtyId, DateOnly date, Session session)
-        => (await db.Appointments.Where(a => a.SpecialtyId == specialtyId && a.Date == date && a.Session == session)
-            .MaxAsync(a => (int?)a.BookingNo) ?? (specialtyId == null ? UndeterminedNoBase : 0)) + 1;
+    {
+        var slot = db.Appointments.Where(a => a.Date == date && a.Session == session);
+        slot = specialtyId == null
+            ? slot.Where(a => a.BookingNo > UndeterminedNoBase)
+            : slot.Where(a => a.SpecialtyId == specialtyId && a.BookingNo <= UndeterminedNoBase);
+        return (await slot.MaxAsync(a => (int?)a.BookingNo) ?? (specialtyId == null ? UndeterminedNoBase : 0)) + 1;
+    }
 
     /// <summary>
     /// Giờ dự kiến của một số: theo <see cref="ExpectedTime"/> (lịch chưa xác định khoa coi như 1 bác sĩ, tính từ số 501);
