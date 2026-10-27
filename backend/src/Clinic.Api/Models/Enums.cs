@@ -19,7 +19,7 @@ public enum VisitStatus { Waiting = 1, Called = 2, Examining = 3, WaitingCls = 4
 public enum NotificationType
 {
     NearTurn = 1, Called = 2, Absent = 3, Skipped = 4, RecheckReminder = 5,
-    ClsOrdered = 6, ClsFileAdded = 7, QueueTransferred = 8, Completed = 9, ArrivalReminder = 10
+    ClsOrdered = 6, ClsFileAdded = 7, QueueTransferred = 8, Completed = 9, ArrivalReminder = 10, SpecialtyChanged = 11
 }
 
 public enum Gender { Male = 1, Female = 2, Other = 3 }

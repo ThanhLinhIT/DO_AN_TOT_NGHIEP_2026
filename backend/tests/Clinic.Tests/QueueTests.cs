@@ -34,7 +34,7 @@ public class Stack
         Notify = new NotificationService(Db, Notifier, Push, Clock, NullLogger<NotificationService>.Instance);
         Booking = new BookingService(Db, Clock, st, Settings, Notify);
         Queue = new QueueService(Db, Clock, st, Settings, Notify);
-        Checkin = new CheckinService(Db, Clock, st, Queue, Notify, Settings);
+        Checkin = new CheckinService(Db, Clock, st, Queue, Notify, Settings, Booking);
         Exam = new ExamService(Db, Clock, Settings, Queue, Notify);
         Files = new FileService(Db, Clock, Settings, Exam, Notify);
         Records = new PatientRecordService(Db, Clock);

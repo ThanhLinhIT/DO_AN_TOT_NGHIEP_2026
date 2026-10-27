@@ -1,7 +1,9 @@
+using System.Linq.Expressions;
 using Clinic.Api.Common;
 using Clinic.Api.Data;
 using Clinic.Api.Dtos;
 using Clinic.Api.Models;
+using Clinic.Api.Services.Admin;
 using Microsoft.EntityFrameworkCore;
 
 namespace Clinic.Api.Services;
@@ -10,25 +12,36 @@ namespace Clinic.Api.Services;
 /// TN-02: check-in bằng mã QR (token) hoặc nhập tay (mã LH…). Kiểm tra BR-03, phân bác sĩ BR-05, chuyển bệnh nhân từ
 /// hàng đợi đặt lịch sang hàng đợi bác sĩ (giữ số đặt lịch, gán mốc ưu tiên) — tất cả trong một transaction Serializable
 /// (SRS 11.1: check-in đồng thời không lệch tải, một mã không dùng được hai lần).
+/// Lễ tân có thể chọn khoa (lịch chưa xác định khoa) hoặc đổi khoa (bệnh nhân chọn nhầm) ngay trong lần check-in đó.
 /// </summary>
-public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessionTime, QueueService queue, NotificationService notify, SettingsService settings)
+public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessionTime, QueueService queue, NotificationService notify,
+    SettingsService settings, BookingService booking)
 {
-    public async Task<CheckinResult> Checkin(CheckinRequest req)
+    public Task<CheckinResult> Checkin(CheckinRequest req)
     {
         var token = req.Token?.Trim();
         var code = req.Code?.Trim().ToUpperInvariant();
         if (string.IsNullOrEmpty(token) && string.IsNullOrEmpty(code))
             throw new AppException(ErrorCode.Validation, "Cần quét mã QR hoặc nhập mã lịch hẹn");
+        return Admit(a => token != null ? a.QrToken == token : a.Code == code, null);
+    }
 
+    /// <summary>
+    /// "Chọn khoa & check-in" / "Đổi khoa": gán khoa <paramref name="specialtyId"/> cho lịch hẹn rồi check-in luôn.
+    /// Lịch chưa xác định khoa giữ số 50x và được nhận vượt hạn mức (kèm cảnh báo); đổi khoa nhầm thì cấp số mới ở khoa đích.
+    /// </summary>
+    public Task<CheckinResult> CheckinToSpecialty(int appointmentId, int specialtyId) => Admit(a => a.Id == appointmentId, specialtyId);
+
+    private async Task<CheckinResult> Admit(Expression<Func<Appointment, bool>> find, int? toSpecialtyId)
+    {
         var today = clock.Today;
         var current = sessionTime.CurrentSession();
         var grace = await settings.LateGraceMinutes();
         var cutoff = await settings.LateCheckinCutoffMinutes();
 
-        var (visit, reason) = await Tx.Serializable<(Visit, string)>(db, async () =>
+        var (visit, reason, fromSpecialty, from, warning) = await Tx.Serializable<(Visit, string, int?, string, string?)>(db, async () =>
         {
-            var appt = await db.Appointments.Include(a => a.Patient).Include(a => a.Specialty)
-                .FirstOrDefaultAsync(a => token != null ? a.QrToken == token : a.Code == code)
+            var appt = await db.Appointments.Include(a => a.Patient).Include(a => a.Specialty).FirstOrDefaultAsync(find)
                 ?? throw new AppException(ErrorCode.QrNotFound, "Mã QR không hợp lệ — không tìm thấy lịch hẹn tương ứng");
 
             // BR-03: một lần, đúng buổi, còn hiệu lực
@@ -51,6 +64,13 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
                 throw new AppException(ErrorCode.QrWrongSession,
                     $"Quầy nhận check-in buổi {label} từ {sessionTime.Window(appt.Session).Start:HH:mm} (lịch hẹn buổi {label} hôm nay)");
 
+            var fromId = appt.SpecialtyId;
+            var fromName = BookingService.SpecialtyNameOf(appt);
+            string? warn = null;
+            if (toSpecialtyId is int to && to != appt.SpecialtyId) warn = await MoveToSpecialty(appt, to);
+            if (appt.SpecialtyId is not int specialtyId || appt.Specialty == null)
+                throw new AppException(ErrorCode.SpecialtyRequired, "Lịch hẹn chưa xác định khoa — chọn khoa cho bệnh nhân rồi check-in");
+
             // Trễ và đã vào N phút cuối buổi → không nhận; người đúng giờ có giờ dự kiến trong khoảng này vẫn được nhận
             var now = clock.Now;
             var late = now > appt.ExpectedAt.AddMinutes(grace);
@@ -58,9 +78,6 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             if (late && now >= end.AddMinutes(-cutoff))
                 throw new AppException(ErrorCode.LateCheckinClosed,
                     $"Đã quá giờ hẹn {appt.ExpectedAt:HH:mm} và còn dưới {cutoff} phút là hết buổi {label} ({end:HH:mm}) — quầy ngừng nhận. Vui lòng đặt lịch buổi khác");
-
-            if (appt.SpecialtyId is not int specialtyId || appt.Specialty == null)
-                throw new AppException(ErrorCode.SpecialtyRequired, "Lịch hẹn chưa xác định khoa — chọn khoa cho bệnh nhân rồi check-in");
 
             // BR-05: phân bác sĩ ít người chờ nhất, dựa trên lịch trực tại thời điểm check-in
             var (doctor, why) = await queue.PickLeastLoadedDoctor(specialtyId, appt.Date, appt.Session)
@@ -80,18 +97,60 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             db.Visits.Add(v);
             await db.SaveChangesAsync();
             v.Appointment = appt; v.Patient = appt.Patient; v.Doctor = doctor;
-            return (v, why);
+            return (v, why, fromId, fromName, warn);
         });
 
         // Sau commit: app bệnh nhân chuyển sang màn theo dõi, web bác sĩ thấy hàng đợi mới, xét "sắp đến lượt"
+        var a = visit.Appointment;
+        if (fromSpecialty != a.SpecialtyId)
+        {
+            await notify.Send(visit.PatientId, NotificationType.SpecialtyChanged,
+                fromSpecialty == null ? $"Đã phân khoa {a.Specialty!.Name}" : $"Lịch hẹn đã chuyển sang khoa {a.Specialty!.Name}",
+                (fromSpecialty == null
+                    ? $"Quầy tiếp nhận đã phân bạn vào khoa {a.Specialty.Name}."
+                    : $"Lịch hẹn {a.Code} đã chuyển từ khoa {from} sang khoa {a.Specialty.Name}.")
+                + $" Số thứ tự của bạn: {a.BookingNo:D3}.", visit.Id, a.Id);
+            await notify.PushBookingQueueChanged(fromSpecialty, a.Date, a.Session); // người phía sau ở khoa cũ bớt một người
+        }
         await notify.PushVisitChanged(visit.PatientId, visit.Id, visit.Status);
         await queue.AfterQueueChanged(visit.DoctorId, visit.Date, visit.Session);
 
         var d = visit.Doctor;
         var p = visit.Patient;
-        return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, visit.Appointment.Specialty!.Name,
-            p.FullName, VisitMapper.Age(p, today), p.Gender, p.AllergyNote, visit.Appointment.Code, reason,
-            p.Id, PatientRecordService.CodeOf(p.Id), visit.Appointment.ExpectedAt, visit.QueuedAt, visit.ArrivedLate);
+        return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, a.Specialty!.Name,
+            p.FullName, VisitMapper.Age(p, today), p.Gender, p.AllergyNote, a.Code, reason,
+            p.Id, PatientRecordService.CodeOf(p.Id), a.ExpectedAt, visit.QueuedAt, visit.ArrivedLate, a.AssignedAtCounter, warning);
+    }
+
+    /// <summary>
+    /// Gán khoa đích cho lịch hẹn (trong transaction của check-in). Kiểm tra BR-01 ở khoa đích và hạn mức buổi:
+    /// lịch chưa xác định khoa được nhận vượt hạn mức (trả cảnh báo); đổi khoa nhầm phải còn chỗ và nhận số mới ở cuối dãy khoa đích.
+    /// </summary>
+    private async Task<string?> MoveToSpecialty(Appointment appt, int to)
+    {
+        var spec = await db.Specialties.FirstOrDefaultAsync(s => s.Id == to && s.IsActive) ?? throw AppException.NotFound("chuyên khoa");
+        if (await db.Appointments.AnyAsync(a => a.Id != appt.Id && a.PatientId == appt.PatientId && a.SpecialtyId == to && a.Status == AppointmentStatus.Booked))
+            throw new AppException(ErrorCode.DuplicateBooking, $"Bệnh nhân đã có một lịch hẹn khác chưa check-in ở khoa {spec.Name}");
+
+        var max = (await db.SessionQuotas.FirstOrDefaultAsync(q => q.SpecialtyId == to && q.Date == appt.Date && q.Session == appt.Session))?.MaxBookings ?? 0;
+        var occupied = await ShiftService.Occupying(db.Appointments).CountAsync(a => a.SpecialtyId == to && a.Date == appt.Date && a.Session == appt.Session);
+        string? warning = null;
+        if (occupied >= max)
+        {
+            if (appt.SpecialtyId != null)
+                throw new AppException(ErrorCode.QuotaFull, $"Khoa {spec.Name} đã đủ ngưỡng buổi này ({occupied}/{max}), không đổi sang được");
+            warning = $"Khoa {spec.Name} đã đủ ngưỡng buổi này ({occupied}/{max}) — đã nhận vượt hạn mức";
+        }
+
+        if (appt.SpecialtyId != null)
+        {
+            appt.BookingNo = await booking.NextBookingNo(to, appt.Date, appt.Session);
+            appt.ExpectedAt = await booking.ExpectedAtFor(to, appt.Date, appt.Session, appt.BookingNo);
+        }
+        appt.SpecialtyId = to;
+        appt.Specialty = spec;
+        appt.AssignedAtCounter = true;
+        return warning;
     }
 
     /// <summary>Lịch hẹn "Đã đặt lịch" của một buổi (mặc định buổi hiện tại) — danh sách chờ check-in.</summary>

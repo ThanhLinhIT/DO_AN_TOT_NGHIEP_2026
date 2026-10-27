@@ -7,6 +7,9 @@ namespace Clinic.Api.Dtos;
 /// <summary>Quét QR gửi <c>Token</c>; nhập tay gửi <c>Code</c> (LH…). Chỉ cần một trong hai.</summary>
 public record CheckinRequest(string? Token, string? Code);
 
+/// <summary>"Chọn khoa & check-in" / "Đổi khoa" tại quầy.</summary>
+public record CheckinToSpecialtyRequest([Required] int SpecialtyId);
+
 public record CheckinResult(
     int VisitId, int QueueNumber, int DoctorId, string DoctorCode, string DoctorName, string? DoctorTitle, string SpecialtyName,
     string PatientName, int? PatientAge, Gender? PatientGender, string? AllergyNote, string AppointmentCode,
@@ -14,7 +17,9 @@ public record CheckinResult(
     string AssignmentReason,
     int PatientId, string PatientCode,
     /// <summary>Giờ dự kiến của số đặt lịch, mốc ưu tiên được gán (QueuedAt), có đến trễ quá ngưỡng không.</summary>
-    DateTime ExpectedAt, DateTime PriorityAt, bool ArrivedLate);
+    DateTime ExpectedAt, DateTime PriorityAt, bool ArrivedLate,
+    /// <summary>Khoa do lễ tân chọn / đổi; <c>Warning</c>: nhận vượt hạn mức của khoa.</summary>
+    bool AssignedAtCounter, string? Warning);
 
 /// <summary>Lịch hẹn "Đã đặt lịch" của buổi hiện tại — tiện bấm nhanh khi demo (UI-04).</summary>
 /// <param name="SpecialtyId">null = chưa xác định khoa (lễ tân chọn khoa khi check-in, xem <see cref="SymptomNote"/>).</param>
@@ -26,7 +31,9 @@ public record VisitItemDto(
     int Id, int QueueNumber, VisitStatus Status, int PatientId, string PatientName, int? PatientAge, Gender? PatientGender, string? AllergyNote,
     DateTime CheckedInAt, DateTime QueuedAt, DateTime? CalledAt, DateTime? StartedAt, DateTime? CompletedAt,
     int AbsentCount, bool ReturnedFromCls, bool NearTurnNotified, string? ClsSlipNo, DateTime? ClsOrderedAt,
-    List<ClsOrderDto> ClsOrders, int ClsFileCount, bool ArrivedLate, DateTime ExpectedAt);
+    List<ClsOrderDto> ClsOrders, int ClsFileCount, bool ArrivedLate, DateTime ExpectedAt,
+    /// <summary>Khoa do lễ tân chọn tại quầy (nhãn "Phân khoa tại quầy") và triệu chứng bệnh nhân ghi khi đặt lịch.</summary>
+    bool AssignedAtCounter, string? SymptomNote);
 
 public record ClsOrderDto(int Id, int ClsServiceId, string Code, string Name, string Group, string? Place, string? Note);
 

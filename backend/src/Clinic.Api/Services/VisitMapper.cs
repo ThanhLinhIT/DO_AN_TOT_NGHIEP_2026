@@ -31,7 +31,8 @@ public static class VisitMapper
         v.Id, v.QueueNumber, v.Status, v.PatientId, v.Patient.FullName, Age(v.Patient, today), v.Patient.Gender, v.Patient.AllergyNote,
         v.CheckedInAt, v.QueuedAt, v.CalledAt, v.StartedAt, v.CompletedAt,
         v.AbsentCount, v.ReturnedFromCls, v.NearTurnNotified, v.ClsSlipNo, v.ClsOrderedAt,
-        v.ClsOrders.OrderBy(o => o.Id).Select(ToOrder).ToList(), v.ClsFiles.Count, v.ArrivedLate, v.Appointment.ExpectedAt);
+        v.ClsOrders.OrderBy(o => o.Id).Select(ToOrder).ToList(), v.ClsFiles.Count, v.ArrivedLate, v.Appointment.ExpectedAt,
+        v.Appointment.AssignedAtCounter, v.Appointment.SymptomNote);
 
     public static ClsOrderDto ToOrder(ClsOrder o)
         => new(o.Id, o.ClsServiceId, o.ClsService.Code, o.ClsService.Name, o.ClsService.Group, o.ClsService.Place, o.Note);

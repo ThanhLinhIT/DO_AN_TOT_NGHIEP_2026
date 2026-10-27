@@ -84,4 +84,80 @@ public class UndeterminedSpecialtyTests
         Assert.Equal(ErrorCode.SpecialtyRequired, ex.Code);
         Assert.Contains(await s.Checkin.Pending(day, Session.Morning), x => x.Id == a.Id && x.SymptomNote == Note);
     }
+
+    [Fact] // Chọn khoa & check-in: giữ số 50x, xếp theo giờ dự kiến của số đó; báo app; nhãn sang màn bác sĩ
+    public async Task Reception_assigns_specialty_and_checks_in_keeping_number()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var day = Day.AddDays(3);
+        var spec = await T.Specialty(s.Db);
+        var doctor = await T.Doctor(s.Db, spec, day, Session.Morning);
+        await T.Quota(s.Db, spec, day, Session.Morning, 20);
+        var p1 = await T.Patient(s.Db);
+        var p2 = await T.Patient(s.Db);
+        await s.Booking.Book(p1.Id, new BookRequest(null, day, Session.Morning, Note));
+        var a = await s.Booking.Book(p2.Id, new BookRequest(null, day, Session.Morning, Note)); // 502, dự kiến 07:40
+
+        s.Clock.Now = day.ToDateTime(new TimeOnly(7, 38));
+        var r = await s.Checkin.CheckinToSpecialty(a.Id, spec.Id);
+        Assert.Equal((502, spec.Name, day.ToDateTime(new TimeOnly(7, 40)), false, true, (string?)null),
+            (r.QueueNumber, r.SpecialtyName, r.PriorityAt, r.ArrivedLate, r.AssignedAtCounter, r.Warning));
+        Assert.Contains(s.Db.Notifications.Where(n => n.PatientId == p2.Id), n => n.Type == NotificationType.SpecialtyChanged);
+
+        var item = (await s.Queue.Snapshot(doctor.Id, day, Session.Morning)).Waiting.Single();
+        Assert.Equal((true, Note), (item.AssignedAtCounter, item.SymptomNote));
+    }
+
+    [Fact] // Đổi khoa khi chọn nhầm: mã lịch giữ nguyên, cấp số mới cuối dãy khoa đích
+    public async Task Reception_changes_wrong_specialty_with_new_number()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var day = Day.AddDays(4);
+        var wrong = await T.Specialty(s.Db);
+        var right = await T.Specialty(s.Db);
+        foreach (var sp in new[] { wrong, right }) { await T.Doctor(s.Db, sp, day, Session.Morning); await T.Quota(s.Db, sp, day, Session.Morning, 20); }
+        for (var i = 0; i < 2; i++) await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(right.Id, day, Session.Morning));
+        var p = await T.Patient(s.Db);
+        var a = await s.Booking.Book(p.Id, new BookRequest(wrong.Id, day, Session.Morning)); // số 1 khoa sai
+
+        s.Clock.Now = day.ToDateTime(new TimeOnly(7, 31));
+        var r = await s.Checkin.CheckinToSpecialty(a.Id, right.Id);
+        Assert.Equal((3, a.Code, right.Name, day.ToDateTime(new TimeOnly(7, 50))), (r.QueueNumber, r.AppointmentCode, r.SpecialtyName, r.ExpectedAt));
+        var n = s.Db.Notifications.Single(x => x.PatientId == p.Id && x.Type == NotificationType.SpecialtyChanged);
+        Assert.Contains($"từ khoa {wrong.Name} sang khoa {right.Name}", n.Body);
+    }
+
+    [Fact] // Khoa đích đã đầy: lịch chưa xác định khoa vẫn nhận (cảnh báo); đổi khoa nhầm thì từ chối. BR-01 ở khoa đích; khoa không có BS trực
+    public async Task Reception_checks_quota_duplicate_and_doctor_on_target()
+    {
+        var s = new Stack { Clock = { Now = At(6, 0) } };
+        var day = Day.AddDays(5);
+        var full = await T.Specialty(s.Db);
+        var other = await T.Specialty(s.Db);
+        var noDoctor = await T.Specialty(s.Db);
+        await T.Doctor(s.Db, full, day, Session.Morning); await T.Quota(s.Db, full, day, Session.Morning, 1);
+        await T.Doctor(s.Db, other, day, Session.Morning); await T.Quota(s.Db, other, day, Session.Morning, 20);
+        await T.Quota(s.Db, noDoctor, day, Session.Morning, 20);
+        await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(full.Id, day, Session.Morning)); // khoa "full" đủ 1/1
+
+        var p = await T.Patient(s.Db);
+        var und = await s.Booking.Book(p.Id, new BookRequest(null, day, Session.Morning, Note));
+        await Assert.ThrowsAsync<AppException>(() => s.Booking.Book(p.Id, new BookRequest(full.Id, day, Session.Morning))); // đầy → BN không tự đặt được
+        var wrong = await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(other.Id, day, Session.Morning));
+        s.Clock.Now = day.ToDateTime(new TimeOnly(7, 30));
+
+        var quota = await Assert.ThrowsAsync<AppException>(() => s.Checkin.CheckinToSpecialty(wrong.Id, full.Id));
+        Assert.Equal(ErrorCode.QuotaFull, quota.Code);
+        var nd = await Assert.ThrowsAsync<AppException>(() => s.Checkin.CheckinToSpecialty(und.Id, noDoctor.Id));
+        Assert.Equal(ErrorCode.NoDoctorOnDuty, nd.Code);
+
+        var ok = await s.Checkin.CheckinToSpecialty(und.Id, full.Id);
+        Assert.NotNull(ok.Warning);
+
+        var p2 = await T.Patient(s.Db);
+        await s.Booking.Book(p2.Id, new BookRequest(other.Id, day, Session.Morning));
+        var und2 = await s.Booking.Book(p2.Id, new BookRequest(null, day, Session.Morning, Note));
+        var dup = await Assert.ThrowsAsync<AppException>(() => s.Checkin.CheckinToSpecialty(und2.Id, other.Id));
+        Assert.Equal(ErrorCode.DuplicateBooking, dup.Code);
+    }
 }

@@ -16,6 +16,10 @@ public class ReceptionController(CheckinService checkin) : ControllerBase
     [HttpPost("checkin")]
     public Task<CheckinResult> Checkin(CheckinRequest req) => checkin.Checkin(req);
 
+    /// <summary>Chọn khoa (lịch chưa xác định khoa) hoặc đổi khoa (bệnh nhân chọn nhầm) rồi check-in luôn.</summary>
+    [HttpPost("appointments/{id:int}/checkin")]
+    public Task<CheckinResult> CheckinToSpecialty(int id, CheckinToSpecialtyRequest req) => checkin.CheckinToSpecialty(id, req.SpecialtyId);
+
     /// <summary>Lịch hẹn chờ check-in của buổi (mặc định buổi hiện tại).</summary>
     [HttpGet("pending")]
     public Task<List<PendingAppointmentDto>> Pending([FromQuery] DateOnly? date, [FromQuery] Session? session) => checkin.Pending(date, session);
