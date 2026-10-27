@@ -131,7 +131,9 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
             ? ExpectedTime(date, session, bookingNo, await DoctorsOnDuty(id, date, session), await settings.AvgExamMinutes())
             : ExpectedTime(date, session, bookingNo - UndeterminedNoBase, 1, await settings.AvgExamMinutes());
         var now = clock.Now;
-        return expected >= now ? expected : new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddMinutes(now.Second > 0 ? 1 : 0);
+        if (expected >= now) return expected;
+        var minute = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMinute, now.Kind);
+        return minute == now ? minute : minute.AddMinutes(1);
     }
 
     /// <summary>Giờ dự kiến = giờ bắt đầu buổi + (số − 1) ÷ số bác sĩ trực × thời gian khám TB (làm tròn xuống phút).</summary>

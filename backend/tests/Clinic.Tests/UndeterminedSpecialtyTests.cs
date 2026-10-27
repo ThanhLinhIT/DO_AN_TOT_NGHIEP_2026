@@ -141,6 +141,12 @@ public class UndeterminedSpecialtyTests
         s.Clock.Now = day.ToDateTime(new TimeOnly(7, 31));
         var r = await s.Checkin.CheckinToSpecialty(a.Id, right.Id);
         Assert.Equal((3, a.Code, right.Name, day.ToDateTime(new TimeOnly(7, 50))), (r.QueueNumber, r.AppointmentCode, r.SpecialtyName, r.ExpectedAt));
+
+        // Đổi khoa khi số mới đã qua giờ theo công thức (giờ hẹn = bây giờ, lệch mili-giây) → vẫn không tính trễ
+        var b = await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(wrong.Id, day, Session.Morning));
+        s.Clock.Now = day.ToDateTime(new TimeOnly(9, 0)).AddMilliseconds(400);
+        var late = await s.Checkin.CheckinToSpecialty(b.Id, right.Id);
+        Assert.Equal((4, day.ToDateTime(new TimeOnly(9, 1)), false), (late.QueueNumber, late.ExpectedAt, late.ArrivedLate));
         var n = s.Db.Notifications.Single(x => x.PatientId == p.Id && x.Type == NotificationType.SpecialtyChanged);
         Assert.Contains($"từ khoa {wrong.Name} sang khoa {right.Name}", n.Body);
     }

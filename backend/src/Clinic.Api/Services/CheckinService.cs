@@ -71,9 +71,11 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             if (appt.SpecialtyId is not int specialtyId || appt.Specialty == null)
                 throw new AppException(ErrorCode.SpecialtyRequired, "Lịch hẹn chưa xác định khoa — chọn khoa cho bệnh nhân rồi check-in");
 
-            // Trễ và đã vào N phút cuối buổi → không nhận; người đúng giờ có giờ dự kiến trong khoảng này vẫn được nhận
+            // Trễ và đã vào N phút cuối buổi → không nhận; người đúng giờ có giờ dự kiến trong khoảng này vẫn được nhận.
+            // Đổi khoa nhầm: bệnh nhân đang có mặt, số mới cấp ngay lúc này → không tính trễ
             var now = clock.Now;
-            var late = now > appt.ExpectedAt.AddMinutes(grace);
+            var renumbered = fromId != null && appt.SpecialtyId != fromId;
+            var late = !renumbered && now > appt.ExpectedAt.AddMinutes(grace);
             var end = sessionTime.EndOf(appt.Date, appt.Session);
             if (late && now >= end.AddMinutes(-cutoff))
                 throw new AppException(ErrorCode.LateCheckinClosed,
