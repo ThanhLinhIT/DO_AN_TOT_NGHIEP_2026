@@ -145,7 +145,7 @@ const SPECIALTY = {
   toBody: (d) => ({ name: d.name.trim(), description: d.description.trim() || null, isActive: !!d.isActive }),
   fields: [
     { key: 'name', label: 'Tên chuyên khoa', required: true, max: 100, placeholder: 'VD: Nội tổng quát' },
-    { key: 'description', label: 'Mô tả', type: 'textarea', max: 300, placeholder: 'Mô tả ngắn hiển thị trên ứng dụng' },
+    { key: 'description', label: 'Triệu chứng thường gặp', type: 'textarea', max: 300, placeholder: 'VD: Sốt, ho, đau bụng, mệt mỏi kéo dài — bệnh nhân đọc để chọn đúng khoa' },
   ],
   columns: [
     { key: 'name', label: 'Chuyên khoa', width: 220, sortable: true, render: (r) => <span className="font-medium">{r.name}</span> },
