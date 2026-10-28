@@ -611,6 +611,7 @@ class MessageView extends StatelessWidget {
 }
 
 /// Đang tải / lỗi (có nút thử lại) / có dữ liệu. Luôn trả về widget cuộn được để kéo-tải-lại hoạt động.
+/// Đã có dữ liệu mà lần tải lại lỗi (mất mạng, máy chủ tắt) → giữ dữ liệu cũ, thêm dải cảnh báo phía trên.
 class AsyncBody<T> extends StatelessWidget {
   const AsyncBody({super.key, required this.data, required this.error, required this.onRetry, required this.builder});
 
@@ -622,7 +623,15 @@ class AsyncBody<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = data;
-    if (d != null) return builder(d);
+    if (d != null) {
+      if (error == null) return builder(d);
+      return Column(
+        children: [
+          _StaleBanner(message: errorText(error!), onRetry: onRetry),
+          Expanded(child: builder(d)),
+        ],
+      );
+    }
     if (error != null) {
       return ListView(
         children: [
@@ -640,6 +649,41 @@ class AsyncBody<T> extends StatelessWidget {
       );
     }
     return const Center(child: CircularProgressIndicator());
+  }
+}
+
+/// Dải báo "đang xem dữ liệu cũ" khi làm mới thất bại.
+class _StaleBanner extends StatelessWidget {
+  const _StaleBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(13, 8, 6, 8),
+      decoration: BoxDecoration(color: AppColors.dangerTint, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 18, color: AppColors.danger),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              'Đang hiện dữ liệu cũ. $message',
+              style: const TextStyle(fontSize: 13.5, color: AppColors.danger, height: 1.4),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger, minimumSize: const Size(44, 44)),
+            child: const Text('Thử lại', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
   }
 }
 
