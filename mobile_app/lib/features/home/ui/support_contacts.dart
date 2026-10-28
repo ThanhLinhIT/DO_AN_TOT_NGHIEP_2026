@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -12,9 +13,14 @@ class SupportContacts extends StatelessWidget {
   static const hotlineText = '0397 492 890';
   static const email = 'support-lthealth@gmail.com';
 
-  Future<void> _open(BuildContext context, Uri uri) async {
+  /// Không có ứng dụng phù hợp (vd máy chưa cài ứng dụng email) → chép [fallback] vào bộ nhớ tạm để BN tự dán.
+  Future<void> _open(BuildContext context, Uri uri, String fallback) async {
     final ok = await launchUrl(uri).catchError((_) => false);
-    if (!ok && context.mounted) showToast(context, 'Không mở được ứng dụng trên máy này', tone: NoteTone.warning);
+    if (ok || !context.mounted) return;
+    await Clipboard.setData(ClipboardData(text: fallback));
+    if (context.mounted) {
+      showToast(context, 'Không mở được ứng dụng trên máy này. Đã sao chép $fallback', tone: NoteTone.warning);
+    }
   }
 
   @override
@@ -28,7 +34,7 @@ class SupportContacts extends StatelessWidget {
             color: AppColors.primary,
             title: 'Hotline $hotlineText',
             subtitle: 'Giờ hành chính, Thứ 2 – Thứ 7',
-            onTap: () => _open(context, Uri(scheme: 'tel', path: hotline)),
+            onTap: () => _open(context, Uri(scheme: 'tel', path: hotline), hotlineText),
           ),
           const Divider(height: 1, color: AppColors.border),
           _ContactRow(
@@ -36,7 +42,7 @@ class SupportContacts extends StatelessWidget {
             color: AppColors.success,
             title: email,
             subtitle: 'Góp ý, báo lỗi ứng dụng',
-            onTap: () => _open(context, Uri(scheme: 'mailto', path: email)),
+            onTap: () => _open(context, Uri(scheme: 'mailto', path: email), email),
           ),
         ],
       ),
