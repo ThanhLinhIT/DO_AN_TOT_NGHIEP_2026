@@ -284,6 +284,7 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.color,
     this.borderColor,
+    this.outlined = false,
   });
 
   final Widget child;
@@ -292,16 +293,30 @@ class AppCard extends StatelessWidget {
   final Color? color;
   final Color? borderColor;
 
+  /// Thẻ trong danh sách dài (Lịch hẹn, Lịch sử): viền đậm + bóng nhẹ để tách khỏi nền xám.
+  final bool outlined;
+
   @override
   Widget build(BuildContext context) {
-    return Material(
+    final side =
+        outlined
+            ? BorderSide(color: borderColor ?? AppColors.borderStrong, width: 1.5)
+            : borderColor == null
+            ? BorderSide.none
+            : BorderSide(color: borderColor!, width: 1.2);
+    final card = Material(
       color: color ?? Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: borderColor == null ? BorderSide.none : BorderSide(color: borderColor!, width: 1.2),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: side),
       clipBehavior: Clip.antiAlias,
       child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+    );
+    if (!outlined) return card;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: Color(0x0F0F1E33), blurRadius: 6, offset: Offset(0, 2))],
+      ),
+      child: card,
     );
   }
 }

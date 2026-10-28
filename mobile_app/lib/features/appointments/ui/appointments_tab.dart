@@ -313,6 +313,7 @@ class AppointmentCard extends StatelessWidget {
     ];
 
     return AppCard(
+      outlined: true,
       onTap: a.isUpcoming ? onQr : (visitDone ? onResult : null),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
