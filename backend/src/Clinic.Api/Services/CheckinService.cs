@@ -69,7 +69,8 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             string? warn = null;
             if (toSpecialtyId is int to && to != appt.SpecialtyId) warn = await MoveToSpecialty(appt, to);
             if (appt.SpecialtyId is not int specialtyId || appt.Specialty == null)
-                throw new AppException(ErrorCode.SpecialtyRequired, "Lịch hẹn chưa xác định khoa — chọn khoa cho bệnh nhân rồi check-in");
+                throw new AppException(ErrorCode.SpecialtyRequired, "Lịch hẹn chưa xác định khoa — chọn khoa cho bệnh nhân rồi check-in",
+                    data: new { appointmentId = appt.Id, code = appt.Code });
 
             // Trễ và đã vào N phút cuối buổi → không nhận; người đúng giờ có giờ dự kiến trong khoảng này vẫn được nhận.
             // Đổi khoa nhầm: bệnh nhân đang có mặt, số mới cấp ngay lúc này → không tính trễ
@@ -117,11 +118,53 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         await notify.PushVisitChanged(visit.PatientId, visit.Id, visit.Status);
         await queue.AfterQueueChanged(visit.DoctorId, visit.Date, visit.Session);
 
+        return await ToResult(visit, reason, warning);
+    }
+
+    /// <summary>Phiếu số thứ tự của một lượt khám (cần Appointment.Specialty, Patient, Doctor đã nạp).</summary>
+    private async Task<CheckinResult> ToResult(Visit visit, string reason, string? warning)
+    {
+        var a = visit.Appointment;
         var d = visit.Doctor;
         var p = visit.Patient;
+        var ahead = await queue.AheadOf(visit);
+        DateTime? estimated = ahead is { } n ? clock.Now.AddMinutes(n * await settings.AvgExamMinutes()) : null;
         return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, a.Specialty!.Name,
-            p.FullName, VisitMapper.Age(p, today), p.Gender, p.AllergyNote, a.Code, reason,
-            p.Id, PatientRecordService.CodeOf(p.Id), a.ExpectedAt, visit.QueuedAt, visit.ArrivedLate, a.AssignedAtCounter, warning);
+            p.FullName, VisitMapper.Age(p, clock.Today), p.Gender, p.AllergyNote, a.Code, reason,
+            p.Id, PatientRecordService.CodeOf(p.Id), a.ExpectedAt, visit.QueuedAt, visit.ArrivedLate, a.AssignedAtCounter, warning,
+            d.Room, visit.Status, visit.CheckedInAt, ahead, estimated, visit.IsPriority, visit.PriorityReason);
+    }
+
+    /// <summary>
+    /// Các lượt đã check-in của buổi (mọi quầy), mới nhất trước — tab "Đã check-in" và in lại phiếu.
+    /// Mặc định buổi hiện tại; ngoài giờ → buổi gần nhất hôm nay có lượt khám.
+    /// </summary>
+    public async Task<List<CheckinResult>> CheckedIn(DateOnly? date, Session? session)
+    {
+        var d = date ?? clock.Today;
+        var s = session ?? sessionTime.CurrentSession()
+            ?? await db.Visits.Where(v => v.Date == d).OrderByDescending(v => v.Session).Select(v => (Session?)v.Session).FirstOrDefaultAsync();
+        if (s == null) return [];
+        var visits = await db.Visits.AsNoTracking()
+            .Include(v => v.Appointment).ThenInclude(a => a.Specialty)
+            .Include(v => v.Patient).Include(v => v.Doctor)
+            .Where(v => v.Date == d && v.Session == s)
+            .OrderByDescending(v => v.CheckedInAt).ThenByDescending(v => v.Id)
+            .ToListAsync();
+        var list = new List<CheckinResult>(visits.Count);
+        foreach (var v in visits) list.Add(await ToResult(v, "", null));
+        return list;
+    }
+
+    /// <summary>Đánh dấu / bỏ ưu tiên rồi trả phiếu mới (thứ tự, số người phía trước thay đổi).</summary>
+    public async Task<CheckinResult> SetPriority(int visitId, string? reason)
+    {
+        await queue.SetPriority(visitId, reason);
+        var v = await db.Visits.AsNoTracking()
+            .Include(x => x.Appointment).ThenInclude(a => a.Specialty)
+            .Include(x => x.Patient).Include(x => x.Doctor)
+            .FirstAsync(x => x.Id == visitId);
+        return await ToResult(v, "", null);
     }
 
     /// <summary>
@@ -180,8 +223,12 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             .OrderBy(a => a.SpecialtyId).ThenBy(a => a.BookingNo)
             .ToListAsync();
         var today = clock.Today;
+        var now = clock.Now;
+        var grace = await settings.LateGraceMinutes();
+        // Cùng quy tắc với Admit: trễ và đã vào N phút cuối buổi → quầy không nhận
+        var closeFrom = sessionTime.EndOf(d, s.Value).AddMinutes(-await settings.LateCheckinCutoffMinutes());
         return rows.Select(a => new PendingAppointmentDto(a.Id, a.Code, a.Patient.FullName, a.Patient.User.Phone, a.SpecialtyId, BookingService.SpecialtyNameOf(a), a.Date, a.Session,
             a.PatientId, PatientRecordService.CodeOf(a.PatientId), VisitMapper.Age(a.Patient, today), a.Patient.Gender, a.BookingNo, a.ExpectedAt,
-            a.SymptomNote)).ToList();
+            a.SymptomNote, now > a.ExpectedAt.AddMinutes(grace) && now >= closeFrom)).ToList();
     }
 }

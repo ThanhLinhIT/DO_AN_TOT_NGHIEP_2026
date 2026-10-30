@@ -30,6 +30,8 @@ public class Appointment
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? CheckedInAt { get; set; }
     public DateTime? CancelledAt { get; set; }
+    /// <summary>Lý do khi quầy tiếp nhận hủy hộ (bệnh nhân gọi điện báo); null = bệnh nhân tự hủy trên app.</summary>
+    public string? CancelReason { get; set; }
     public DateTime? ExpiredAt { get; set; }
     /// <summary>Đã đẩy tin nhắc giờ có mặt (ArrivalReminderJob) — mỗi lịch nhắc một lần.</summary>
     public bool ArrivalReminded { get; set; }
@@ -70,6 +72,12 @@ public class Visit
     public DateTime? ClsOrderedAt { get; set; }
     /// <summary>Đã gửi thông báo "Sắp đến lượt" (gửi đúng một lần — FR-BN-11).</summary>
     public bool NearTurnNotified { get; set; }
+    /// <summary>
+    /// Đối tượng ưu tiên theo Luật Khám bệnh, chữa bệnh (trẻ dưới 6 tuổi, người từ đủ 75 tuổi, người khuyết tật nặng,
+    /// phụ nữ có thai, người có công) — lễ tân đánh dấu; xếp trước mọi người không ưu tiên, trong nhóm vẫn theo mốc QueuedAt.
+    /// </summary>
+    public bool IsPriority { get; set; }
+    public string? PriorityReason { get; set; }
 
     public ExamRecord? Exam { get; set; }
     public ICollection<ClsOrder> ClsOrders { get; set; } = new List<ClsOrder>();

@@ -28,6 +28,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             .Where(v => v.DoctorId == doctorId && v.Date == day && v.Session == ses).InQueueOrder().ToListAsync();
         var onLeave = ses != null && await db.Shifts.AnyAsync(s => s.DoctorId == doctorId && s.Date == day && s.Session == ses && s.IsOnLeave);
         var today = clock.Today;
+        var ended = ses is { } se && sessionTime.HasEnded(day, se);
 
         return new DoctorQueueDto(
             doctor.Id, doctor.Code, doctor.FullName, doctor.Specialty.Name, day, ses, onLeave,
@@ -36,7 +37,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             visits.Where(v => v.Status == VisitStatus.Waiting).Select(v => VisitMapper.ToItem(v, today)).ToList(),
             visits.Where(v => v.Status == VisitStatus.WaitingCls).OrderBy(v => v.ClsOrderedAt).Select(v => VisitMapper.ToItem(v, today)).ToList(),
             visits.Where(v => v.Status is VisitStatus.Done or VisitStatus.Skipped).OrderByDescending(v => v.CompletedAt ?? v.QueuedAt).Select(v => VisitMapper.ToItem(v, today)).ToList(),
-            await settings.NearTurnThreshold(), await settings.AbsentLimit());
+            await settings.NearTurnThreshold(), await settings.AbsentLimit(), doctor.Room, ended);
     }
 
     private async Task<Session?> LatestSessionWithVisits(int doctorId, DateOnly day)
@@ -128,7 +129,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
     /// <summary>Gọi bệnh nhân tiếp theo (BR-09: chỉ khi không có lượt Đã gọi/Đang khám).</summary>
     public async Task<DoctorQueueDto> CallNext(int doctorId)
     {
-        var (date, session) = CurrentSlot();
+        var (date, session) = await ServingSlot(doctorId);
         var v = await Tx.Serializable(db, async () =>
         {
             // Chỉ xét buổi hiện tại — lượt bỏ dở của buổi trước (không ai đóng) không được chặn hàng đợi hôm nay
@@ -333,11 +334,58 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
     // Helpers
     // =====================================================================
 
-    /// <summary>Ngày + buổi hiện tại; ngoài giờ làm việc → lỗi rõ ràng để bác sĩ biết.</summary>
-    public (DateOnly date, Session session) CurrentSlot()
+    /// <summary>
+    /// Buổi bác sĩ đang phục vụ: buổi hiện tại; hết giờ buổi mà hàng đợi hôm nay của bác sĩ vẫn còn người đã check-in
+    /// (đang chờ / đã gọi / đang khám) thì khám nốt buổi đó — quầy đã ngừng check-in nên không ai vào thêm.
+    /// Không còn ai → lỗi "Ngoài giờ khám".
+    /// </summary>
+    public async Task<(DateOnly date, Session session)> ServingSlot(int doctorId)
     {
-        var s = sessionTime.CurrentSession() ?? throw new AppException(ErrorCode.InvalidState, "Ngoài giờ khám (sáng 07:30–11:30, chiều 13:30–17:00)");
-        return (clock.Today, s);
+        var today = clock.Today;
+        if (sessionTime.CurrentSession() is { } s) return (today, s);
+        var open = await db.Visits
+            .Where(v => v.DoctorId == doctorId && v.Date == today
+                        && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.Called || v.Status == VisitStatus.Examining))
+            .OrderByDescending(v => v.Session).Select(v => (Session?)v.Session).FirstOrDefaultAsync();
+        if (open is { } o && sessionTime.HasEnded(today, o)) return (today, o);
+        var m = sessionTime.Window(Session.Morning);
+        var a = sessionTime.Window(Session.Afternoon);
+        throw new AppException(ErrorCode.InvalidState,
+            $"Ngoài giờ khám (sáng {m.Start:HH:mm}–{m.End:HH:mm}, chiều {a.Start:HH:mm}–{a.End:HH:mm}) và không còn bệnh nhân chờ trong buổi vừa qua");
+    }
+
+    /// <summary>Số người phía trước một lượt đang chờ (cộng 1 nếu đang có người "Đã gọi") — như app bệnh nhân hiển thị.</summary>
+    public async Task<int?> AheadOf(Visit v)
+    {
+        if (v.Status != VisitStatus.Waiting) return null;
+        var ids = await db.Visits
+            .Where(x => x.DoctorId == v.DoctorId && x.Date == v.Date && x.Session == v.Session && x.Status == VisitStatus.Waiting)
+            .InQueueOrder().Select(x => x.Id).ToListAsync();
+        var called = await db.Visits.AnyAsync(x => x.DoctorId == v.DoctorId && x.Date == v.Date && x.Session == v.Session && x.Status == VisitStatus.Called);
+        var idx = ids.IndexOf(v.Id);
+        return (idx < 0 ? ids.Count : idx) + (called ? 1 : 0);
+    }
+
+    // =====================================================================
+    // Đối tượng ưu tiên (Luật Khám bệnh, chữa bệnh) — lễ tân đánh dấu sau check-in
+    // =====================================================================
+
+    /// <summary>
+    /// Đánh dấu (hoặc bỏ) ưu tiên cho lượt đang chờ: xếp trước mọi người không ưu tiên của bác sĩ đó.
+    /// Chỉ áp dụng khi lượt còn "Đang chờ" (đã gọi / đang khám thì không còn ý nghĩa).
+    /// </summary>
+    public async Task<Visit> SetPriority(int visitId, string? reason)
+    {
+        var v = await db.Visits.Include(x => x.Doctor).FirstOrDefaultAsync(x => x.Id == visitId) ?? throw AppException.NotFound("lượt khám");
+        if (v.Date != clock.Today || v.Status != VisitStatus.Waiting)
+            throw new AppException(ErrorCode.PriorityInvalid, "Chỉ đánh dấu ưu tiên được cho bệnh nhân đang chờ khám trong hôm nay");
+        var r = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        v.IsPriority = r != null;
+        v.PriorityReason = r;
+        await db.SaveChangesAsync();
+        await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
+        await AfterQueueChanged(v.DoctorId, v.Date, v.Session);
+        return v;
     }
 
     /// <summary>Lượt khám thuộc đúng bác sĩ đang đăng nhập (FR-BS-02: bác sĩ A không thao tác được hàng đợi bác sĩ B).</summary>

@@ -204,6 +204,25 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
         return await Get(patientId, id);
     }
 
+    /// <summary>
+    /// Quầy tiếp nhận hủy hộ lịch "Đã đặt lịch" (bệnh nhân gọi điện báo không đến). Ghi lý do, báo cho bệnh nhân,
+    /// người có số lớn hơn bớt một người phía trước. Lịch đã check-in thì không hủy ở đây.
+    /// </summary>
+    public async Task CancelByStaff(int id, string reason)
+    {
+        var appt = await db.Appointments.Include(a => a.Specialty).FirstOrDefaultAsync(a => a.Id == id) ?? throw AppException.NotFound("lịch hẹn");
+        if (appt.Status != AppointmentStatus.Booked)
+            throw new AppException(ErrorCode.InvalidState, "Chỉ hủy được lịch hẹn đang ở trạng thái Đã đặt lịch (chưa check-in)");
+        appt.Status = AppointmentStatus.Cancelled;
+        appt.CancelledAt = clock.Now;
+        appt.CancelReason = reason.Trim();
+        await db.SaveChangesAsync();
+        await notify.Send(appt.PatientId, NotificationType.AppointmentCancelled, "Lịch hẹn của bạn đã được hủy",
+            $"Quầy tiếp nhận đã hủy lịch {appt.Code} ({SpecialtyNameOf(appt)}, buổi {sessionTime.Label(appt.Session).ToLower()} {appt.Date:dd/MM/yyyy}). Lý do: {appt.CancelReason}",
+            appointmentId: appt.Id);
+        await notify.PushBookingQueueChanged(appt.SpecialtyId, appt.Date, appt.Session);
+    }
+
     private IQueryable<Appointment> Query() => db.Appointments.AsNoTracking().Include(a => a.Specialty).Include(a => a.Visit).ThenInclude(v => v!.Doctor);
 
     /// <summary>Số phút nên có mặt trước giờ dự kiến và số phút cho phép trễ (cấu hình).</summary>

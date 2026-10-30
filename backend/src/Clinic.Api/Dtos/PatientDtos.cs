@@ -57,3 +57,6 @@ public record PatientVisitDto(
 
 /// <summary>Token FCM của thiết bị bệnh nhân (đăng ký nhận thông báo đẩy).</summary>
 public record PushTokenRequest([Required(ErrorMessage = "Thiếu token thiết bị"), MaxLength(300, ErrorMessage = "Token thiết bị không hợp lệ")] string Token);
+
+/// <summary>Mật khẩu tạm do quầy đặt lại cho bệnh nhân quên mật khẩu — chỉ trả một lần để đọc / in cho bệnh nhân.</summary>
+public record ResetPasswordResult(string Password);

@@ -40,4 +40,4 @@ public record ShiftDoctorDto(int DoctorId, string Code, string FullName, bool Is
 public record SaveShiftCellRequest(
     [Required] int SpecialtyId, [Required] DateOnly Date, [Required] Session Session,
     [Required] List<int> DoctorIds,
-    [Range(1, 1000, ErrorMessage = "Ngưỡng phải từ 1 đến 1000")] int MaxBookings);
+    [Range(1, 499, ErrorMessage = "Ngưỡng phải từ 1 đến 499 (số từ 501 dành cho lịch chưa xác định khoa)")] int MaxBookings);

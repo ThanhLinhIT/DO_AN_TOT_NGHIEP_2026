@@ -99,6 +99,7 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             e.Property(x => x.Code).HasMaxLength(20).IsRequired();
             e.Property(x => x.QrToken).HasMaxLength(64).IsRequired();
             e.Property(x => x.SymptomNote).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(300);
             e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("UX_Appointments_Code");
             e.HasIndex(x => x.QrToken).IsUnique().HasDatabaseName("UX_Appointments_QrToken");
             e.HasIndex(x => new { x.SpecialtyId, x.Date, x.Session, x.Status }).HasDatabaseName("IX_Appointments_Slot");
@@ -120,6 +121,7 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
         b.Entity<Visit>(e =>
         {
             e.Property(x => x.ClsSlipNo).HasMaxLength(20);
+            e.Property(x => x.PriorityReason).HasMaxLength(100);
             e.HasIndex(x => x.AppointmentId).IsUnique().HasDatabaseName("UX_Visits_Appointment");
             // BR-06: số thứ tự = số đặt lịch (duy nhất theo chuyên khoa-buổi ở UX_Appointments_Slot_BookingNo), không còn dãy riêng từng bác sĩ
             // BR-09: mỗi bác sĩ tối đa một lượt "Đã gọi" hoặc "Đang khám" tại một thời điểm

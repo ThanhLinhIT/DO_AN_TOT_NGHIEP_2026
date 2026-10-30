@@ -31,6 +31,7 @@ public static class ErrorCode
     public const string NoDoctorOnDuty = "NO_DOCTOR_ON_DUTY";
     public const string LateCheckinClosed = "LATE_CHECKIN_CLOSED";
     public const string SpecialtyRequired = "SPECIALTY_REQUIRED";
+    public const string PriorityInvalid = "PRIORITY_INVALID";
 
     // Hàng đợi / khám
     public const string AlreadyCalling = "ALREADY_CALLING";
@@ -50,11 +51,13 @@ public static class ErrorCode
 /// <summary>
 /// Lỗi nghiệp vụ có mã. Service ném ra, <see cref="ErrorHandlingMiddleware"/> đổi thành JSON { code, message }.
 /// Mặc định HTTP 400; NotFound → 404, Forbidden → 403, Conflict → 409.
+/// <c>Data</c> (tùy chọn) đi kèm trong JSON để client xử lý tiếp, ví dụ id lịch hẹn cần chọn khoa.
 /// </summary>
-public class AppException(string code, string message, int statusCode = 400) : Exception(message)
+public class AppException(string code, string message, int statusCode = 400, object? data = null) : Exception(message)
 {
     public string Code { get; } = code;
     public int StatusCode { get; } = statusCode;
+    public new object? Data { get; } = data;
 
     public static AppException NotFound(string what) => new(ErrorCode.NotFound, $"Không tìm thấy {what}", 404);
     public static AppException Forbidden(string message = "Bạn không có quyền thực hiện thao tác này") => new(ErrorCode.Forbidden, message, 403);

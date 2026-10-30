@@ -8,6 +8,8 @@ public class ClinicOptions
 {
     public const string SectionName = "Clinic";
 
+    /// <summary>Tên cơ sở in trên phiếu số thứ tự, phiếu khám.</summary>
+    public string Name { get; set; } = "Phòng khám đa khoa";
     public Dictionary<string, SessionWindow> Sessions { get; set; } = new();
     /// <summary>
     /// Thư mục file KQ CLS của phiên bản cũ (lưu trên đĩa). File mới lưu trong CSDL; thư mục này chỉ được đọc
