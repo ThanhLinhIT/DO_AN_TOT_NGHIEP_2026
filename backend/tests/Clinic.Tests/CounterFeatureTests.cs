@@ -73,6 +73,24 @@ public class CounterFeatureTests
         Assert.All(list, x => Assert.Equal(VisitStatus.Waiting, x.Status));
     }
 
+    [Fact] // A4: số người phía trước trong danh sách đã check-in tính riêng theo hàng từng bác sĩ, khớp với app bệnh nhân
+    public async Task Checked_in_list_counts_people_ahead_per_doctor()
+    {
+        var day = Day.AddDays(7);
+        var (s, doctor, a) = await Setup(5, day);
+        await T.Doctor(s.Db, doctor.Specialty, day, Session.Morning);
+        s.Clock.Now = day.ToDateTime(new TimeOnly(7, 31));
+        foreach (var x in a) await s.Checkin.Checkin(new CheckinRequest(x.QrToken, null));
+        await s.Queue.CallNext(doctor.Id); // bác sĩ này đang có người "Đã gọi" → người chờ của bác sĩ này cộng thêm 1
+
+        var list = await s.Checkin.CheckedIn(day, Session.Morning);
+        var waiting = list.Where(x => x.Status == VisitStatus.Waiting).ToList();
+        Assert.Equal(4, waiting.Count);
+        foreach (var x in waiting)
+            Assert.Equal((await s.Patient.Current(x.PatientId))!.PeopleAhead, x.Ahead);
+        Assert.All(list.Where(x => x.Status != VisitStatus.Waiting), x => Assert.Null(x.Ahead));
+    }
+
     [Fact] // A2: lịch đã quá giờ hẹn và đã vào khoảng ngừng nhận cuối buổi → cờ LateClosed (khớp với lỗi khi check-in)
     public async Task Pending_flags_late_appointments_that_counter_will_refuse()
     {
@@ -139,6 +157,31 @@ public class CounterFeatureTests
         await s.Checkin.Checkin(new CheckinRequest(a[1].QrToken, null));
         var ex = await Assert.ThrowsAsync<AppException>(() => s.Booking.CancelByStaff(a[1].Id, "Nhầm"));
         Assert.Equal(ErrorCode.InvalidState, ex.Code);
+    }
+
+    [Fact] // W3: quầy hủy hộ đúng lúc quầy khác check-in cùng lịch → chỉ một bên thắng, không có lịch "Đã hủy" mà vẫn có lượt khám
+    public async Task Staff_cancel_racing_checkin_keeps_appointment_and_visit_consistent()
+    {
+        var day = Day.AddDays(6);
+        var (s, _, a) = await Setup(10, day);
+
+        // Mỗi thao tác một Stack (một DbContext) như hai quầy riêng; bên thua nhận lỗi nghiệp vụ (đã check-in / đã hủy)
+        Task Counter(Func<Stack, Task> act) => Task.Run(async () =>
+        {
+            var st = new Stack { Clock = { Now = day.ToDateTime(new TimeOnly(7, 31)) } };
+            try { await act(st); } catch (AppException) { }
+        });
+        await Task.WhenAll(a.SelectMany(x => new[]
+        {
+            Counter(st => st.Checkin.Checkin(new CheckinRequest(x.QrToken, null))),
+            Counter(st => st.Booking.CancelByStaff(x.Id, "Bệnh nhân gọi điện báo bận")),
+        }));
+
+        var ids = a.Select(x => x.Id).ToList();
+        var rows = await s.Db.Appointments.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Status, HasVisit = x.Visit != null }).ToListAsync();
+        Assert.All(rows, r => Assert.Equal(r.Status == AppointmentStatus.CheckedIn, r.HasVisit));
+        Assert.All(rows, r => Assert.Contains(r.Status, new[] { AppointmentStatus.CheckedIn, AppointmentStatus.Cancelled }));
     }
 
     [Fact] // M1: mật khẩu tạm đúng quy tắc mật khẩu bệnh nhân và đăng nhập được

@@ -354,16 +354,22 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             $"Ngoài giờ khám (sáng {m.Start:HH:mm}–{m.End:HH:mm}, chiều {a.Start:HH:mm}–{a.End:HH:mm}) và không còn bệnh nhân chờ trong buổi vừa qua");
     }
 
-    /// <summary>Số người phía trước một lượt đang chờ (cộng 1 nếu đang có người "Đã gọi") — như app bệnh nhân hiển thị.</summary>
-    public async Task<int?> AheadOf(Visit v)
+    /// <summary>
+    /// Số người phía trước của từng lượt đang chờ trong buổi (visitId → số người), tính trong hàng của bác sĩ được phân,
+    /// cộng 1 nếu bác sĩ đó đang có người "Đã gọi" — như app bệnh nhân hiển thị. Lượt không còn chờ không có trong kết quả.
+    /// Hai truy vấn cho cả buổi, dùng được cho danh sách dài; <paramref name="doctorId"/> giới hạn trong một bác sĩ.
+    /// </summary>
+    public async Task<Dictionary<int, int>> AheadInSession(DateOnly date, Session session, int? doctorId = null)
     {
-        if (v.Status != VisitStatus.Waiting) return null;
-        var ids = await db.Visits
-            .Where(x => x.DoctorId == v.DoctorId && x.Date == v.Date && x.Session == v.Session && x.Status == VisitStatus.Waiting)
-            .InQueueOrder().Select(x => x.Id).ToListAsync();
-        var called = await db.Visits.AnyAsync(x => x.DoctorId == v.DoctorId && x.Date == v.Date && x.Session == v.Session && x.Status == VisitStatus.Called);
-        var idx = ids.IndexOf(v.Id);
-        return (idx < 0 ? ids.Count : idx) + (called ? 1 : 0);
+        var inSession = db.Visits.Where(x => x.Date == date && x.Session == session && (doctorId == null || x.DoctorId == doctorId));
+        var waiting = await inSession.Where(x => x.Status == VisitStatus.Waiting)
+            .InQueueOrder().Select(x => new { x.Id, x.DoctorId }).ToListAsync();
+        var calling = (await inSession.Where(x => x.Status == VisitStatus.Called).Select(x => x.DoctorId).ToListAsync()).ToHashSet();
+
+        // GroupBy giữ nguyên thứ tự hàng đợi trong từng nhóm → vị trí trong nhóm = số người chờ phía trước
+        return waiting.GroupBy(x => x.DoctorId)
+            .SelectMany(g => g.Select((x, index) => (x.Id, Ahead: index + (calling.Contains(g.Key) ? 1 : 0))))
+            .ToDictionary(x => x.Id, x => x.Ahead);
     }
 
     // =====================================================================

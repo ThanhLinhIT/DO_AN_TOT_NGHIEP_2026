@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using Clinic.Api.Common;
 using Clinic.Api.Data;
@@ -193,12 +194,8 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
     /// <summary>FR-BN-08: chỉ hủy khi còn "Đã đặt lịch"; mã QR mất hiệu lực.</summary>
     public async Task<AppointmentDto> Cancel(int patientId, int id)
     {
-        var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == id && a.PatientId == patientId) ?? throw AppException.NotFound("lịch hẹn");
-        if (appt.Status != AppointmentStatus.Booked)
-            throw new AppException(ErrorCode.InvalidState, "Chỉ hủy được lịch hẹn đang ở trạng thái Đã đặt lịch");
-        appt.Status = AppointmentStatus.Cancelled;
-        appt.CancelledAt = clock.Now;
-        await db.SaveChangesAsync();
+        var appt = await CancelBooked(a => a.Id == id && a.PatientId == patientId,
+            "Chỉ hủy được lịch hẹn đang ở trạng thái Đã đặt lịch");
         // Người có số lớn hơn bớt một người phía trước
         await notify.PushBookingQueueChanged(appt.SpecialtyId, appt.Date, appt.Session);
         return await Get(patientId, id);
@@ -210,18 +207,32 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
     /// </summary>
     public async Task CancelByStaff(int id, string reason)
     {
-        var appt = await db.Appointments.Include(a => a.Specialty).FirstOrDefaultAsync(a => a.Id == id) ?? throw AppException.NotFound("lịch hẹn");
-        if (appt.Status != AppointmentStatus.Booked)
-            throw new AppException(ErrorCode.InvalidState, "Chỉ hủy được lịch hẹn đang ở trạng thái Đã đặt lịch (chưa check-in)");
-        appt.Status = AppointmentStatus.Cancelled;
-        appt.CancelledAt = clock.Now;
-        appt.CancelReason = reason.Trim();
-        await db.SaveChangesAsync();
+        var appt = await CancelBooked(a => a.Id == id,
+            "Chỉ hủy được lịch hẹn đang ở trạng thái Đã đặt lịch (chưa check-in)", reason.Trim());
         await notify.Send(appt.PatientId, NotificationType.AppointmentCancelled, "Lịch hẹn của bạn đã được hủy",
             $"Quầy tiếp nhận đã hủy lịch {appt.Code} ({SpecialtyNameOf(appt)}, buổi {sessionTime.Label(appt.Session).ToLower()} {appt.Date:dd/MM/yyyy}). Lý do: {appt.CancelReason}",
             appointmentId: appt.Id);
         await notify.PushBookingQueueChanged(appt.SpecialtyId, appt.Date, appt.Session);
     }
+
+    /// <summary>
+    /// Kiểm tra còn "Đã đặt lịch" rồi chuyển sang "Đã hủy" trong cùng một transaction Serializable. Check-in
+    /// (<see cref="CheckinService"/>) cũng đọc-rồi-ghi lịch hẹn trong Serializable, nên hủy và check-in cùng lúc
+    /// không ghi đè nhau: bên đến sau thấy trạng thái mới và nhận lỗi; deadlock giữa hai bên được Tx tự thử lại.
+    /// </summary>
+    /// <param name="reason">Lý do khi quầy hủy hộ; null = bệnh nhân tự hủy.</param>
+    private Task<Appointment> CancelBooked(Expression<Func<Appointment, bool>> find, string notBookedMessage, string? reason = null)
+        => Tx.Serializable(db, async () =>
+        {
+            var appt = await db.Appointments.Include(a => a.Specialty).FirstOrDefaultAsync(find) ?? throw AppException.NotFound("lịch hẹn");
+            if (appt.Status != AppointmentStatus.Booked)
+                throw new AppException(ErrorCode.InvalidState, notBookedMessage);
+            appt.Status = AppointmentStatus.Cancelled;
+            appt.CancelledAt = clock.Now;
+            appt.CancelReason = reason;
+            await db.SaveChangesAsync();
+            return appt;
+        });
 
     private IQueryable<Appointment> Query() => db.Appointments.AsNoTracking().Include(a => a.Specialty).Include(a => a.Visit).ThenInclude(v => v!.Doctor);
 
