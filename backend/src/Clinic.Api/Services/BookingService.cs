@@ -84,6 +84,14 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
                 ? "Bạn đang có một lịch hẹn chưa xác định khoa chưa check-in"
                 : "Bạn đang có một lịch hẹn chưa check-in ở chuyên khoa này");
 
+        // E6: mỗi buổi chỉ một lịch còn hiệu lực — hai khoa cùng buổi thì bệnh nhân nằm hai hàng, có thể bị gọi hai phòng cùng lúc
+        var sameSession = await ShiftService.Occupying(db.Appointments).Include(a => a.Specialty)
+            .FirstOrDefaultAsync(a => a.PatientId == patientId && a.Date == req.Date && a.Session == req.Session);
+        if (sameSession != null)
+            throw new AppException(ErrorCode.DuplicateBooking,
+                $"Bạn đã có lịch khám {SpecialtyNameOf(sameSession)} buổi {sessionTime.Label(req.Session).ToLower()} {req.Date:dd/MM}. " +
+                "Mỗi buổi chỉ đặt được một khoa, vui lòng chọn buổi khác");
+
         // BR-02: không vượt ngưỡng ước lượng — đếm và ghi trong cùng transaction
         var occupied = await ShiftService.Occupying(db.Appointments)
             .CountAsync(a => a.SpecialtyId == req.SpecialtyId && a.Date == req.Date && a.Session == req.Session);

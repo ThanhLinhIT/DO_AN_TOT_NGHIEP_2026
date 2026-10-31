@@ -161,12 +161,16 @@ public class UndeterminedSpecialtyTests
         var noDoctor = await T.Specialty(s.Db);
         await T.Doctor(s.Db, full, day, Session.Morning); await T.Quota(s.Db, full, day, Session.Morning, 1);
         await T.Doctor(s.Db, other, day, Session.Morning); await T.Quota(s.Db, other, day, Session.Morning, 20);
+        var nextDay = day.AddDays(1); // BN thứ hai đặt khoa "other" ở ngày khác (cùng buổi sẽ bị chặn bởi E6)
+        await T.Doctor(s.Db, other, nextDay, Session.Morning); await T.Quota(s.Db, other, nextDay, Session.Morning, 20);
         await T.Quota(s.Db, noDoctor, day, Session.Morning, 20);
         await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(full.Id, day, Session.Morning)); // khoa "full" đủ 1/1
 
         var p = await T.Patient(s.Db);
         var und = await s.Booking.Book(p.Id, new BookRequest(null, day, Session.Morning, Note));
-        await Assert.ThrowsAsync<AppException>(() => s.Booking.Book(p.Id, new BookRequest(full.Id, day, Session.Morning))); // đầy → BN không tự đặt được
+        var latecomer = await T.Patient(s.Db);
+        var selfBook = await Assert.ThrowsAsync<AppException>(() => s.Booking.Book(latecomer.Id, new BookRequest(full.Id, day, Session.Morning)));
+        Assert.Equal(ErrorCode.QuotaFull, selfBook.Code); // đầy → BN không tự đặt được
         var wrong = await s.Booking.Book((await T.Patient(s.Db)).Id, new BookRequest(other.Id, day, Session.Morning));
         s.Clock.Now = day.ToDateTime(new TimeOnly(7, 30));
 
@@ -183,7 +187,7 @@ public class UndeterminedSpecialtyTests
         Assert.NotNull(ok.Warning);
 
         var p2 = await T.Patient(s.Db);
-        await s.Booking.Book(p2.Id, new BookRequest(other.Id, day, Session.Morning));
+        await s.Booking.Book(p2.Id, new BookRequest(other.Id, nextDay, Session.Morning));
         var und2 = await s.Booking.Book(p2.Id, new BookRequest(null, day, Session.Morning, Note));
         var dup = await Assert.ThrowsAsync<AppException>(() => s.Checkin.CheckinToSpecialty(und2.Id, other.Id));
         Assert.Equal(ErrorCode.DuplicateBooking, dup.Code);
