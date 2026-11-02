@@ -11,10 +11,12 @@ export const tokenStore = {
 };
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  /** data: thông tin kèm lỗi nghiệp vụ (ví dụ { appointmentId } khi lịch chưa xác định khoa). */
+  constructor(status, code, message, data = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -63,17 +65,18 @@ async function request(method, url, body, { timeout = TIMEOUT_MS } = {}) {
     throw new ApiError(401, 'UNAUTHORIZED', 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
   }
   if (!res.ok) {
-    let code = null, message = null;
+    let code = null, message = null, data = null;
     try {
       const j = await res.json();
       code = j.code || null;
       message = j.message || null;
+      data = j.data || null;
     } catch { /* body rỗng hoặc không phải JSON — thường do proxy / máy chủ dừng */ }
     if (!code) code = res.status >= 500 ? 'SERVER_UNAVAILABLE' : `HTTP_${res.status}`;
     if (!message) message = STATUS_MESSAGE[res.status] || (res.status >= 500 ? STATUS_MESSAGE[500] : STATUS_MESSAGE[400]);
     // Vite proxy trả 500 rỗng khi không kết nối được backend
     if (code === 'SERVER_UNAVAILABLE' && res.status === 500) message = STATUS_MESSAGE[502];
-    throw new ApiError(res.status, code, message);
+    throw new ApiError(res.status, code, message, data);
   }
   if (res.status === 204) return null;
   const text = await res.text();

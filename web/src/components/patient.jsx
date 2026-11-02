@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../ui/Icon.jsx';
 import { Alert, Badge, Button, Drawer, Field, Input, Modal, Select, Skeleton, StatusBadge, Tabs, Textarea, showToast, cn, ErrorNotice } from '../ui/kit.jsx';
 import { api } from '../lib/api.js';
-import { useLoad } from '../lib/hooks.js';
+import { toastError, useLoad } from '../lib/hooks.js';
+import { useAuth } from '../lib/auth.jsx';
 import { ageGender, fmtDate, fmtDateTime, fmtPhone, GENDER_LABEL, SESSION_LABEL, toDateOnly } from '../lib/format.js';
 
 export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -191,11 +192,50 @@ export function VisitHistoryList({ patientId, onOpenVisit }) {
   );
 }
 
+/**
+ * Đặt lại mật khẩu cho bệnh nhân quên mật khẩu (app hướng dẫn "liên hệ quầy tiếp nhận").
+ * Bước 1 nhắc đối chiếu giấy tờ; bước 2 hiện mật khẩu tạm một lần để đọc cho bệnh nhân.
+ */
+function ResetPasswordModal({ patient, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState(null);
+  useEffect(() => { setPassword(null); }, [patient?.id]);
+  if (!patient) return null;
+  async function reset() {
+    setBusy(true);
+    try { setPassword((await api.post(`/patients/${patient.id}/reset-password`)).password); }
+    catch (e) { toastError(e, 'Không đặt lại được mật khẩu'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Modal open onClose={onClose} width={460} title="Đặt lại mật khẩu ứng dụng" subtitle={`${patient.fullName} · ${fmtPhone(patient.phone)}`}
+      footer={password
+        ? <Button onClick={onClose}>Đã đưa cho bệnh nhân</Button>
+        : <><Button variant="secondary" onClick={onClose} disabled={busy}>Hủy bỏ</Button><Button loading={busy} onClick={reset}>Tạo mật khẩu tạm</Button></>}>
+      {password ? (
+        <div className="space-y-3 text-[13.5px]">
+          <p>Mật khẩu tạm (chỉ hiện một lần):</p>
+          <div className="num select-all rounded-md border border-line bg-canvas py-3 text-center font-mono text-2xl font-bold tracking-widest">{password}</div>
+          <p className="text-ink-2">Bệnh nhân đăng nhập bằng số điện thoại <b className="text-ink">{fmtPhone(patient.phone)}</b> và mật khẩu này, sau đó vào <b className="text-ink">Tài khoản → Đổi mật khẩu</b> để đặt mật khẩu riêng.</p>
+        </div>
+      ) : (
+        <div className="space-y-2.5 text-[13.5px]">
+          <Alert tone="warning" title="Đối chiếu trước khi đặt lại">Kiểm tra CCCD hoặc giấy tờ của bệnh nhân khớp với hồ sơ{patient.identityNumber ? ` (CCCD ${patient.identityNumber})` : ''}. Người khác cầm mã này sẽ xem được hồ sơ khám.</Alert>
+          <p className="text-ink-2">Mật khẩu cũ hết hiệu lực ngay. Lịch hẹn và lịch sử khám không thay đổi.</p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /** Bảng trượt hồ sơ bệnh nhân đầy đủ: thông tin + lịch sử khám, có nút sửa. */
 export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canEdit = true }) {
   const rec = useLoad(() => (patientId ? api.get(`/patients/${patientId}`) : Promise.resolve(null)), [patientId]);
   const [tab, setTab] = useState('info');
   const [editing, setEditing] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const { user } = useAuth();
+  const canReset = user?.role === 'Reception' || user?.role === 'Admin';
   useEffect(() => { setTab('info'); }, [patientId]);
   const p = rec.data;
 
@@ -203,7 +243,12 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
     <Drawer open={!!patientId} onClose={onClose} width={680}
       title={p ? p.fullName : 'Hồ sơ bệnh nhân'}
       subtitle={p && <span><span className="font-mono text-ink">{p.code}</span>{p.age != null || p.gender ? ` · ${ageGender(p.age, p.gender)}` : ''} · {fmtPhone(p.phone)}</span>}
-      headerExtra={p && canEdit && <Button size="sm" variant="outline" icon="edit" onClick={() => setEditing(true)}>Sửa hồ sơ</Button>}>
+      headerExtra={p && (canEdit || canReset) && (
+        <span className="inline-flex gap-2">
+          {canReset && <Button size="sm" variant="secondary" icon="lock" onClick={() => setResetting(true)}>Đặt lại mật khẩu</Button>}
+          {canEdit && <Button size="sm" variant="outline" icon="edit" onClick={() => setEditing(true)}>Sửa hồ sơ</Button>}
+        </span>
+      )}>
       {rec.error && <div className="p-5"><ErrorNotice error={rec.error} /></div>}
       {!p && !rec.error && <div className="space-y-3 p-6"><Skeleton h={60} /><Skeleton h={120} /></div>}
       {p && (
@@ -254,6 +299,7 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
           </div>
         </>
       )}
+      <ResetPasswordModal patient={resetting ? p : null} onClose={() => setResetting(false)} />
       <PatientEditModal open={editing} record={p} onClose={() => setEditing(false)} onSaved={(r) => { rec.setData(r); onChanged?.(r); }} />
     </Drawer>
   );

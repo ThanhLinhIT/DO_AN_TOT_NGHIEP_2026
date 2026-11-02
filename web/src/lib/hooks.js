@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { showToast } from '../ui/kit.jsx';
 import { ApiError, describeError } from './api.js';
+import { onServerClock, serverNow } from './serverClock.js';
 
 /**
  * Hiển thị lỗi dạng toast. Lỗi nghiệp vụ (4xx có mã) dùng tiêu đề của màn hình gọi;
@@ -63,12 +64,13 @@ export function useAction() {
   return [busy, run];
 }
 
-/** Thời điểm hiện tại, cập nhật mỗi `ms` (mặc định 30 giây) — cho đồng hồ, "chờ bao lâu". */
+/** Thời điểm hiện tại theo giờ máy chủ, cập nhật mỗi `ms` (mặc định 30 giây) và khi đồng bộ đồng hồ — cho đồng hồ, "chờ bao lâu". */
 export function useNow(ms = 30_000) {
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), ms);
-    return () => clearInterval(t);
+    const t = setInterval(() => setNow(serverNow()), ms);
+    const off = onServerClock(() => setNow(serverNow()));
+    return () => { clearInterval(t); off(); };
   }, [ms]);
   return now;
 }

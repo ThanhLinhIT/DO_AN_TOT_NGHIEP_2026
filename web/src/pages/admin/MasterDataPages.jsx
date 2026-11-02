@@ -145,7 +145,7 @@ const SPECIALTY = {
   toBody: (d) => ({ name: d.name.trim(), description: d.description.trim() || null, isActive: !!d.isActive }),
   fields: [
     { key: 'name', label: 'Tên chuyên khoa', required: true, max: 100, placeholder: 'VD: Nội tổng quát' },
-    { key: 'description', label: 'Mô tả', type: 'textarea', max: 300, placeholder: 'Mô tả ngắn hiển thị trên ứng dụng' },
+    { key: 'description', label: 'Triệu chứng thường gặp', type: 'textarea', max: 300, placeholder: 'VD: Sốt, ho, đau bụng, mệt mỏi kéo dài — bệnh nhân đọc để chọn đúng khoa' },
   ],
   columns: [
     { key: 'name', label: 'Chuyên khoa', width: 220, sortable: true, render: (r) => <span className="font-medium">{r.name}</span> },
@@ -162,20 +162,22 @@ const DOCTOR = {
   addLabel: 'Thêm bác sĩ', searchPlaceholder: 'Tìm tên, mã bác sĩ, chuyên khoa…', searchKeys: ['fullName', 'code', 'specialtyName'],
   emptyDesc: 'Thêm bác sĩ rồi xếp lịch trực.',
   activeText: 'Đang làm việc, được xếp lịch trực', inactiveText: 'Ngừng làm việc, không xếp lịch trực',
-  newItem: { fullName: '', title: '', specialtyId: '', isActive: true },
-  toForm: (r) => ({ fullName: r.fullName, title: r.title || '', specialtyId: r.specialtyId, isActive: r.isActive }),
-  toBody: (d) => ({ fullName: d.fullName.trim(), title: String(d.title).trim() || null, specialtyId: Number(d.specialtyId), isActive: !!d.isActive }),
+  newItem: { fullName: '', title: '', specialtyId: '', room: '', isActive: true },
+  toForm: (r) => ({ fullName: r.fullName, title: r.title || '', specialtyId: r.specialtyId, room: r.room || '', isActive: r.isActive }),
+  toBody: (d) => ({ fullName: d.fullName.trim(), title: String(d.title).trim() || null, specialtyId: Number(d.specialtyId), room: String(d.room).trim() || null, isActive: !!d.isActive }),
   fields: [
     { key: 'fullName', label: 'Họ và tên', required: true, max: 120, placeholder: 'VD: Nguyễn Văn An' },
     { key: 'title', label: 'Học hàm / học vị / chức danh', max: 60, placeholder: 'VD: ThS.BS, BSCKI, Trưởng khoa' },
     { key: 'specialtyId', label: 'Chuyên khoa', required: true, type: 'select', placeholder: 'Chọn chuyên khoa',
       options: ({ specialties = [] }) => specialties.map((s) => ({ value: String(s.id), label: s.name + (s.isActive ? '' : ' (ngừng)') })) },
+    { key: 'room', label: 'Phòng khám', max: 60, placeholder: 'VD: Phòng 102 · Tầng 1', hint: 'Hiển thị cho bệnh nhân trên ứng dụng khi chờ khám và khi được gọi.' },
   ],
   columns: [
     { key: 'code', label: 'Mã', width: 80, sortable: true, render: (r) => <Code strong>{r.code}</Code> },
     { key: 'fullName', label: 'Họ tên', sortable: true, render: (r) => <span className="font-medium">BS. {r.fullName}</span> },
     { key: 'title', label: 'Chức danh', width: 160, render: (r) => r.title || <span className="text-ink-3">—</span> },
     { key: 'specialtyName', label: 'Chuyên khoa', width: 170, sortable: true },
+    { key: 'room', label: 'Phòng', width: 160, render: (r) => r.room || (r.isActive ? <DotText tone="yellow">Chưa có phòng</DotText> : <span className="text-ink-3">—</span>) },
     { key: 'phone', label: 'Tài khoản', width: 150, render: (r) => (r.userId ? <span className="num">{fmtPhone(r.phone)}</span> : <DotText tone="yellow">Chưa có tài khoản</DotText>) },
   ],
 };

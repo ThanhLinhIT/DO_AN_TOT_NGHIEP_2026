@@ -6,11 +6,12 @@ import { api, qs } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
 import { useQueueHub } from '../../lib/useQueueHub.js';
 import { currentSessionGuess, fmtTime, queueNo, SESSION_LABEL, toDateOnly } from '../../lib/format.js';
+import { serverNow } from '../../lib/serverClock.js';
 
 export default function TransferPage() {
   const specialties = useLoad(() => api.get('/admin/specialties'));
   const [specId, setSpecId] = useState('');
-  const [date, setDate] = useState(() => toDateOnly(new Date()));
+  const [date, setDate] = useState(() => toDateOnly(serverNow()));
   const [session, setSession] = useState(() => currentSessionGuess());
   const [leaveTarget, setLeaveTarget] = useState(null);
   const [transferTarget, setTransferTarget] = useState(null);

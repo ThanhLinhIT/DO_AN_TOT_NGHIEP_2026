@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Code, PageHeader, Skeleton, showToast, cn, ErrorNotice, INPUT } from '../../ui/kit.jsx';
+import { Alert, Button, PageHeader, Skeleton, showToast, cn, ErrorNotice, INPUT } from '../../ui/kit.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
 
@@ -8,6 +8,8 @@ const DEFS = [
   { group: 'Thông báo cho bệnh nhân', icon: 'bell', items: [
     { key: 'NearTurnThreshold', label: 'Ngưỡng báo "sắp đến lượt"', unit: 'người', min: 0, max: 20,
       desc: 'Khi số người phía trước giảm xuống bằng hoặc thấp hơn giá trị này, bệnh nhân nhận thông báo “Sắp đến lượt khám của bạn”.' },
+    { key: 'ArrivalReminderMinutes', label: 'Nhắc giờ có mặt trước', unit: 'phút', min: 0, max: 180,
+      desc: 'Số phút trước giờ có mặt tại quầy, hệ thống gửi thông báo nhắc bệnh nhân (số thứ tự + giờ có mặt).' },
     { key: 'RecheckReminderDays', label: 'Nhắc lịch tái khám trước', unit: 'ngày', min: 0, max: 30,
       desc: 'Số ngày trước ngày tái khám bác sĩ hẹn, hệ thống gửi thông báo nhắc bệnh nhân đặt lịch.' },
   ] },
@@ -16,8 +18,12 @@ const DEFS = [
       desc: 'Lần vắng mặt cuối trong buổi chuyển lượt khám sang “Bỏ lượt”. Các lần trước đó đưa bệnh nhân về cuối hàng đợi.' },
     { key: 'AvgExamMinutes', label: 'Thời gian khám trung bình', unit: 'phút', min: 1, max: 60,
       desc: 'Dùng tính giờ dự kiến khi đặt lịch: giờ bắt đầu buổi + (số − 1) ÷ số bác sĩ trực × giá trị này. Chỉ áp dụng cho lịch đặt sau khi lưu.' },
+    { key: 'ArriveBeforeMinutes', label: 'Có mặt trước giờ dự kiến', unit: 'phút', min: 0, max: 60,
+      desc: 'Giờ có mặt tại quầy báo cho bệnh nhân = giờ dự kiến − giá trị này.' },
     { key: 'LateGraceMinutes', label: 'Cho phép đến trễ', unit: 'phút', min: 0, max: 120,
-      desc: 'Check-in trễ không quá số phút này so với giờ dự kiến vẫn giữ chỗ theo số đặt lịch; trễ hơn thì xếp theo giờ có mặt.' },
+      desc: 'Check-in trễ không quá số phút này so với giờ dự kiến vẫn xếp theo số; trễ hơn thì xếp theo giờ check-in. Mặc định 0: luôn xếp theo giờ muộn hơn trong hai mốc.' },
+    { key: 'LateCheckinCutoffMinutes', label: 'Ngừng nhận người đến trễ trước khi hết buổi', unit: 'phút', min: 0, max: 120,
+      desc: 'Trong khoảng này cuối buổi, quầy từ chối bệnh nhân đã quá giờ dự kiến (người đúng giờ vẫn được nhận).' },
   ] },
   { group: 'Kết quả cận lâm sàng', icon: 'cls', items: [
     { key: 'ClsAttachDays', label: 'Thời hạn đính kèm bổ sung', unit: 'ngày', min: 0, max: 90,
@@ -59,12 +65,16 @@ export default function ConfigPage() {
           {changed.length > 0 && <Button variant="secondary" onClick={() => setF({ ...settings.data })}>Hoàn tác</Button>}
           <Button loading={busy === 'save'} disabled={!changed.length || anyErr} onClick={save}>Lưu{changed.length ? ` (${changed.length})` : ''}</Button>
         </>} />
+      {String(settings.data.LateGraceMinutes) !== '0' && (
+        <Alert tone="warning" className="mb-3" title={`“Cho phép đến trễ” đang là ${settings.data.LateGraceMinutes} phút`}>
+          Quy trình đã chốt dùng 0 phút: người đến sau giờ hẹn xếp theo giờ check-in, không giữ chỗ. Giá trị khác 0 làm người đến trễ vẫn chen trước người đúng giờ.
+        </Alert>
+      )}
       <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full min-w-[900px] border-collapse text-[13.5px]">
+        <table className="w-full min-w-[760px] border-collapse text-[13.5px]">
           <thead>
             <tr className="h-[34px] bg-[#f4f7fa] text-left text-xs font-semibold text-ink-2">
               <th className="w-[150px] border-b border-line px-3">Nhóm</th>
-              <th className="w-[190px] border-b border-line px-3">Mã tham số</th>
               <th className="border-b border-line px-3">Tên · mô tả</th>
               <th className="w-[170px] border-b border-line px-3">Giá trị</th>
               <th className="w-[100px] border-b border-line px-3">Cho phép</th>
@@ -78,11 +88,8 @@ export default function ConfigPage() {
                 <tr key={d.key} className={cn('border-b border-line last:border-b-0', dirty && 'bg-warning-tint/60')}>
                   {d.first && <td rowSpan={d.span} className="border-r border-line bg-white px-3 py-2.5 align-top text-[13px] font-medium text-ink-2">{d.group}</td>}
                   <td className="px-3 py-2.5 align-top">
-                    <Code strong>{d.key}</Code>
-                    {dirty && <div className="mt-0.5 text-[11.5px] font-medium text-warning">Đã sửa · giá trị cũ {settings.data[d.key]}</div>}
-                  </td>
-                  <td className="px-3 py-2.5 align-top">
-                    <label htmlFor={`cfg-${d.key}`} className="font-medium">{d.label}</label>
+                    <label htmlFor={`cfg-${d.key}`} className="font-medium" title={`Mã tham số: ${d.key}`}>{d.label}</label>
+                    {dirty && <span className="ml-2 text-[11.5px] font-medium text-warning">Đã sửa · giá trị cũ {settings.data[d.key]}</span>}
                     <p className="mt-0.5 max-w-xl text-xs leading-snug text-ink-2">{d.desc}</p>
                   </td>
                   <td className="px-3 py-2 align-top">

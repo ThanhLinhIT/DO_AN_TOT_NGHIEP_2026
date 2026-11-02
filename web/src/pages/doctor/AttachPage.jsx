@@ -5,10 +5,11 @@ import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { toastError, useLoad } from '../../lib/hooks.js';
 import { fmtDate, fmtTime, parseLocal, queueNo } from '../../lib/format.js';
+import { serverNow } from '../../lib/serverClock.js';
 import { FileLink } from '../../components/visit.jsx';
 import { UploadZone, uploadFiles } from './cls.jsx';
 
-const hoursLeft = (deadline) => Math.max(0, (parseLocal(deadline) - new Date()) / 3_600_000);
+const hoursLeft = (deadline) => Math.max(0, (parseLocal(deadline) - serverNow()) / 3_600_000);
 function leftText(deadline) {
   const h = hoursLeft(deadline);
   if (h >= 24) return `${Math.floor(h / 24)} ngày`;

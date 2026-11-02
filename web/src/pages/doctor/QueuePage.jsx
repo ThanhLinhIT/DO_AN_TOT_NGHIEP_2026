@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AllergyTag, Button, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
+import { AllergyTag, Button, CounterTag, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, PriorityTag, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useHotkey, useLoad, useNow } from '../../lib/hooks.js';
 import { useQueueHub } from '../../lib/useQueueHub.js';
-import { ageGender, fmtDate, fmtTime, minutesSince, parseLocal, queueNo, SESSION_LABEL } from '../../lib/format.js';
+import { ageGender, fmtDate, fmtTime, minutesSince, parseLocal, queueNo, SESSION_LABEL, SESSION_TIME } from '../../lib/format.js';
 import { CLSSlipModal } from './cls.jsx';
 
 const who = (v) => ageGender(v.patientAge, v.patientGender);
@@ -30,7 +30,9 @@ function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCal
                 <span className="text-base font-semibold">{v.patientName}</span>
                 {who(v) && <span className="text-[13px] text-ink-2">{who(v)}</span>}
                 <AllergyTag note={v.allergyNote} />
+                {v.isPriority && <PriorityTag reason={v.priorityReason} />}
                 {v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}
+                {v.assignedAtCounter && <CounterTag symptom={v.symptomNote} />}
                 {v.returnedFromCls && <span className="text-xs font-medium text-orange">Khám lần 2 · đã có KQ CLS</span>}
                 {called && v.absentCount > 0 && <span className="text-[12.5px] font-semibold text-danger">đã vắng {v.absentCount}/{absentLimit}</span>}
                 <span className="num text-xs text-ink-3">{examining ? `vào khám ${fmtTime(v.startedAt)}` : `gọi lúc ${fmtTime(v.calledAt)}`}</span>
@@ -61,6 +63,15 @@ function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCal
 /** Mốc tính thời gian chờ: giờ check-in; sau khi về cuối hàng (vắng mặt / quay lại từ CLS) thì tính từ lúc đó. */
 const waitSince = (v, now) => ((v.returnedFromCls || v.absentCount > 0) && parseLocal(v.queuedAt) <= now ? v.queuedAt : v.checkedInAt);
 const waitTone = (m) => (m >= 45 ? 'text-danger' : m >= 25 ? 'text-warning' : 'text-ink-2');
+
+/** Vì sao lượt khám đứng ở vị trí này — cùng quy tắc với máy chủ (VisitMapper.InQueueOrder). */
+function orderReason(v) {
+  if (v.isPriority) return { text: 'Ưu tiên', tip: `Đối tượng ưu tiên: ${v.priorityReason}` };
+  if (v.returnedFromCls) return { text: fmtTime(v.queuedAt), tip: 'Quay lại sau cận lâm sàng — xếp cuối hàng từ lúc quay lại' };
+  if (v.absentCount > 0) return { text: fmtTime(v.queuedAt), tip: 'Vắng mặt khi được gọi — xếp cuối hàng từ lúc đó' };
+  if (v.arrivedLate) return { text: fmtTime(v.queuedAt), tip: `Đến trễ so với giờ hẹn ${fmtTime(v.expectedAt)} — xếp theo giờ check-in` };
+  return { text: fmtTime(v.queuedAt), tip: 'Đến đúng giờ — xếp theo giờ hẹn của số' };
+}
 
 export default function QueuePage() {
   const navigate = useNavigate();
@@ -124,17 +135,22 @@ export default function QueuePage() {
 
   const doneCount = finished.filter((v) => v.status === 'Done').length;
   const skippedCount = finished.filter((v) => v.status === 'Skipped').length;
-  const sessionText = q.session ? `Buổi ${SESSION_LABEL[q.session].toLowerCase()} ${fmtDate(q.date)}` : `${fmtDate(q.date)} · ngoài giờ khám`;
+  const sessionText = q.session ? `Buổi ${SESSION_LABEL[q.session].toLowerCase()} ${fmtDate(q.date)}${q.sessionEnded ? ' (đã hết giờ)' : ''}` : `${fmtDate(q.date)} · ngoài giờ khám`;
+  const remaining = waiting.length + (called ? 1 : 0) + (examining ? 1 : 0);
 
   const waitCols = [
     { key: 'pos', label: '#', width: 40, render: (v) => <span className="num text-ink-3">{waiting.indexOf(v) + 1}</span> },
     { key: 'queueNumber', label: 'STT', width: 60, render: (v) => <span className="num font-bold">{queueNo(v.queueNumber)}</span> },
     { key: 'patientName', label: 'Họ tên', render: (v) => (
-      <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span>{v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}<AllergyTag note={v.allergyNote} /></span>
+      <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span>{v.isPriority && <PriorityTag reason={v.priorityReason} />}{v.arrivedLate && <LateTag expectedAt={v.expectedAt} />}{v.assignedAtCounter && <CounterTag symptom={v.symptomNote} />}<AllergyTag note={v.allergyNote} /></span>
     ) },
     { key: 'ag', label: 'Tuổi · Giới', width: 110, render: (v) => <span className="text-ink-2">{who(v) || '—'}</span> },
-    { key: 'expectedAt', label: 'Dự kiến', width: 76, render: (v) => <span className="num text-ink-2">{fmtTime(v.expectedAt)}</span> },
+    { key: 'expectedAt', label: 'Giờ hẹn', width: 76, render: (v) => <span className="num text-ink-2">{fmtTime(v.expectedAt)}</span> },
     { key: 'checkedInAt', label: 'Có mặt', width: 76, render: (v) => <span className={cn('num', v.arrivedLate && 'font-semibold text-warning')}>{fmtTime(v.checkedInAt)}</span> },
+    { key: 'queuedAt', label: 'Xếp theo', width: 84, render: (v) => {
+      const r = orderReason(v);
+      return <span title={r.tip} className={cn('num cursor-help border-b border-dotted border-line-strong', v.isPriority && 'font-semibold text-primary-dark')}>{r.text}</span>;
+    } },
     { key: 'wait', label: 'Đã chờ', width: 76, align: 'right', render: (v) => {
       const m = minutesSince(waitSince(v, now), now);
       return <span className={cn('num font-semibold', waitTone(m))}>{m}′</span>;
@@ -171,7 +187,7 @@ export default function QueuePage() {
 
   return (
     <div>
-      <PageHeader title="Hàng đợi của tôi" meta={`BS. ${q.doctorName} · ${q.specialtyName} · ${sessionText}`}
+      <PageHeader title="Hàng đợi của tôi" meta={`BS. ${q.doctorName} · ${q.specialtyName}${q.doctorRoom ? ` · ${q.doctorRoom}` : ''} · ${sessionText}`}
         actions={<span className="text-[13px] text-ink-2">
           Chờ <b className="num text-ink">{waiting.length}</b> · CLS <b className="num text-ink">{waitingCls.length}</b> · Hoàn tất <b className="num text-ink">{doneCount}</b> · Bỏ lượt <b className="num text-ink">{skippedCount}</b>
         </span>} />
@@ -179,6 +195,12 @@ export default function QueuePage() {
       {q.isOnLeave && (
         <div className="mb-3 rounded-md border border-warning/25 bg-warning-tint px-3 py-2 text-[13px]">
           <b className="font-semibold text-warning">Bạn đang được đánh dấu nghỉ buổi này.</b> Quản trị viên đã chuyển hàng đợi; hệ thống không phân thêm bệnh nhân cho bạn.
+        </div>
+      )}
+
+      {q.sessionEnded && q.session && remaining > 0 && (
+        <div className="mb-3 rounded-md border border-primary/20 bg-primary-tint px-3 py-2 text-[13px]">
+          <b className="font-semibold text-primary-dark">Đã hết giờ buổi {SESSION_LABEL[q.session].toLowerCase()} ({SESSION_TIME[q.session].split('–')[1].trim()}).</b> Quầy ngừng check-in; bạn vẫn gọi và khám tiếp {remaining} bệnh nhân còn lại trong hàng đợi.
         </div>
       )}
 
@@ -194,8 +216,15 @@ export default function QueuePage() {
           ]} />
         </div>
         {tab === 'waiting'
-          ? <DataTable bare columns={waitCols} rows={waiting} rowClassName={(v) => waiting[0] === v && 'bg-[#f7fbff]'}
-              empty={<EmptyState title="Không có bệnh nhân đang chờ" desc="bệnh nhân check-in tại quầy sẽ xuất hiện ngay." />} />
+          ? <>
+              <DataTable bare columns={waitCols} rows={waiting} rowClassName={(v) => waiting[0] === v && 'bg-[#f7fbff]'}
+                empty={<EmptyState title="Không có bệnh nhân đang chờ" desc="bệnh nhân check-in tại quầy sẽ xuất hiện ngay." />} />
+              {waiting.length > 0 && (
+                <div className="border-t border-line px-3.5 py-1.5 text-xs text-ink-3">
+                  Thứ tự gọi: đối tượng ưu tiên trước, sau đó theo cột <b className="font-medium text-ink-2">Xếp theo</b> — giờ hẹn nếu đến đúng giờ, giờ check-in nếu đến trễ, lúc quay lại nếu vắng mặt hoặc đi làm CLS.
+                </div>
+              )}
+            </>
           : tab === 'cls'
             ? <DataTable bare columns={clsCols} rows={waitingCls} empty={<EmptyState title="Không có bệnh nhân đang làm cận lâm sàng" />} />
             : <DataTable bare columns={doneCols} rows={finished} onRowClick={(v) => v.status === 'Done' && openExam(v)}
