@@ -177,7 +177,7 @@ const DOCTOR = {
     { key: 'fullName', label: 'Họ tên', sortable: true, render: (r) => <span className="font-medium">BS. {r.fullName}</span> },
     { key: 'title', label: 'Chức danh', width: 160, render: (r) => r.title || <span className="text-ink-3">—</span> },
     { key: 'specialtyName', label: 'Chuyên khoa', width: 170, sortable: true },
-    { key: 'room', label: 'Phòng', width: 160, render: (r) => r.room || <span className="text-ink-3">—</span> },
+    { key: 'room', label: 'Phòng', width: 160, render: (r) => r.room || (r.isActive ? <DotText tone="yellow">Chưa có phòng</DotText> : <span className="text-ink-3">—</span>) },
     { key: 'phone', label: 'Tài khoản', width: 150, render: (r) => (r.userId ? <span className="num">{fmtPhone(r.phone)}</span> : <DotText tone="yellow">Chưa có tài khoản</DotText>) },
   ],
 };

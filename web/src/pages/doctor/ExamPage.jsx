@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../../ui/Icon.jsx';
-import { Button, Code, ConfirmDialog, Field, IconButton, INPUT, Input, Skeleton, StatusBadge, Textarea, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { Button, Code, ConfirmDialog, Field, IconButton, INPUT, Input, PriorityTag, Skeleton, StatusBadge, Textarea, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
-import { useOpenVisitTab } from '../../layout/Shell.jsx';
+import { useOpenVisitTab, useStatusHints } from '../../layout/Shell.jsx';
 import { api } from '../../lib/api.js';
-import { toastError, useAction, useHotkey, useLoad } from '../../lib/hooks.js';
+import { useAction, useHotkey, useLoad } from '../../lib/hooks.js';
 import { ageGender, fmtDate, fmtTime, queueNo, toDateOnly } from '../../lib/format.js';
+import { clinicName, serverNow } from '../../lib/serverClock.js';
 import { PatientDrawer, PatientSummary } from '../../components/patient.jsx';
 import { FileLink, VisitDetailModal, VisitDetailView, VITALS } from '../../components/visit.jsx';
 import { CLSPickerModal, CLSSlipModal, UploadZone, uploadFiles } from './cls.jsx';
@@ -132,6 +133,7 @@ function PatientBanner({ v, onBack, onOpenPatient }) {
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={onOpenPatient} title="Xem hồ sơ bệnh nhân" className="truncate text-base font-semibold uppercase tracking-wide hover:text-primary">{v.patientName}</button>
           <StatusBadge map="visit" value={v.status} size="sm" />
+          {v.priorityReason && <PriorityTag reason={v.priorityReason} />}
           {v.returnedFromCls && v.status !== 'Done' && <span className="text-xs font-medium text-orange">Khám lần 2 · đã có KQ CLS</span>}
         </div>
         <div className="flex flex-wrap gap-x-3 text-[12.5px] text-ink-2">
@@ -139,6 +141,8 @@ function PatientBanner({ v, onBack, onOpenPatient }) {
           {ageGender(v.patientAge, v.patientGender) && <span>{ageGender(v.patientAge, v.patientGender)}</span>}
           <span>{fmtDate(v.date)}</span>
           {v.specialtyName && <span>{v.specialtyName}</span>}
+          {v.doctorRoom && <span>{v.doctorRoom}</span>}
+          {v.priorityReason && <span className="font-medium text-primary-dark">Ưu tiên: {v.priorityReason}</span>}
         </div>
       </div>
       <div className="flex-1" />
@@ -232,6 +236,7 @@ function ExamForm({ v, catalog, reload }) {
   const [slipOpen, setSlipOpen] = useState(false);
   const [patientOpen, setPatientOpen] = useState(false);
   const [historyUrl, setHistoryUrl] = useState(null);
+  const [fileToRemove, setFileToRemove] = useState(null);
   const [busy, run] = useAction();
   const fRef = useRef(f);
   fRef.current = f;
@@ -240,7 +245,7 @@ function ExamForm({ v, catalog, reload }) {
   const canOrder = v.status === 'Examining' && !isSecond && v.clsOrders.length === 0;
   const canComplete = v.status === 'Examining';
   const hasConclusion = f.conclusion.trim().length > 0;
-  const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return toDateOnly(d); })();
+  const tomorrow = (() => { const d = serverNow(); d.setDate(d.getDate() + 1); return toDateOnly(d); })();
   const set = (k) => (e) => { const val = e.target.value; setF((s) => ({ ...s, [k]: val })); setDirty(true); setErrors((x) => ({ ...x, [k]: undefined })); };
 
   const save = useCallback(async (silent) => {
@@ -310,11 +315,11 @@ function ExamForm({ v, catalog, reload }) {
     setUploading(false);
     if (saved.length) { setFiles((fs) => [...fs, ...saved]); showToast({ type: 'success', msg: `Đã đính kèm ${saved.length} file.` }); }
   }
-  async function removeFile(file) {
-    try {
-      await api.del(`/doctor/files/${file.id}`);
-      setFiles((fs) => fs.filter((x) => x.id !== file.id));
-    } catch (e) { toastError(e, 'Không xóa được file'); }
+  async function removeFile() {
+    const file = fileToRemove;
+    const ok = await run('removeFile', async () => { await api.del(`/doctor/files/${file.id}`); return true; }, { errorTitle: 'Không xóa được file' });
+    setFileToRemove(null);
+    if (ok) setFiles((fs) => fs.filter((x) => x.id !== file.id));
   }
 
   const liveExam = toRequest(f);
@@ -382,6 +387,15 @@ function ExamForm({ v, catalog, reload }) {
 
           <Section id="sec-clinical" n={2} title="Triệu chứng & chẩn đoán sơ bộ">
             <div className="space-y-3">
+              {v.symptomNote && (
+                <div className="flex items-start gap-3 rounded-md border border-violet/25 bg-violet-tint px-3 py-2 text-[13px]">
+                  <div className="min-w-0 flex-1"><b className="font-semibold text-violet">Bệnh nhân ghi khi đặt lịch:</b> {v.symptomNote}</div>
+                  {!f.symptoms.trim() && (
+                    <Button size="sm" variant="link" className="shrink-0"
+                      onClick={() => { setF((x) => ({ ...x, symptoms: v.symptomNote })); setDirty(true); }}>Chép vào ô triệu chứng</Button>
+                  )}
+                </div>
+              )}
               <Field label="Lý do khám / triệu chứng"><Textarea value={f.symptoms} onChange={set('symptoms')} maxLength={2000} className="min-h-[76px]" placeholder="VD: Đau bụng vùng thượng vị 3 ngày, ăn kém, không sốt…" /></Field>
               <Field label="Chẩn đoán sơ bộ"><Textarea value={f.diagnosis} onChange={set('diagnosis')} maxLength={1000} className="min-h-[56px]" placeholder="Chẩn đoán lâm sàng ban đầu" /></Field>
             </div>
@@ -415,7 +429,7 @@ function ExamForm({ v, catalog, reload }) {
               <p className="text-[13px] text-ink-3">Chưa có chỉ định. Chọn dịch vụ rồi bấm <b className="font-semibold text-ink-2">Gửi chỉ định CLS</b> — bệnh nhân rời hàng đợi, chưa cần kết luận.</p>
             ) : null}
             <div className="mb-1.5 mt-4 text-[12.5px] font-medium text-ink-2">File kết quả</div>
-            {files.length > 0 && <div className="mb-2 space-y-1.5">{files.map((file) => <FileLink key={file.id} f={file} onRemove={<IconButton icon="trash" tip="Xóa file" danger size={28} onClick={() => removeFile(file)} />} />)}</div>}
+            {files.length > 0 && <div className="mb-2 space-y-1.5">{files.map((file) => <FileLink key={file.id} f={file} onRemove={<IconButton icon="trash" tip="Xóa file" danger size={28} onClick={() => setFileToRemove(file)} />} />)}</div>}
             <UploadZone onFiles={addFiles} uploading={uploading} />
           </Section>
 
@@ -464,6 +478,11 @@ function ExamForm({ v, catalog, reload }) {
         Sau khi hoàn tất, <b className="text-ink">phiếu khám bị khóa</b>; bạn vẫn đính kèm bổ sung file CLS được trong thời hạn cấu hình.
       </ConfirmDialog>
 
+      <ConfirmDialog open={!!fileToRemove} onClose={() => setFileToRemove(null)} onConfirm={removeFile} busy={busy === 'removeFile'}
+        tone="danger" title="Xóa file kết quả?" subtitle={fileToRemove?.fileName} confirmLabel="Xóa file">
+        File bị xóa khỏi lượt khám, bệnh nhân không còn xem được trên ứng dụng.
+      </ConfirmDialog>
+
       <ConfirmDialog open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} tone="warning" title="Rời phiếu khám?"
         confirmLabel="Lưu và rời trang" onConfirm={async () => { if (await save(true)) blocker.proceed?.(); else blocker.reset?.(); }}>
         Phiếu khám có thay đổi chưa lưu. Chọn <b className="text-ink">Lưu và rời trang</b> để không mất dữ liệu.
@@ -504,6 +523,8 @@ function DoneView({ v, reload }) {
   const [historyUrl, setHistoryUrl] = useState(null);
   const goQueue = () => navigate('/doctor/queue');
   useHotkey('Escape', goQueue);
+  // Phiếu đã khóa: không còn lưu nháp (Ctrl+S)
+  useStatusHints([['Esc', 'Về hàng đợi']]);
 
   async function addFiles(list) {
     setUploading(true);
@@ -554,7 +575,7 @@ function PrintExam({ v }) {
     e.respiratoryRate && `Nhịp thở ${e.respiratoryRate} l/ph`, e.spO2 && `SpO2 ${e.spO2}%`, e.weightKg && `CN ${e.weightKg} kg`, e.heightCm && `CC ${e.heightCm} cm`, e.bmi && `BMI ${e.bmi}`].filter(Boolean).join(' · ');
   return (
     <div className="print-only" style={{ width: '180mm', fontFamily: 'Arial, sans-serif', fontSize: 12, color: '#000' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>PHÒNG KHÁM ĐA KHOA</b><span>Mã BN: {v.patientCode}</span></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>{clinicName().toUpperCase()}</b><span>Mã BN: {v.patientCode}</span></div>
       <h2 style={{ textAlign: 'center', margin: '10px 0' }}>PHIẾU KẾT QUẢ KHÁM BỆNH</h2>
       {row('Họ tên', [v.patientName, ageGender(v.patientAge, v.patientGender)].filter(Boolean).join(' — '))}
       {row('Ngày khám', `${fmtDate(v.date)} — ${v.specialtyName} — BS. ${v.doctorName}`)}

@@ -510,3 +510,9 @@ export function CounterTag({ symptom }) {
   return <span title={symptom ? `Triệu chứng: ${symptom}` : 'Khoa do quầy tiếp nhận chọn'}
     className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-violet/40 px-1 text-[11px] font-semibold tracking-wide text-violet">PHÂN KHOA TẠI QUẦY</span>;
 }
+
+/** Đối tượng ưu tiên (Luật Khám bệnh, chữa bệnh) — xếp trước người không ưu tiên. */
+export function PriorityTag({ reason }) {
+  return <span title={reason ? `Ưu tiên: ${reason}` : 'Đối tượng ưu tiên'}
+    className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] bg-primary px-1 text-[11px] font-semibold tracking-wide text-white">ƯU TIÊN</span>;
+}

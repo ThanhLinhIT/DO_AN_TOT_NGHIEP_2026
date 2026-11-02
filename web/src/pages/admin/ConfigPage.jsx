@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Code, PageHeader, Skeleton, showToast, cn, ErrorNotice, INPUT } from '../../ui/kit.jsx';
+import { Alert, Button, PageHeader, Skeleton, showToast, cn, ErrorNotice, INPUT } from '../../ui/kit.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
 
@@ -65,12 +65,16 @@ export default function ConfigPage() {
           {changed.length > 0 && <Button variant="secondary" onClick={() => setF({ ...settings.data })}>Hoàn tác</Button>}
           <Button loading={busy === 'save'} disabled={!changed.length || anyErr} onClick={save}>Lưu{changed.length ? ` (${changed.length})` : ''}</Button>
         </>} />
+      {String(settings.data.LateGraceMinutes) !== '0' && (
+        <Alert tone="warning" className="mb-3" title={`“Cho phép đến trễ” đang là ${settings.data.LateGraceMinutes} phút`}>
+          Quy trình đã chốt dùng 0 phút: người đến sau giờ hẹn xếp theo giờ check-in, không giữ chỗ. Giá trị khác 0 làm người đến trễ vẫn chen trước người đúng giờ.
+        </Alert>
+      )}
       <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full min-w-[900px] border-collapse text-[13.5px]">
+        <table className="w-full min-w-[760px] border-collapse text-[13.5px]">
           <thead>
             <tr className="h-[34px] bg-[#f4f7fa] text-left text-xs font-semibold text-ink-2">
               <th className="w-[150px] border-b border-line px-3">Nhóm</th>
-              <th className="w-[190px] border-b border-line px-3">Mã tham số</th>
               <th className="border-b border-line px-3">Tên · mô tả</th>
               <th className="w-[170px] border-b border-line px-3">Giá trị</th>
               <th className="w-[100px] border-b border-line px-3">Cho phép</th>
@@ -84,11 +88,8 @@ export default function ConfigPage() {
                 <tr key={d.key} className={cn('border-b border-line last:border-b-0', dirty && 'bg-warning-tint/60')}>
                   {d.first && <td rowSpan={d.span} className="border-r border-line bg-white px-3 py-2.5 align-top text-[13px] font-medium text-ink-2">{d.group}</td>}
                   <td className="px-3 py-2.5 align-top">
-                    <Code strong>{d.key}</Code>
-                    {dirty && <div className="mt-0.5 text-[11.5px] font-medium text-warning">Đã sửa · giá trị cũ {settings.data[d.key]}</div>}
-                  </td>
-                  <td className="px-3 py-2.5 align-top">
-                    <label htmlFor={`cfg-${d.key}`} className="font-medium">{d.label}</label>
+                    <label htmlFor={`cfg-${d.key}`} className="font-medium" title={`Mã tham số: ${d.key}`}>{d.label}</label>
+                    {dirty && <span className="ml-2 text-[11.5px] font-medium text-warning">Đã sửa · giá trị cũ {settings.data[d.key]}</span>}
                     <p className="mt-0.5 max-w-xl text-xs leading-snug text-ink-2">{d.desc}</p>
                   </td>
                   <td className="px-3 py-2 align-top">

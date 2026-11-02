@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/Icon.jsx';
-import { Alert, AllergyTag, Badge, Button, CounterTag, LateTag, Code, EmptyState, INPUT, Kbd, Modal, Panel, SearchInput, Select, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { Alert, AllergyTag, Badge, Button, CounterTag, LateTag, Code, EmptyState, INPUT, Input, Kbd, Modal, Panel, PriorityTag, SearchInput, Select, StatusBadge, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api, describeError } from '../../lib/api.js';
-import { useHotkey, useLoad } from '../../lib/hooks.js';
+import { toastError, useHotkey, useLoad, useNow } from '../../lib/hooks.js';
 import { useQueueHub } from '../../lib/useQueueHub.js';
-import { ageGender, fmtDate, fmtDateTime, fmtPhone, fmtTime, GENDER_LABEL, parseLocal, queueNo, SESSION_LABEL } from '../../lib/format.js';
+import { clinicName } from '../../lib/serverClock.js';
+import { ageGender, fmtDate, fmtDateTime, fmtPhone, fmtTime, GENDER_LABEL, parseLocal, PRIORITY_REASONS, priorityByAge, queueNo, sessionNow, SESSION_LABEL, SESSION_TIME } from '../../lib/format.js';
 
 /** Tiêu đề ngắn cho từng mã lỗi check-in; chi tiết lấy từ thông báo của máy chủ. */
 const CHECKIN_REASON = {
@@ -120,6 +121,7 @@ function CameraModal({ open, onClose, onDetect }) {
   );
 }
 
+
 /* ---------- Chọn khoa & check-in / Đổi khoa ---------- */
 /**
  * Lịch chưa xác định khoa: chọn khoa, giữ số 50x, khoa đầy vẫn nhận (máy chủ trả cảnh báo).
@@ -172,23 +174,92 @@ function SpecialtyModal({ appt, busy, onClose, onSubmit }) {
   );
 }
 
-/* ---------- Phiếu số thứ tự để in (máy in nhiệt 80mm) ---------- */
+/* ---------- Đánh dấu đối tượng ưu tiên ---------- */
+function PriorityModal({ visit, busy, onClose, onSubmit }) {
+  const suggested = visit ? priorityByAge(visit.patientAge) : null;
+  const [reason, setReason] = useState(suggested || '');
+  if (!visit) return null;
+  return (
+    <Modal open onClose={onClose} width={480} title="Đánh dấu đối tượng ưu tiên"
+      subtitle={`Số ${queueNo(visit.queueNumber)} · ${visit.patientName}${visit.patientAge != null ? ` · ${visit.patientAge} tuổi` : ''}`}
+      footer={<>
+        <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy bỏ</Button>
+        <Button loading={busy} disabled={!reason} onClick={() => onSubmit(visit, reason)}>Xếp ưu tiên</Button>
+      </>}>
+      <p className="mb-2.5 text-[13px] text-ink-2">
+        Theo Luật Khám bệnh, chữa bệnh. Bệnh nhân được xếp lên trước những người không ưu tiên trong hàng đợi của BS. {visit.doctorName}. Kiểm tra giấy tờ khi cần.
+      </p>
+      <div role="radiogroup" aria-label="Đối tượng ưu tiên" className="rounded-md border border-line">
+        {PRIORITY_REASONS.map((r) => (
+          <label key={r} className={cn('flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2 text-[13.5px] last:border-b-0 hover:bg-[#f4f7fa]', reason === r && 'bg-primary-tint')}>
+            <input type="radio" name="priority" checked={reason === r} onChange={() => setReason(r)} />
+            <span className="flex-1">{r}</span>
+            {r === suggested && <span className="text-xs text-ink-3">theo tuổi trong hồ sơ</span>}
+          </label>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Hủy lịch hộ bệnh nhân ---------- */
+const CANCEL_REASONS = ['Bệnh nhân gọi điện báo không đến', 'Bệnh nhân đặt nhầm ngày / buổi', 'Bệnh nhân đặt trùng lịch'];
+
+function CancelModal({ appt, busy, onClose, onSubmit }) {
+  const [preset, setPreset] = useState(CANCEL_REASONS[0]);
+  const [other, setOther] = useState('');
+  if (!appt) return null;
+  const reason = preset === 'other' ? other.trim() : preset;
+  return (
+    <Modal open onClose={onClose} width={480} title="Hủy lịch hẹn"
+      subtitle={`${appt.patientName} · ${appt.code} · số ${queueNo(appt.bookingNo)} · ${appt.specialtyName}`}
+      footer={<>
+        <Button variant="secondary" onClick={onClose} disabled={busy}>Không hủy</Button>
+        <Button variant="danger" loading={busy} disabled={!reason} onClick={() => onSubmit(appt, reason)}>Hủy lịch hẹn</Button>
+      </>}>
+      <p className="mb-2.5 text-[13px] text-ink-2">Bệnh nhân nhận thông báo kèm lý do; mã QR hết hiệu lực. Không hoàn tác được.</p>
+      <div role="radiogroup" aria-label="Lý do hủy" className="rounded-md border border-line">
+        {[...CANCEL_REASONS, 'other'].map((r) => (
+          <label key={r} className={cn('flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2 text-[13.5px] last:border-b-0 hover:bg-[#f4f7fa]', preset === r && 'bg-primary-tint')}>
+            <input type="radio" name="cancel-reason" checked={preset === r} onChange={() => setPreset(r)} />
+            <span className="flex-1">{r === 'other' ? 'Lý do khác' : r}</span>
+          </label>
+        ))}
+      </div>
+      {preset === 'other' && (
+        <Input className="mt-2.5" autoFocus value={other} onChange={(e) => setOther(e.target.value)} maxLength={300} placeholder="Nhập lý do hủy" />
+      )}
+    </Modal>
+  );
+}
+
+/* ---------- Phiếu số thứ tự ---------- */
+/** "Khám dự kiến khoảng 08:50 · 3 người phía trước" — chỉ khi còn đang chờ. */
+function estimateText(r) {
+  if (r.status !== 'Waiting' || r.estimatedAt == null) return null;
+  return `Khám dự kiến khoảng ${fmtTime(r.estimatedAt)} · ${r.ahead ? `${r.ahead} người phía trước` : 'bạn là người tiếp theo'}`;
+}
+
+/** Bản in (máy in nhiệt 80mm). */
 function PrintTicket({ r }) {
   if (!r) return null;
   const line = { borderTop: '1px dashed #000', margin: '6px 0' };
+  const est = estimateText(r);
   return (
     <div className="print-only print-ticket" style={{ fontFamily: "Arial, sans-serif", color: "#000", textAlign: "center" }}>
-      <div style={{ fontSize: 15, fontWeight: 700 }}>PHÒNG KHÁM ĐA KHOA</div>
+      <div style={{ fontSize: 15, fontWeight: 700 }}>{clinicName().toUpperCase()}</div>
       <div style={{ fontSize: 11 }}>PHIẾU SỐ THỨ TỰ KHÁM BỆNH</div>
       <div style={line} />
       <div style={{ fontSize: 12 }}>{r.specialtyName}</div>
       <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1.05 }}>{queueNo(r.queueNumber)}</div>
       <div style={{ fontSize: 13, fontWeight: 700 }}>BS. {r.doctorName} ({r.doctorCode})</div>
+      {r.doctorRoom && <div style={{ fontSize: 15, fontWeight: 700 }}>{r.doctorRoom}</div>}
+      {r.isPriority && <div style={{ fontSize: 12, fontWeight: 700 }}>ƯU TIÊN · {r.priorityReason}</div>}
       <div style={line} />
       <div style={{ fontSize: 12, textAlign: 'left' }}>
         <div>Bệnh nhân: <b>{r.patientName}</b></div>
         <div>Mã lịch hẹn: {r.appointmentCode}</div>
-        <div>Giờ hẹn: {fmtTime(r.expectedAt)}{r.arrivedLate ? ' (đến trễ)' : ''}</div>
+        {est && <div>{est}</div>}
         <div>Check-in: {fmtDateTime(r.checkedInAt)}</div>
       </div>
       <div style={line} />
@@ -197,7 +268,7 @@ function PrintTicket({ r }) {
   );
 }
 
-/* ---------- Xem trước phiếu trên màn hình (đúng khổ 80mm) ---------- */
+/** Xem trước phiếu trên màn hình (đúng khổ 80mm). */
 function TicketPreview({ r }) {
   if (!r) {
     return (
@@ -207,20 +278,23 @@ function TicketPreview({ r }) {
     );
   }
   const dash = 'my-2 border-t border-dashed border-[#9aa6b2]';
+  const est = estimateText(r);
   return (
     <div className="mx-auto w-[252px] bg-white px-4 pb-4 pt-3.5 text-center text-[#111] shadow-[0_1px_2px_rgba(0,0,0,.08),0_0_0_1px_#e1e6eb]" style={{ fontFamily: 'Arial, sans-serif' }}>
-      <div className="text-[13px] font-bold tracking-wide">PHÒNG KHÁM ĐA KHOA</div>
+      <div className="text-[13px] font-bold tracking-wide">{clinicName().toUpperCase()}</div>
       <div className="text-[10.5px]">PHIẾU SỐ THỨ TỰ KHÁM BỆNH</div>
       <div className={dash} />
       <div className="text-xs">{r.specialtyName.toUpperCase()}</div>
       <div className="num text-[60px] font-extrabold leading-[1.05] tracking-tight">{queueNo(r.queueNumber)}</div>
       <div className="text-[12.5px] font-bold">BS. {r.doctorName} ({r.doctorCode})</div>
+      {r.doctorRoom && <div className="text-[14px] font-bold">{r.doctorRoom}</div>}
+      {r.isPriority && <div className="mt-0.5 text-[11px] font-bold">ƯU TIÊN · {r.priorityReason}</div>}
       <div className={dash} />
       <div className="text-left font-mono text-[11px] leading-relaxed">
         <div>BN : <b>{r.patientName.toUpperCase()}</b></div>
         {(r.patientAge != null || r.patientGender) && <div>TT : {ageGender(r.patientAge, r.patientGender)}</div>}
         <div>Mã : {r.appointmentCode}</div>
-        <div>DK : {fmtTime(r.expectedAt)}{r.arrivedLate ? ' · ĐẾN TRỄ' : ''}</div>
+        {est && <div>DK : ~{fmtTime(r.estimatedAt)} · trước {r.ahead} người</div>}
         <div>Giờ: {fmtDateTime(r.checkedInAt)}</div>
       </div>
       <div className={dash} />
@@ -235,23 +309,32 @@ export default function CheckinPage() {
   const [ticket, setTicket] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [recent, setRecent] = useState([]);
   const [tab, setTab] = useState('pending');
-  const [now, setNow] = useState(() => new Date());
-  const [assign, setAssign] = useState(null); // lịch hẹn đang chọn / đổi khoa
+  const [assign, setAssign] = useState(null);         // lịch hẹn đang chọn / đổi khoa
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [priorityTarget, setPriorityTarget] = useState(null);
   const [q, setQ] = useState('');
   const inputRef = useRef(null);
   const busyRef = useRef(false);
+  const now = useNow(30_000);
   const pending = useLoad(() => api.get('/reception/pending'));
+  const checked = useLoad(() => api.get('/reception/checked-in'));
   const reloadPending = pending.reload;
+  const reloadChecked = checked.reload;
+  const reloadAll = useCallback(() => { reloadPending(); reloadChecked(); }, [reloadPending, reloadChecked]);
 
-  // Check-in ở quầy khác / bác sĩ thay đổi hàng đợi → danh sách chờ cập nhật ngay
-  useQueueHub({ QueueChanged: () => reloadPending() }, () => reloadPending());
-  // Bệnh nhân đặt lịch mới không phát sự kiện cho nhân viên → làm mới định kỳ; đồng hồ để lịch tự chuyển sang "Check-in muộn"
+  // Check-in ở quầy khác / bác sĩ thay đổi hàng đợi → danh sách cập nhật ngay
+  useQueueHub({ QueueChanged: () => reloadAll() }, () => reloadAll());
+  // Bệnh nhân đặt / hủy lịch trên app không phát sự kiện cho nhân viên → làm mới định kỳ
   useEffect(() => {
-    const t = setInterval(() => { reloadPending(); setNow(new Date()); }, 30_000);
+    const t = setInterval(reloadPending, 30_000);
     return () => clearInterval(t);
   }, [reloadPending]);
+
+  // Phiếu đang xem lấy bản mới nhất từ danh sách đã check-in (trạng thái, số người phía trước, ưu tiên)
+  const ticketId = ticket?.visitId;
+  const doneList = checked.data || [];
+  const shownTicket = (ticketId && doneList.find((r) => r.visitId === ticketId)) || ticket;
 
   const focusInput = () => setTimeout(() => inputRef.current?.focus(), 0);
   useHotkey('F2', focusInput, { allowInInput: true });
@@ -259,42 +342,49 @@ export default function CheckinPage() {
   // Chỉ chiếm Ctrl+P khi có phiếu để in; ngoài ra để trình duyệt xử lý bình thường
   useHotkey('ctrl+p', () => window.print(), { allowInInput: true, enabled: !!ticket });
 
-  async function doCheckin(raw, kind) {
-    const value = raw.trim();
-    if (!value || busyRef.current) return;
+  const list = pending.data || [];
+
+  async function guarded(fn) {
+    if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    setCamOpen(false);
-    // Nội dung QR là token hex 32 ký tự (máy quét/camera); mã hiển thị dạng LH… khi nhập tay
-    const body = kind === 'token' || /^[0-9a-f]{32}$/i.test(value) ? { token: value } : { code: value.toUpperCase() };
-    try {
-      onCheckedIn(await api.post('/reception/checkin', body));
-    } catch (e) {
-      // Quét / nhập mã của lịch chưa xác định khoa → mở luôn hộp thoại chọn khoa
-      const row = e.code === 'SPECIALTY_REQUIRED' && list.find((a) => a.code === value.toUpperCase());
-      if (row) setAssign(row);
-      else checkinError(e, value);
-    } finally {
+    try { await fn(); } finally {
       busyRef.current = false;
       setBusy(false);
-      setTimeout(() => inputRef.current?.select(), 0);
     }
   }
 
+  function doCheckin(raw, kind) {
+    const value = raw.trim();
+    if (!value) return;
+    setCamOpen(false);
+    guarded(async () => {
+      // Nội dung QR là token hex 32 ký tự (máy quét/camera); mã hiển thị dạng LH… khi nhập tay
+      const body = kind === 'token' || /^[0-9a-f]{32}$/i.test(value) ? { token: value } : { code: value.toUpperCase() };
+      try {
+        onCheckedIn(await api.post('/reception/checkin', body));
+      } catch (e) {
+        // Lịch chưa xác định khoa (quét QR hoặc nhập mã) → mở luôn hộp thoại chọn khoa
+        const row = e.code === 'SPECIALTY_REQUIRED' && list.find((a) => a.id === e.data?.appointmentId || a.code === value.toUpperCase());
+        if (row) { setError(null); setAssign(row); } else checkinError(e, value);
+      }
+      setTimeout(() => inputRef.current?.select(), 0);
+    });
+  }
+
   function onCheckedIn(data) {
-    // Giữ Date (giờ máy) — toISOString() là giờ UTC, hiển thị sẽ lệch 7 tiếng
-    const withTime = { ...data, checkedInAt: new Date() };
-    setTicket(withTime);
+    setTicket(data);
     setError(null);
-    setRecent((rs) => [withTime, ...rs].slice(0, 50));
     setCode('');
+    const est = estimateText(data);
     showToast({
-      type: data.arrivedLate || data.warning ? 'warning' : 'success', title: `Số ${queueNo(data.queueNumber)} · ${data.specialtyName} · BS. ${data.doctorName}`,
+      type: data.arrivedLate || data.warning ? 'warning' : 'success',
+      title: `Số ${queueNo(data.queueNumber)} · ${data.specialtyName} · BS. ${data.doctorName}${data.doctorRoom ? ` · ${data.doctorRoom}` : ''}`,
       msg: [data.arrivedLate
         ? `${data.patientName} đến trễ (giờ hẹn ${fmtTime(data.expectedAt)}) — xếp theo giờ check-in.`
-        : `${data.patientName} đã vào hàng đợi theo số, giờ hẹn ${fmtTime(data.expectedAt)}.`, data.warning].filter(Boolean).join(' '),
+        : `${data.patientName} đã vào hàng đợi theo số.`, est && `${est}.`, data.warning].filter(Boolean).join(' '),
     });
-    reloadPending();
+    reloadAll();
   }
 
   function checkinError(e, input) {
@@ -302,75 +392,109 @@ export default function CheckinPage() {
     setError({ input, reason: CHECKIN_REASON[e.code] || d.title, detail: d.message, ref: d.ref });
   }
 
-  async function checkinToSpecialty(a, s) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      onCheckedIn(await api.post(`/reception/appointments/${a.id}/checkin`, { specialtyId: s.id }));
+  function checkinToSpecialty(a, s) {
+    guarded(async () => {
+      try {
+        onCheckedIn(await api.post(`/reception/appointments/${a.id}/checkin`, { specialtyId: s.id }));
+      } catch (e) {
+        checkinError(e, a.code);
+      }
       setAssign(null);
-    } catch (e) {
-      setAssign(null);
-      checkinError(e, a.code);
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
       focusInput();
-    }
+    });
   }
 
-  const list = pending.data || [];
+  function setPriority(v, reason) {
+    guarded(async () => {
+      try {
+        const r = await api.post(`/reception/visits/${v.visitId}/priority`, { reason });
+        setTicket(r);
+        setPriorityTarget(null);
+        showToast({ type: 'success', title: reason ? `Số ${queueNo(r.queueNumber)} được xếp ưu tiên` : `Đã bỏ ưu tiên số ${queueNo(r.queueNumber)}`,
+          msg: reason ? `${r.patientName} — ${reason}. ${r.ahead ? `Còn ${r.ahead} người phía trước.` : 'Là người tiếp theo.'}` : `${r.patientName} về lại thứ tự theo giờ.` });
+        reloadChecked();
+      } catch (e) {
+        toastError(e, 'Không đổi được ưu tiên');
+        setPriorityTarget(null);
+      }
+    });
+  }
+
+  function cancelAppt(a, reason) {
+    guarded(async () => {
+      try {
+        await api.post(`/reception/appointments/${a.id}/cancel`, { reason });
+        showToast({ type: 'info', title: `Đã hủy lịch ${a.code}`, msg: `${a.patientName} nhận thông báo kèm lý do: ${reason}.` });
+        if (code.trim().toUpperCase() === a.code) setCode('');
+        reloadPending();
+      } catch (e) {
+        toastError(e, 'Không hủy được lịch hẹn');
+      }
+      setCancelTarget(null);
+    });
+  }
+
   const kw = q.trim().toLowerCase();
   const kwDigits = kw.replace(/\s/g, '');
   const match = (name, c, phone) => !kw || name.toLowerCase().includes(kw) || c.toLowerCase().includes(kw) || (kwDigits && (phone || '').includes(kwDigits));
-  // Qua giờ hẹn mà chưa check-in → tab "Check-in muộn" (vẫn nhận, xếp theo giờ check-in)
-  const isLate = (a) => parseLocal(a.expectedAt) < now;
+  // Qua giờ hẹn mà chưa check-in → tab "Check-in muộn" (vẫn nhận, xếp theo giờ check-in; sát cuối buổi thì quầy ngừng nhận)
+  const isLate = (a) => a.lateClosed || parseLocal(a.expectedAt) < now;
   const onTime = list.filter((a) => !isLate(a));
   const late = list.filter(isLate);
   const shown = (tab === 'late' ? late : onTime).filter((a) => match(a.patientName, a.code, a.phone));
-  const recentShown = recent.filter((r) => match(r.patientName, r.appointmentCode, ''));
-  const first = list[0];
+  const doneShown = doneList.filter((r) => match(r.patientName, r.appointmentCode, ''));
+  const ses = sessionNow(now);
+  const priorityHint = shownTicket && shownTicket.status === 'Waiting' && !shownTicket.isPriority && priorityByAge(shownTicket.patientAge);
 
   const pendingCols = [
     { key: 'bookingNo', label: 'Số', width: 56, sortable: true, render: (a) => <span className="num font-bold">{queueNo(a.bookingNo)}</span> },
     { key: 'expectedAt', label: 'Giờ hẹn', width: 76, sortable: true, render: (a) => (
       <span className={cn('num', isLate(a) && 'font-semibold text-warning')}>{fmtTime(a.expectedAt)}</span>
     ) },
-    { key: 'code', label: 'Mã lịch hẹn', width: 140, render: (a) => <Code strong>{a.code}</Code> },
+    { key: 'code', label: 'Mã lịch hẹn', width: 128, render: (a) => <Code strong>{a.code}</Code> },
     { key: 'patientName', label: 'Họ tên', sortable: true, render: (a) => <span className="font-medium">{a.patientName}</span> },
-    { key: 'age', label: 'Tuổi', width: 64, render: (a) => <span className="num">{a.patientAge ?? '—'}</span> },
-    { key: 'gender', label: 'Giới', width: 60, render: (a) => GENDER_LABEL[a.patientGender] || '—' },
-    { key: 'phone', label: 'Điện thoại', width: 124, render: (a) => <span className="num">{fmtPhone(a.phone) || '—'}</span> },
-    { key: 'specialtyName', label: 'Chuyên khoa', width: 190, sortable: true, render: (a) => a.specialtyId != null ? a.specialtyName : (
+    { key: 'age', label: 'Tuổi', width: 52, render: (a) => <span className="num">{a.patientAge ?? '—'}</span> },
+    { key: 'gender', label: 'Giới', width: 52, render: (a) => GENDER_LABEL[a.patientGender] || '—' },
+    { key: 'phone', label: 'Điện thoại', width: 116, render: (a) => <span className="num">{fmtPhone(a.phone) || '—'}</span> },
+    { key: 'specialtyName', label: 'Chuyên khoa', width: 180, sortable: true, render: (a) => a.specialtyId != null ? a.specialtyName : (
       <div className="min-w-0 py-0.5">
         <Badge size="sm" variant="violet">Chưa xác định khoa</Badge>
         {a.symptomNote && <div className="mt-0.5 truncate text-xs text-ink-2" title={a.symptomNote}>{a.symptomNote}</div>}
       </div>
     ) },
-    { key: 'act', label: '', width: 200, align: 'right', render: (a) => (
-      <span className="inline-flex items-center gap-2">
-        {a.specialtyId != null && (
-          <Button size="sm" variant="link" disabled={busy} onClick={(e) => { e.stopPropagation(); setAssign(a); }}>Đổi khoa</Button>
-        )}
-        {a.specialtyId == null ? (
-          <Button size="sm" variant={isLate(a) ? 'warningOutline' : 'primary'} disabled={busy} onClick={(e) => { e.stopPropagation(); setAssign(a); }}>Chọn khoa & check-in</Button>
+    { key: 'act', label: '', width: 210, align: 'right', render: (a) => (
+      <span className="inline-flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="dangerLink" disabled={busy} onClick={() => setCancelTarget(a)}>Hủy lịch</Button>
+        {a.lateClosed ? (
+          <span title="Đã quá giờ hẹn và sát giờ kết thúc buổi — hướng dẫn bệnh nhân đặt lịch buổi khác"
+            className="inline-flex h-7 items-center rounded-md border border-line px-2 text-xs font-medium text-ink-3">Quá giờ nhận</span>
         ) : (
-          <Button size="sm" variant={isLate(a) ? 'warningOutline' : 'primary'} disabled={busy} onClick={(e) => { e.stopPropagation(); doCheckin(a.code, 'code'); }}>
-            {isLate(a) ? 'Check-in muộn' : 'Check-in'}
-          </Button>
+          <>
+            {a.specialtyId != null && <Button size="sm" variant="link" disabled={busy} onClick={() => setAssign(a)}>Đổi khoa</Button>}
+            {a.specialtyId == null ? (
+              <Button size="sm" variant={isLate(a) ? 'warningOutline' : 'primary'} disabled={busy} onClick={() => setAssign(a)} title="Chọn chuyên khoa rồi check-in">Chọn khoa</Button>
+            ) : (
+              <Button size="sm" variant={isLate(a) ? 'warningOutline' : 'primary'} disabled={busy} onClick={() => doCheckin(a.code, 'code')}>
+                {isLate(a) ? 'Check-in muộn' : 'Check-in'}
+              </Button>
+            )}
+          </>
         )}
       </span>
     ) },
   ];
-  const recentCols = [
+  const doneCols = [
     { key: 'queueNumber', label: 'STT', width: 60, render: (r) => <span className="num font-bold">{queueNo(r.queueNumber)}</span> },
     { key: 'patientName', label: 'Họ tên', render: (r) => (
-      <span className="inline-flex items-center gap-2"><span className="font-medium">{r.patientName}</span>{r.arrivedLate && <LateTag expectedAt={r.expectedAt} />}{r.assignedAtCounter && <CounterTag />}{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5"><span className="font-medium">{r.patientName}</span>{r.isPriority && <PriorityTag reason={r.priorityReason} />}{r.arrivedLate && <LateTag expectedAt={r.expectedAt} />}{r.assignedAtCounter && <CounterTag />}{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
     ) },
-    { key: 'specialtyName', label: 'Chuyên khoa', width: 140 },
-    { key: 'doctor', label: 'Bác sĩ được phân', width: 220, render: (r) => <span><Code>{r.doctorCode}</Code> BS. {r.doctorName}</span> },
-    { key: 'time', label: 'Giờ', width: 64, render: (r) => <span className="num">{fmtTime(r.checkedInAt)}</span> },
-    { key: 'act', label: '', width: 90, align: 'right', render: (r) => (
+    { key: 'specialtyName', label: 'Chuyên khoa', width: 120 },
+    { key: 'doctor', label: 'Bác sĩ · phòng', width: 210, render: (r) => (
+      <div className="py-0.5"><Code>{r.doctorCode}</Code> BS. {r.doctorName}{r.doctorRoom && <div className="text-xs text-ink-2">{r.doctorRoom}</div>}</div>
+    ) },
+    { key: 'status', label: 'Trạng thái', width: 116, render: (r) => <StatusBadge map="visit" value={r.status} size="sm" /> },
+    { key: 'time', label: 'Check-in', width: 72, render: (r) => <span className="num">{fmtTime(r.checkedInAt)}</span> },
+    { key: 'act', label: '', width: 84, align: 'right', render: (r) => (
       <Button size="sm" variant="link" onClick={(e) => { e.stopPropagation(); setTicket(r); }}>Xem phiếu</Button>
     ) },
   ];
@@ -382,7 +506,8 @@ export default function CheckinPage() {
         <div className="min-w-0">
           <h1 className="text-lg">Check-in & cấp số</h1>
           <div className="text-[12.5px] text-ink-2">
-            {first ? `Buổi ${SESSION_LABEL[first.session].toLowerCase()} ${fmtDate(first.date)} · ` : ''}{list.length} chờ · {recent.length} đã cấp số tại quầy này
+            {ses.open ? `Buổi ${SESSION_LABEL[ses.session].toLowerCase()} ${fmtDate(now)} (${SESSION_TIME[ses.session]})` : `${fmtDate(now)} · ngoài giờ nhận check-in`}
+            {' · '}{list.length} chờ · {doneList.length} đã check-in
           </div>
         </div>
         <div className="flex-1" />
@@ -414,52 +539,75 @@ export default function CheckinPage() {
           <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line pl-3.5 pr-2">
             <Tabs className="flex-1 border-b-0" active={tab} onChange={setTab}
               tabs={[{ id: 'pending', label: 'Chờ check-in', count: onTime.length }, { id: 'late', label: 'Check-in muộn', count: late.length },
-                { id: 'done', label: 'Đã check-in tại quầy', count: recent.length }]} />
+                { id: 'done', label: 'Đã check-in', count: doneList.length }]} />
             <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, SĐT, mã lịch hẹn" className="w-60" />
           </div>
           {tab !== 'done' ? (
             pending.error
               ? <div className="p-3"><ErrorNotice error={pending.error} onRetry={reloadPending} /></div>
               : <DataTable fill bare columns={pendingCols} rows={shown} loading={pending.loading} rowKey={(a) => a.id}
-                  onRowClick={(a) => { setCode(a.code); focusInput(); }} selected={list.find((a) => a.code === code.trim().toUpperCase())?.id}
+                  onRowClick={(a) => { if (!a.lateClosed) { setCode(a.code); focusInput(); } }} selected={list.find((a) => a.code === code.trim().toUpperCase())?.id}
                   rowLabel={(a) => `Chọn lịch hẹn ${a.code} — ${a.patientName}`}
+                  rowClassName={(a) => a.lateClosed && 'text-ink-3'}
                   empty={<EmptyState title={kw && list.length ? 'Không tìm thấy lịch hẹn'
-                    : tab === 'late' ? 'Không có lịch hẹn nào quá giờ hẹn' : 'Không còn lịch hẹn chờ check-in trong buổi này'} />} />
+                    : !ses.open ? 'Ngoài giờ nhận check-in' : tab === 'late' ? 'Không có lịch hẹn nào quá giờ hẹn' : 'Không còn lịch hẹn chờ check-in trong buổi này'} />} />
           ) : (
-            <DataTable fill bare columns={recentCols} rows={recentShown} rowKey={(r) => r.visitId}
-              onRowClick={setTicket} selected={ticket?.visitId}
-              empty={<EmptyState title="Chưa có lượt check-in nào tại quầy này" />} />
+            checked.error
+              ? <div className="p-3"><ErrorNotice error={checked.error} onRetry={reloadChecked} /></div>
+              : <DataTable fill bare columns={doneCols} rows={doneShown} loading={checked.loading} rowKey={(r) => r.visitId}
+                  onRowClick={setTicket} selected={ticketId}
+                  empty={<EmptyState title={kw && doneList.length ? 'Không tìm thấy lượt check-in' : 'Chưa có lượt check-in nào trong buổi'} />} />
           )}
           <div className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-3">
-            Nhấn một dòng để đưa mã lên ô nhập, Enter để check-in. Đúng giờ xếp theo số; qua giờ hẹn thì xếp theo giờ check-in.
+            {tab === 'done'
+              ? 'Danh sách chung của mọi quầy trong buổi. Chọn một dòng để xem, in lại phiếu hoặc đánh dấu ưu tiên.'
+              : 'Nhấn một dòng để đưa mã lên ô nhập, Enter để check-in. Đúng giờ xếp theo số; qua giờ hẹn thì xếp theo giờ check-in.'}
           </div>
         </section>
 
         <Panel title="Phiếu số thứ tự" className="min-h-0" bodyClassName="overflow-auto bg-[#f1f4f7]"
-          right={<Button size="sm" variant="outline" icon="invoice" disabled={!ticket} kbd="Ctrl+P" onClick={() => window.print()}>In phiếu</Button>}>
-          <TicketPreview r={ticket} />
-          {ticket && (
-            <div className="mt-3 px-1 text-xs leading-normal text-ink-2">
-              <b className="font-semibold">Phân bác sĩ tự động:</b> {ticket.assignmentReason}
+          right={<Button size="sm" variant="outline" icon="invoice" disabled={!shownTicket} kbd="Ctrl+P" onClick={() => window.print()}>In phiếu</Button>}>
+          <TicketPreview r={shownTicket} />
+          {priorityHint && (
+            <div className="mt-3 rounded-md border border-primary/25 bg-primary-tint px-2.5 py-2 text-xs leading-normal">
+              <b className="font-semibold text-primary-dark">{shownTicket.patientAge} tuổi — thuộc diện ưu tiên</b> ({priorityHint.toLowerCase()}).
+              <Button size="sm" variant="link" className="ml-1" disabled={busy} onClick={() => setPriorityTarget(shownTicket)}>Xếp ưu tiên</Button>
             </div>
           )}
-          {ticket && (
-            <div className={cn('mt-2 px-1 text-xs leading-normal', ticket.arrivedLate ? 'text-warning' : 'text-ink-2')}>
-              <b className="font-semibold">Thứ tự ưu tiên:</b>{' '}
-              {ticket.arrivedLate
-                ? `đến trễ so với giờ hẹn ${fmtTime(ticket.expectedAt)} — xếp theo giờ check-in ${fmtTime(ticket.priorityAt)}.`
-                : `theo số, giờ hẹn ${fmtTime(ticket.expectedAt)}.`}
+          {shownTicket?.status === 'Waiting' && (
+            <div className="mt-2 flex items-center gap-2 px-1 text-xs text-ink-2">
+              {shownTicket.isPriority
+                ? <><span className="flex-1"><b className="font-semibold text-primary-dark">Ưu tiên:</b> {shownTicket.priorityReason}</span>
+                    <Button size="sm" variant="link" disabled={busy} onClick={() => setPriority(shownTicket, null)}>Bỏ ưu tiên</Button></>
+                : !priorityHint && <><span className="flex-1">Người cao tuổi, trẻ nhỏ, phụ nữ có thai…?</span>
+                    <Button size="sm" variant="link" disabled={busy} onClick={() => setPriorityTarget(shownTicket)}>Đánh dấu ưu tiên</Button></>}
             </div>
           )}
-          {ticket?.allergyNote && (
-            <div className="mt-2 px-1 text-xs text-danger"><b className="font-semibold">Dị ứng:</b> {ticket.allergyNote}</div>
+          {shownTicket?.assignmentReason && (
+            <div className="mt-2 px-1 text-xs leading-normal text-ink-2">
+              <b className="font-semibold">Phân bác sĩ tự động:</b> {shownTicket.assignmentReason}
+            </div>
+          )}
+          {shownTicket && (
+            <div className={cn('mt-2 px-1 text-xs leading-normal', shownTicket.arrivedLate ? 'text-warning' : 'text-ink-2')}>
+              <b className="font-semibold">Thứ tự:</b>{' '}
+              {shownTicket.isPriority ? 'đối tượng ưu tiên — xếp trước người không ưu tiên.'
+                : shownTicket.arrivedLate
+                  ? `đến trễ so với giờ hẹn ${fmtTime(shownTicket.expectedAt)} — xếp theo giờ check-in ${fmtTime(shownTicket.priorityAt)}.`
+                  : `theo số, giờ hẹn ${fmtTime(shownTicket.expectedAt)}.`}
+            </div>
+          )}
+          {shownTicket?.allergyNote && (
+            <div className="mt-2 px-1 text-xs text-danger"><b className="font-semibold">Dị ứng:</b> {shownTicket.allergyNote}</div>
           )}
         </Panel>
       </div>
 
       <SpecialtyModal key={assign?.id} appt={assign} busy={busy} onClose={() => { setAssign(null); focusInput(); }} onSubmit={checkinToSpecialty} />
+      <PriorityModal key={`p${priorityTarget?.visitId}`} visit={priorityTarget} busy={busy} onClose={() => setPriorityTarget(null)} onSubmit={setPriority} />
+      <CancelModal key={`c${cancelTarget?.id}`} appt={cancelTarget} busy={busy} onClose={() => { setCancelTarget(null); focusInput(); }} onSubmit={cancelAppt} />
       <CameraModal open={camOpen} onClose={() => { setCamOpen(false); focusInput(); }} onDetect={(t) => doCheckin(t, 'token')} />
-      <PrintTicket r={ticket} />
+      <PrintTicket r={shownTicket} />
     </div>
   );
 }

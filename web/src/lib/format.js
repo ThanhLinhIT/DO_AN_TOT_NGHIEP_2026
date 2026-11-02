@@ -1,4 +1,5 @@
 // Nhãn tiếng Việt cho enum backend + định dạng ngày giờ.
+import { serverNow, sessionWindow } from './serverClock.js';
 
 /** Trạng thái lịch hẹn (PRD 5.1). */
 export const APPT_STATUS = {
@@ -26,8 +27,29 @@ export const ROLE_LABEL = {
 };
 
 export const SESSION_LABEL = { Morning: 'Sáng', Afternoon: 'Chiều' };
-export const SESSION_TIME = { Morning: '07:30 – 11:30', Afternoon: '13:30 – 17:00' };
+/** Khung giờ buổi theo cấu hình máy chủ, ví dụ "07:30 – 11:30". */
+export const SESSION_TIME = {
+  get Morning() { const w = sessionWindow('Morning'); return `${w.start} – ${w.end}`; },
+  get Afternoon() { const w = sessionWindow('Afternoon'); return `${w.start} – ${w.end}`; },
+};
 export const GENDER_LABEL = { Male: 'Nam', Female: 'Nữ', Other: 'Khác' };
+
+/** Đối tượng được ưu tiên khám theo Luật Khám bệnh, chữa bệnh (cấp cứu xử lý ngoài hệ thống hàng đợi). */
+export const PRIORITY_REASONS = [
+  'Trẻ em dưới 6 tuổi',
+  'Người từ đủ 75 tuổi trở lên',
+  'Người khuyết tật nặng, đặc biệt nặng',
+  'Phụ nữ có thai',
+  'Người có công với cách mạng',
+];
+
+/** Gợi ý ưu tiên theo tuổi (lễ tân vẫn phải bấm xác nhận). */
+export function priorityByAge(age) {
+  if (age == null) return null;
+  if (age < 6) return PRIORITY_REASONS[0];
+  if (age >= 75) return PRIORITY_REASONS[1];
+  return null;
+}
 
 const DOW = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 const DOW_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -63,7 +85,7 @@ export function fmtDow(s, short) {
   const d = parseLocal(s);
   return d ? (short ? DOW_SHORT : DOW)[d.getDay()] : '';
 }
-export function fmtLongDate(d = new Date()) {
+export function fmtLongDate(d = serverNow()) {
   return `${DOW[d.getDay()]}, ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 export function fmtSize(bytes) {
@@ -71,9 +93,11 @@ export function fmtSize(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 }
 
-/** Buổi hiện tại theo giờ máy (chỉ để hiển thị; backend là nguồn chuẩn). */
-export function currentSessionGuess(d = new Date()) {
-  return d.getHours() < 12 ? 'Morning' : 'Afternoon';
+/** Buổi hiện tại (hoặc buổi gần nhất) theo giờ máy chủ — giá trị mặc định cho bộ lọc buổi. */
+export function currentSessionGuess(d = serverNow()) {
+  const s = sessionNow(d);
+  if (s.open) return s.session;
+  return minutesOfDay(d) < toMinutes(sessionWindow('Afternoon').start) ? 'Morning' : 'Afternoon';
 }
 
 /** Số thứ tự 2 chữ số: 7 → "07". */
@@ -94,7 +118,7 @@ export function fmtPhone(p) {
 }
 
 /** Số phút từ thời điểm s đến now → "5 phút", "1 giờ 12 phút". */
-export function fmtWait(s, now = new Date()) {
+export function fmtWait(s, now = serverNow()) {
   const d = parseLocal(s);
   if (!d) return '';
   const m = Math.max(0, Math.floor((now - d) / 60000));
@@ -102,15 +126,20 @@ export function fmtWait(s, now = new Date()) {
   if (m < 60) return `${m} phút`;
   return `${Math.floor(m / 60)} giờ ${m % 60 ? `${m % 60} phút` : ''}`.trim();
 }
-export function minutesSince(s, now = new Date()) {
+export function minutesSince(s, now = serverNow()) {
   const d = parseLocal(s);
   return d ? Math.max(0, Math.floor((now - d) / 60000)) : 0;
 }
 
-/** Buổi khám theo giờ máy: { session, open } — chỉ để hiển thị trên thanh trên cùng. */
-export function sessionNow(d = new Date()) {
-  const t = d.getHours() * 60 + d.getMinutes();
-  if (t >= 7 * 60 + 30 && t < 11 * 60 + 30) return { session: 'Morning', open: true };
-  if (t >= 13 * 60 + 30 && t < 17 * 60) return { session: 'Afternoon', open: true };
+const toMinutes = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const minutesOfDay = (d) => d.getHours() * 60 + d.getMinutes();
+
+/** Buổi khám theo giờ máy chủ và khung buổi cấu hình: { session, open }. */
+export function sessionNow(d = serverNow()) {
+  const t = minutesOfDay(d);
+  for (const s of ['Morning', 'Afternoon']) {
+    const w = sessionWindow(s);
+    if (t >= toMinutes(w.start) && t < toMinutes(w.end)) return { session: s, open: true };
+  }
   return { session: t < 12 * 60 ? 'Morning' : 'Afternoon', open: false };
 }

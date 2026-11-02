@@ -4,11 +4,13 @@ import { Alert, Button, CheckMark, Code, ConfirmDialog, Drawer, EmptyState, Fiel
 import { api, qs } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
 import { fmtDate, fmtDow, SESSION_LABEL, SESSION_TIME, toDateOnly } from '../../lib/format.js';
+import { serverNow } from '../../lib/serverClock.js';
 
 const SESSIONS = ['Morning', 'Afternoon'];
 const DAYS = 7;
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const startOfToday = () => { const d = serverNow(); d.setHours(0, 0, 0, 0); return d; };
+const MAX_QUOTA = 499;
 
 function QuotaBar({ booked, quota }) {
   if (!quota) return <div className="text-[11.5px] font-medium text-warning">Chưa đặt ngưỡng · {booked}</div>;
@@ -65,6 +67,8 @@ function ShiftDrawer({ ctx, onClose, doctors, onSaved }) {
   const booked = ctx?.cell?.bookedCount || 0;
   const qNum = parseInt(quota, 10) || 0;
   const belowBooked = qNum < booked;
+  // Số từ 501 dành cho lịch "Chưa xác định khoa" → ngưỡng một khoa-buổi tối đa 499
+  const quotaBad = qNum < 1 || qNum > MAX_QUOTA;
   const exists = !!ctx?.cell && (ctx.cell.doctors.length > 0 || ctx.cell.maxBookings);
 
   async function save() {
@@ -92,7 +96,7 @@ function ShiftDrawer({ ctx, onClose, doctors, onSaved }) {
         footer={<>
           {exists && <Button variant="dangerLink" disabled={!!busy} onClick={() => setConfirmDel(true)} className="mr-auto">Xóa buổi trực</Button>}
           <Button variant="secondary" onClick={onClose}>Hủy bỏ</Button>
-          <Button loading={busy === 'save'} disabled={!docs.length || qNum < 1 || belowBooked} onClick={save}>Lưu</Button>
+          <Button loading={busy === 'save'} disabled={!docs.length || quotaBad || belowBooked} onClick={save}>Lưu</Button>
         </>}>
         {ctx && (
           <div className="space-y-4 p-5">
@@ -116,9 +120,9 @@ function ShiftDrawer({ ctx, onClose, doctors, onSaved }) {
                   })}
                 </div>}
             </div>
-            <Field label="Ngưỡng ước lượng số lượt đặt lịch" required error={belowBooked ? `Không được nhỏ hơn số lượt đã đặt (${booked})` : qNum < 1 ? 'Từ 1 đến 1000' : undefined}
+            <Field label="Ngưỡng ước lượng số lượt đặt lịch" required error={belowBooked ? `Không được nhỏ hơn số lượt đã đặt (${booked})` : quotaBad ? `Từ 1 đến ${MAX_QUOTA}` : undefined}
               hint={booked ? `Đã có ${booked} lượt đặt. Ứng dụng ngừng nhận đặt lịch khi đạt ngưỡng.` : 'Gợi ý: khoảng 15 lượt mỗi bác sĩ mỗi buổi. Ứng dụng ngừng nhận đặt lịch khi đạt ngưỡng.'}>
-              <Input type="number" min={1} max={1000} value={quota} onChange={(e) => setQuota(e.target.value)} className="num w-36" />
+              <Input type="number" min={1} max={MAX_QUOTA} value={quota} onChange={(e) => setQuota(e.target.value)} className="num w-36" />
             </Field>
             {booked > 0 && <QuotaBar booked={booked} quota={qNum || 1} />}
           </div>
@@ -142,7 +146,7 @@ export default function ShiftsPage() {
   const specialties = useLoad(() => api.get('/admin/specialties'));
   const doctors = useLoad(() => api.get('/admin/doctors'));
 
-  const todayStr = toDateOnly(new Date());
+  const todayStr = toDateOnly(serverNow());
   const dates = Array.from({ length: DAYS }, (_, i) => toDateOnly(addDays(from, i)));
   const cells = new Map((grid.data || []).map((c) => [`${c.specialtyId}_${c.date}_${c.session}`, c]));
   const specs = (specialties.data || []).filter((s) => s.isActive && (!specF || String(s.id) === specF));

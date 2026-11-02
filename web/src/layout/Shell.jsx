@@ -1,8 +1,10 @@
 import { Component, Fragment, Suspense, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../ui/Icon.jsx';
-import { Button, Kbd, Spinner, ToastHost, cn } from '../ui/kit.jsx';
+import { Button, Field, Input, Kbd, Modal, Spinner, ToastHost, cn, showToast } from '../ui/kit.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import { api, describeError } from '../lib/api.js';
+import { syncServerClock } from '../lib/serverClock.js';
 import { useQueueHub } from '../lib/useQueueHub.js';
 import { useNow } from '../lib/hooks.js';
 import { fmtDate, fmtPhone, queueNo, ROLE_LABEL, SESSION_LABEL, SESSION_TIME, sessionNow } from '../lib/format.js';
@@ -37,7 +39,7 @@ export const NAV = {
       { to: '/patients', label: 'Bệnh nhân', desc: 'Tra cứu hồ sơ, lịch sử khám' },
     ] },
     { label: 'Hệ thống', children: [
-      { to: '/admin/config', label: 'Tham số hệ thống', desc: 'Ngưỡng thông báo, vắng mặt, tệp đính kèm' },
+      { to: '/admin/config', label: 'Tham số hệ thống', desc: 'Giờ có mặt, đến trễ, vắng mặt, thông báo, tệp đính kèm' },
     ] },
   ],
 };
@@ -59,6 +61,24 @@ export function LogoMark({ size = 26, inverse }) {
       </svg>
     </span>
   );
+}
+
+/* ---------- Gợi ý phím tắt do màn đang mở quyết định ---------- */
+const HintsCtx = createContext(null);
+
+/**
+ * Màn gọi hook này để thay gợi ý phím tắt mặc định ở thanh trạng thái (ví dụ phiếu đã hoàn tất không còn Ctrl+S).
+ * hints: [['Esc', 'Về hàng đợi'], …]; null = dùng mặc định theo đường dẫn.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useStatusHints(hints) {
+  const set = useContext(HintsCtx);
+  const key = JSON.stringify(hints);
+  useEffect(() => {
+    set?.(hints);
+    return () => set?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set, key]);
 }
 
 /* ---------- Tab bệnh nhân đang mở (bác sĩ) ---------- */
@@ -181,8 +201,61 @@ function SessionChip() {
   );
 }
 
+/** Nhân viên tự đổi mật khẩu (tối thiểu 8 ký tự, khác mật khẩu cũ — kiểm tra ở máy chủ). */
+function ChangePasswordModal({ open, onClose }) {
+  const empty = { current: '', next: '', confirm: '' };
+  const [f, setF] = useState(empty);
+  const [err, setErr] = useState({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setF(empty); setErr({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k) => (e) => { setF((x) => ({ ...x, [k]: e.target.value })); setErr((x) => ({ ...x, [k]: undefined, server: undefined })); };
+
+  async function submit(e) {
+    e.preventDefault();
+    const x = {};
+    if (!f.current) x.current = 'Nhập mật khẩu hiện tại';
+    if (f.next.length < 8) x.next = 'Tối thiểu 8 ký tự';
+    else if (f.next === f.current) x.next = 'Phải khác mật khẩu hiện tại';
+    if (f.confirm !== f.next) x.confirm = 'Không khớp với mật khẩu mới';
+    setErr(x);
+    if (Object.keys(x).length) return;
+    setBusy(true);
+    try {
+      await api.post('/auth/change-password', { currentPassword: f.current, newPassword: f.next });
+      showToast({ type: 'success', msg: 'Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.' });
+      onClose();
+    } catch (ex) {
+      if (ex.code === 'WRONG_PASSWORD') setErr({ current: ex.message });
+      else if (ex.code === 'WEAK_PASSWORD') setErr({ next: ex.message });
+      else setErr({ server: describeError(ex).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} width={420} title="Đổi mật khẩu" subtitle="Mật khẩu mới có ít nhất 8 ký tự"
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Hủy bỏ</Button>
+        <Button type="submit" form="change-pw" loading={busy}>Đổi mật khẩu</Button></>}>
+      <form id="change-pw" onSubmit={submit} className="space-y-3">
+        {err.server && <p className="text-[13px] text-danger">{err.server}</p>}
+        <Field label="Mật khẩu hiện tại" required error={err.current}>
+          <Input type="password" autoComplete="current-password" value={f.current} onChange={set('current')} autoFocus />
+        </Field>
+        <Field label="Mật khẩu mới" required error={err.next}>
+          <Input type="password" autoComplete="new-password" value={f.next} onChange={set('next')} />
+        </Field>
+        <Field label="Nhập lại mật khẩu mới" required error={err.confirm}>
+          <Input type="password" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} />
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
 function UserMenu({ user, onLogout }) {
   const [open, setOpen] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
   useEffect(() => {
     if (!open) return undefined;
     const esc = (e) => e.key === 'Escape' && setOpen(false);
@@ -209,6 +282,10 @@ function UserMenu({ user, onLogout }) {
               <div className="text-xs text-ink-3">{ROLE_LABEL[user.role]} · {fmtPhone(user.phone)}</div>
             </div>
             <div className="my-1 h-px bg-line" />
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); setPwOpen(true); }}
+              className="flex h-8 w-full items-center gap-2 rounded-sm px-2.5 text-left text-[13.5px] hover:bg-hover">
+              <Icon name="lock" size={15} />Đổi mật khẩu
+            </button>
             <button type="button" role="menuitem" onClick={onLogout}
               className="flex h-8 w-full items-center gap-2 rounded-sm px-2.5 text-left text-[13.5px] text-danger hover:bg-danger-tint">
               <Icon name="logout" size={15} />Đăng xuất
@@ -216,6 +293,7 @@ function UserMenu({ user, onLogout }) {
           </div>
         </>
       )}
+      <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>
   );
 }
@@ -269,11 +347,11 @@ const HUB = {
   disconnected: ['bg-danger', 'Mất kết nối', 'Không kết nối được máy chủ thời gian thực'],
 };
 
-function StatusBar({ user }) {
+function StatusBar({ user, override }) {
   const hub = useQueueHub({});
   const { pathname } = useLocation();
   const [dot, label, tip] = HUB[hub] || HUB.disconnected;
-  const hints = HINTS.find(([re]) => re.test(pathname))?.[1] || [];
+  const hints = override || HINTS.find(([re]) => re.test(pathname))?.[1] || [];
   const left = [
     <span key="who">{user.role === 'Doctor' ? `BS. ${user.fullName}${user.specialtyName ? ` · ${user.specialtyName}` : ''}` : ROLE_LABEL[user.role]}</span>,
     <span key="hub" role="status" title={tip} className="inline-flex items-center gap-1.5"><span className={cn('size-[7px] rounded-full', dot)} />{label}</span>,
@@ -339,13 +417,22 @@ export function Shell() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const openVisits = useOpenVisitsState();
+  const [hints, setHints] = useState(null);
   const full = FULL_BLEED.some((re) => re.test(pathname));
+  // Giờ máy chủ + khung buổi: đồng bộ khi vào và mỗi 5 phút (máy trạm có thể lệch giờ; demo dùng Clinic:DemoNow)
+  useEffect(() => {
+    const sync = () => syncServerClock().catch(() => { /* giữ giờ máy trạm, lần sau thử lại */ });
+    sync();
+    const t = setInterval(sync, 5 * 60_000);
+    return () => clearInterval(t);
+  }, []);
   function onLogout() {
     try { sessionStorage.removeItem(OPEN_KEY); } catch { /* bỏ qua */ }
     logout();
   }
 
   return (
+    <HintsCtx.Provider value={setHints}>
     <OpenVisitsCtx.Provider value={openVisits}>
       <div className="flex h-screen flex-col overflow-hidden bg-canvas">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[3000] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow-pop">Bỏ qua tới nội dung chính</a>
@@ -356,10 +443,11 @@ export function Shell() {
             <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
           </ErrorBoundary>
         </main>
-        <StatusBar user={user} />
+        <StatusBar user={user} override={hints} />
         <ToastHost />
       </div>
     </OpenVisitsCtx.Provider>
+    </HintsCtx.Provider>
   );
 }
 
