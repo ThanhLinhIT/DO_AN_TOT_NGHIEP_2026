@@ -6,6 +6,7 @@ import 'core/network/api_client.dart';
 import 'core/platform/web_safe_area.dart';
 import 'core/push/push_service.dart';
 import 'core/realtime/patient_hub.dart';
+import 'core/storage/offline_cache.dart';
 import 'core/storage/token_storage.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/state/auth_controller.dart';
@@ -22,11 +23,12 @@ Future<void> main() async {
 
   final tokenStorage = TokenStorage();
   final api = ApiClient(tokenStorage: tokenStorage);
+  final cache = OfflineCache();
   final notifications = NotificationRepository(api: api);
   final push = PushService(api: api);
   await push.init();
   final authController = AuthController(
-    authRepository: AuthRepository(api: api, tokenStorage: tokenStorage),
+    authRepository: AuthRepository(api: api, tokenStorage: tokenStorage, cache: cache),
     profileRepository: ProfileRepository(api: api),
     push: push,
   )..restoreSession();
@@ -40,7 +42,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => PatientHub(tokenStorage: tokenStorage, notifications: notifications)),
         Provider.value(value: authController.authRepository),
         Provider.value(value: BookingRepository(api: api)),
-        Provider.value(value: VisitRepository(api: api)),
+        Provider.value(value: VisitRepository(api: api, cache: cache)),
         Provider.value(value: notifications),
         ChangeNotifierProvider.value(value: push),
       ],

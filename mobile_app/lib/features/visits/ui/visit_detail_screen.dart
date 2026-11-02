@@ -1,7 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -671,7 +670,8 @@ class _FileTile extends StatelessWidget {
   }
 }
 
-/// Xem file kết quả CLS: ảnh hiển thị trực tiếp (phóng to được); PDF chưa xem được trong app.
+/// Xem file kết quả CLS ngay trong app: ảnh phóng to được, PDF cuộn từng trang.
+/// Nội dung lấy qua [VisitRepository.fileBytes] — đã xem một lần thì lần sau mở được cả khi mất mạng.
 class ClsFileViewer extends StatefulWidget {
   const ClsFileViewer({super.key, required this.file});
 
@@ -682,21 +682,21 @@ class ClsFileViewer extends StatefulWidget {
 }
 
 class _ClsFileViewerState extends State<ClsFileViewer> {
-  ClsFileContent? _content;
+  Uint8List? _bytes;
   Object? _error;
 
   @override
   void initState() {
     super.initState();
-    if (widget.file.isImage) _load();
+    _load();
   }
 
   Future<void> _load() async {
     try {
-      final c = await context.read<VisitRepository>().file(widget.file.id);
+      final bytes = await context.read<VisitRepository>().fileBytes(widget.file.id);
       if (!mounted) return;
       setState(() {
-        _content = c;
+        _bytes = bytes;
         _error = null;
       });
     } catch (e) {
@@ -713,29 +713,19 @@ class _ClsFileViewerState extends State<ClsFileViewer> {
         children: [
           PageHeader(title: f.fileName, subtitle: Fmt.fileSize(f.sizeBytes), back: true),
           Expanded(
-            child:
-                !f.isImage
-                    ? ListView(
-                      children: const [
-                        SizedBox(height: 30),
-                        MessageView(
-                          icon: Icons.picture_as_pdf_outlined,
-                          tone: AppColors.danger,
-                          title: 'Chưa xem được file PDF trong ứng dụng',
-                          message: 'Vui lòng nhận bản in tại phòng khám hoặc nhờ bác sĩ đính kèm dạng ảnh.',
-                        ),
-                      ],
-                    )
-                    : AsyncBody<ClsFileContent>(
-                      data: _content,
-                      error: _error,
-                      onRetry: _load,
-                      builder:
-                          (c) => InteractiveViewer(
+            child: AsyncBody<Uint8List>(
+              data: _bytes,
+              error: _error,
+              onRetry: _load,
+              builder:
+                  (bytes) =>
+                      f.isImage
+                          ? InteractiveViewer(
                             maxScale: 6,
-                            child: Center(child: Image.memory(base64Decode(c.base64), fit: BoxFit.contain)),
-                          ),
-                    ),
+                            child: Center(child: Image.memory(bytes, fit: BoxFit.contain)),
+                          )
+                          : PdfViewer.data(bytes, sourceName: 'cls_file_${f.id}'),
+            ),
           ),
         ],
       ),

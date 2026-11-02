@@ -16,7 +16,8 @@ enum NotificationKind {
   queueTransferred('QueueTransferred', Icons.swap_horiz_rounded, AppColors.primary),
   completed('Completed', Icons.task_alt_rounded, AppColors.success),
   arrivalReminder('ArrivalReminder', Icons.alarm_rounded, AppColors.primary),
-  specialtyChanged('SpecialtyChanged', Icons.swap_horiz_rounded, AppColors.primary);
+  specialtyChanged('SpecialtyChanged', Icons.swap_horiz_rounded, AppColors.primary),
+  appointmentCancelled('AppointmentCancelled', Icons.event_busy_outlined, AppColors.danger);
 
   const NotificationKind(this.apiValue, this.icon, this.color);
 
