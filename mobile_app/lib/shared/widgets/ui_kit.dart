@@ -108,7 +108,7 @@ class PageHeader extends StatelessWidget {
                                     subtitle!,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                                    style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                                   ),
                               ],
                             ),
@@ -284,6 +284,7 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.color,
     this.borderColor,
+    this.outlined = false,
   });
 
   final Widget child;
@@ -292,16 +293,30 @@ class AppCard extends StatelessWidget {
   final Color? color;
   final Color? borderColor;
 
+  /// Thẻ trong danh sách dài (Lịch hẹn, Lịch sử): viền đậm + bóng nhẹ để tách khỏi nền xám.
+  final bool outlined;
+
   @override
   Widget build(BuildContext context) {
-    return Material(
+    final side =
+        outlined
+            ? BorderSide(color: borderColor ?? AppColors.borderStrong, width: 1.5)
+            : borderColor == null
+            ? BorderSide.none
+            : BorderSide(color: borderColor!, width: 1.2);
+    final card = Material(
       color: color ?? Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: borderColor == null ? BorderSide.none : BorderSide(color: borderColor!, width: 1.2),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: side),
       clipBehavior: Clip.antiAlias,
       child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+    );
+    if (!outlined) return card;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: Color(0x0F0F1E33), blurRadius: 6, offset: Offset(0, 2))],
+      ),
+      child: card,
     );
   }
 }
@@ -330,7 +345,7 @@ class StatusChip extends StatelessWidget {
             Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
             const SizedBox(width: 5),
           ],
-          Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
+          Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
         ],
       ),
     );
@@ -371,7 +386,7 @@ class DateBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const small = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.primary);
+    const small = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primary);
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(vertical: 7),
@@ -443,7 +458,7 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.text),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.text),
             ),
           ),
           if (action != null)
@@ -451,7 +466,7 @@ class SectionHeader extends StatelessWidget {
               onTap: onAction,
               child: Text(
                 action!,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary),
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.primary),
               ),
             ),
         ],
@@ -480,13 +495,13 @@ class KeyValueList extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(rows[i].$1, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                Text(rows[i].$1, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     rows[i].$2,
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.text),
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
                   ),
                 ),
               ],
@@ -531,7 +546,7 @@ class NoteBox extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon ?? defIcon, size: 16, color: fg)),
           const SizedBox(width: 9),
           Expanded(
-            child: Text.rich(rich ?? TextSpan(text: text), style: TextStyle(fontSize: 12.5, color: fg, height: 1.5)),
+            child: Text.rich(rich ?? TextSpan(text: text), style: TextStyle(fontSize: 14, color: fg, height: 1.5)),
           ),
         ],
       ),
@@ -611,6 +626,7 @@ class MessageView extends StatelessWidget {
 }
 
 /// Đang tải / lỗi (có nút thử lại) / có dữ liệu. Luôn trả về widget cuộn được để kéo-tải-lại hoạt động.
+/// Đã có dữ liệu mà lần tải lại lỗi (mất mạng, máy chủ tắt) → giữ dữ liệu cũ, thêm dải cảnh báo phía trên.
 class AsyncBody<T> extends StatelessWidget {
   const AsyncBody({super.key, required this.data, required this.error, required this.onRetry, required this.builder});
 
@@ -622,7 +638,15 @@ class AsyncBody<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = data;
-    if (d != null) return builder(d);
+    if (d != null) {
+      if (error == null) return builder(d);
+      return Column(
+        children: [
+          _StaleBanner(message: errorText(error!), onRetry: onRetry),
+          Expanded(child: builder(d)),
+        ],
+      );
+    }
     if (error != null) {
       return ListView(
         children: [
@@ -640,6 +664,41 @@ class AsyncBody<T> extends StatelessWidget {
       );
     }
     return const Center(child: CircularProgressIndicator());
+  }
+}
+
+/// Dải báo "đang xem dữ liệu cũ" khi làm mới thất bại.
+class _StaleBanner extends StatelessWidget {
+  const _StaleBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(13, 8, 6, 8),
+      decoration: BoxDecoration(color: AppColors.dangerTint, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 18, color: AppColors.danger),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              'Đang hiện dữ liệu cũ. $message',
+              style: const TextStyle(fontSize: 13.5, color: AppColors.danger, height: 1.4),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger, minimumSize: const Size(44, 44)),
+            child: const Text('Thử lại', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -748,6 +807,7 @@ class SpecialtyStyle {
 
   static SpecialtyStyle of(String name) {
     final n = name.toLowerCase();
+    if (n.startsWith('chưa xác định')) return const SpecialtyStyle(Icons.help_outline_rounded, Color(0xFF5B4BB7));
     if (n.contains('tim')) return const SpecialtyStyle(Icons.favorite_border_rounded, Color(0xFFB3455F));
     if (n.contains('nhi')) return const SpecialtyStyle(Icons.child_care_outlined, Color(0xFF2A9D78));
     if (n.contains('tai') || n.contains('họng')) return const SpecialtyStyle(Icons.hearing_outlined, Color(0xFF1B8AA6));

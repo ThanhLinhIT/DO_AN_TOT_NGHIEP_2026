@@ -1,16 +1,19 @@
 import '../../../core/network/api_client.dart';
+import '../../../core/storage/offline_cache.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../../core/utils/validators.dart';
 import '../models/auth_user.dart';
 
 /// Gọi API `/api/auth/*` và quản lý token. Không giữ trạng thái UI.
 class AuthRepository {
-  AuthRepository({required ApiClient api, required TokenStorage tokenStorage})
+  AuthRepository({required ApiClient api, required TokenStorage tokenStorage, required OfflineCache cache})
     : _api = api,
-      _tokenStorage = tokenStorage;
+      _tokenStorage = tokenStorage,
+      _cache = cache;
 
   final ApiClient _api;
   final TokenStorage _tokenStorage;
+  final OfflineCache _cache;
 
   Future<AuthUser> login({required String phone, required String password}) =>
       _authenticate('/api/auth/login', phone: phone, password: password);
@@ -26,7 +29,11 @@ class AuthRepository {
     return AuthUser.fromJson(json);
   }
 
-  Future<void> logout() => _tokenStorage.clear();
+  /// Xoá token và kết quả khám đã lưu trên máy (người sau dùng chung máy không xem được).
+  Future<void> logout() async {
+    await _tokenStorage.clear();
+    await _cache.clear();
+  }
 
   /// Đổi mật khẩu của tài khoản đang đăng nhập (token giữ nguyên).
   Future<void> changePassword({required String current, required String next}) =>

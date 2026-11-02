@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
 import '../../../shared/widgets/ui_kit.dart';
+import '../../booking/data/booking_repository.dart';
+import '../../booking/ui/booking_flow_screen.dart';
 import '../data/visit_repository.dart';
 import '../models/visit_models.dart';
 import 'visit_detail_screen.dart';
 
-/// Lịch sử khám (FR-BN-15): dòng thời gian các lượt đã khám, mới nhất trước; lọc theo chuyên khoa.
+/// Lịch sử khám (FR-BN-15): tái khám chưa đặt ghim đầu trang, lọc theo chuyên khoa, nhóm theo tháng, mới nhất trước.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -18,6 +20,7 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   List<VisitHistoryItem>? _items;
+  VisitHistoryItem? _recheck;
   Object? _error;
   String? _filter;
 
@@ -28,16 +31,29 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _load() async {
+    final booking = context.read<BookingRepository>();
     try {
-      final items = await context.read<VisitRepository>().history();
+      final (items, appts) = await (context.read<VisitRepository>().history(), booking.appointments()).wait;
+      final today = DateUtils.dateOnly(DateTime.now());
+      final booked = appts.where((a) => a.isUpcoming).map((a) => a.specialtyName).toSet();
       if (!mounted) return;
       setState(() {
         _items = items;
+        _recheck =
+            items
+                .where((h) => h.recheckDate != null && !h.recheckDate!.isBefore(today))
+                .where((h) => !booked.contains(h.specialtyName))
+                .firstOrNull;
         _error = null;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  Future<void> _push(Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    if (mounted) _load();
   }
 
   @override
@@ -68,12 +84,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
           }
           final specialties = items.map((e) => e.specialtyName).toSet().toList();
           final shown = _filter == null ? items : items.where((e) => e.specialtyName == _filter).toList();
+          final recheck = _recheck;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
             children: [
+              if (recheck != null) ...[
+                _RecheckCard(
+                  item: recheck,
+                  onBook: () => _push(BookingFlowScreen(presetSpecialtyName: recheck.specialtyName)),
+                ),
+                const SizedBox(height: 14),
+              ],
               if (specialties.length > 1) ...[
                 SizedBox(
-                  height: 38,
+                  height: 40,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
@@ -83,20 +107,81 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 6),
               ],
-              for (var i = 0; i < shown.length; i++)
-                _TimelineItem(
-                  item: shown[i],
-                  last: i == shown.length - 1,
-                  onTap:
-                      () => Navigator.of(
-                        context,
-                      ).push(MaterialPageRoute(builder: (_) => VisitDetailScreen(visitId: shown[i].id))),
+              for (final (i, h) in shown.indexed) ...[
+                if (i == 0 || _month(shown[i - 1]) != _month(h))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
+                    child: Text(
+                      _month(h),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                _VisitCard(
+                  item: h,
+                  onResult: () => _push(VisitDetailScreen(visitId: h.id)),
+                  onPrescription: () => _push(VisitDetailScreen(visitId: h.id, openPrescription: true)),
                 ),
+                const SizedBox(height: 10),
+              ],
             ],
           );
         },
+      ),
+    );
+  }
+
+  static String _month(VisitHistoryItem h) => 'THÁNG ${h.date.month}, ${h.date.year}';
+}
+
+/// Hẹn tái khám chưa đặt lịch — việc còn phải làm nên ghim đầu trang.
+class _RecheckCard extends StatelessWidget {
+  const _RecheckCard({required this.item, required this.onBook});
+
+  final VisitHistoryItem item;
+  final VoidCallback onBook;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      color: AppColors.warningTint,
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      child: Row(
+        children: [
+          const IconTile(icon: Icons.event_repeat_rounded, color: AppColors.warning, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tái khám ${Fmt.dayMonth(item.recheckDate!)}',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
+                ),
+                Text(
+                  '${item.specialtyName} · chưa đặt',
+                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: onBook,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            child: const Text('Đặt lịch'),
+          ),
+        ],
       ),
     );
   }
@@ -127,7 +212,7 @@ class _FilterChip extends StatelessWidget {
             child: Center(
               child: Text(
                 label,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? Colors.white : AppColors.text),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Colors.white : AppColors.text),
               ),
             ),
           ),
@@ -137,139 +222,104 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-class _TimelineItem extends StatelessWidget {
-  const _TimelineItem({required this.item, required this.last, required this.onTap});
+/// Thẻ một lượt khám: ngày + khoa + bác sĩ → kết luận → dòng phụ (đơn thuốc, CLS) → nút Kết quả / Đơn thuốc.
+class _VisitCard extends StatelessWidget {
+  const _VisitCard({required this.item, required this.onResult, required this.onPrescription});
 
   final VisitHistoryItem item;
-  final bool last;
-  final VoidCallback onTap;
+  final VoidCallback onResult;
+  final VoidCallback onPrescription;
 
   @override
   Widget build(BuildContext context) {
     final h = item;
-    final style = SpecialtyStyle.of(h.specialtyName);
     final summary = (h.diagnosis ?? '').isNotEmpty ? h.diagnosis! : (h.conclusion ?? '');
-    return IntrinsicHeight(
-      child: Row(
+    final meta = [
+      h.medicineCount > 0 ? 'Đơn thuốc ${h.medicineCount} loại' : 'Không kê đơn',
+      if (h.clsFileCount > 0) '${h.clsFileCount} kết quả cận lâm sàng',
+    ].join(' · ');
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderStrong, width: 1.5),
+        boxShadow: const [BoxShadow(color: Color(0x0F0F1E33), blurRadius: 6, offset: Offset(0, 2))],
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 22,
-            child: Column(
-              children: [
-                const SizedBox(height: 18),
-                Container(
-                  width: 11,
-                  height: 11,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: style.color, width: 2),
-                  ),
-                ),
-                if (!last) Expanded(child: Container(width: 1.5, color: AppColors.border)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 11),
-              child: AppCard(
-                onTap: onTap,
+          Row(
+            children: [
+              DateBlock(date: h.date, width: 50),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${Fmt.weekday(h.date)}, ${Fmt.date(h.date)} · ${h.session.label.toLowerCase()}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                        StatusChip(label: h.status.label, color: h.status.color),
-                      ],
+                    Text(
+                      h.specialtyName,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        SpecialtyIcon(h.specialtyName, size: 36),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                h.specialtyName,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.text,
-                                ),
-                              ),
-                              Text(
-                                'BS. ${h.doctorName}',
-                                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
-                      ],
+                    Text(
+                      'BS. ${h.doctorName} · ${h.session.label.toLowerCase()}',
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                     ),
-                    if (summary.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-                        decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(8)),
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              const TextSpan(text: 'Kết luận: ', style: TextStyle(color: AppColors.textSecondary)),
-                              TextSpan(text: summary, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            ],
-                          ),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12.5, color: AppColors.text, height: 1.45),
-                        ),
-                      ),
-                    ],
-                    if (h.recheckDate != null || h.clsFileCount > 0) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          if (h.recheckDate != null)
-                            StatusChip(
-                              label: 'Tái khám ${Fmt.date(h.recheckDate!)}',
-                              color: AppColors.warning,
-                              icon: Icons.event_repeat_rounded,
-                              dot: false,
-                            ),
-                          if (h.clsFileCount > 0)
-                            StatusChip(
-                              label: '${h.clsFileCount} kết quả CLS',
-                              color: AppColors.primary,
-                              icon: Icons.attach_file_rounded,
-                              dot: false,
-                            ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
               ),
+            ],
+          ),
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'Kết luận: ', style: TextStyle(color: AppColors.textSecondary)),
+                  TextSpan(text: summary, style: const TextStyle(fontWeight: FontWeight.w700)),
+                ],
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14.5, color: AppColors.text, height: 1.45),
             ),
+          ],
+          const SizedBox(height: 4),
+          Text(meta, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _ActionButton(label: 'Kết quả', onPressed: onResult)),
+              if (h.medicineCount > 0) ...[
+                const SizedBox(width: 10),
+                Expanded(child: _ActionButton(label: 'Đơn thuốc', onPressed: onPrescription)),
+              ],
+            ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 44),
+        foregroundColor: AppColors.primary,
+        side: const BorderSide(color: AppColors.borderStrong, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+      ),
+      child: Text(label),
     );
   }
 }

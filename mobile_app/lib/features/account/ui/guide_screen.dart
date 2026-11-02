@@ -11,14 +11,14 @@ class GuideScreen extends StatelessWidget {
     (
       Icons.event_available_outlined,
       'Đặt lịch khám',
-      'Chọn chuyên khoa, ngày và buổi (sáng/chiều) còn chỗ. Bạn khám theo buổi, không theo giờ cố định. '
+      'Chọn chuyên khoa, ngày và buổi (sáng/chiều) còn chỗ. Bạn nhận ngay số thứ tự, giờ có mặt và mã QR. '
           'Mỗi chuyên khoa giữ được một lịch hẹn chưa check-in.',
     ),
     (
       Icons.qr_code_scanner_rounded,
       'Check-in tại quầy',
-      'Đến quầy tiếp đón trong khung giờ của buổi, đưa mã QR (tab Lịch hẹn) để nhân viên quét. '
-          'Bạn nhận số thứ tự và bác sĩ khám ngay khi check-in.',
+      'Số thứ tự cấp ngay khi đặt lịch. Có mặt tại quầy tiếp đón đúng giờ ghi trên phiếu hẹn, đưa mã QR để nhân viên '
+          'quét và phân bác sĩ. Quầy nhận check-in từ giờ mở buổi; đến muộn vẫn được khám nhưng xếp theo giờ check-in.',
     ),
     (
       Icons.monitor_heart_outlined,
@@ -40,7 +40,13 @@ class GuideScreen extends StatelessWidget {
   static const _faq = [
     (
       'Lỡ hẹn thì sao?',
-      'Lịch hẹn không check-in trước khi buổi khám kết thúc sẽ chuyển sang Hết hạn. Bạn có thể đặt lại lịch khác.',
+      'Đến muộn vẫn được khám, xếp theo giờ check-in. Gần hết buổi quầy ngừng nhận người đến muộn; lịch không '
+          'check-in trước khi buổi kết thúc sẽ chuyển sang Hết hạn. Bạn có thể đặt lại lịch khác.',
+    ),
+    (
+      'Không biết nên khám khoa nào?',
+      'Tìm khoa theo triệu chứng ở bước chọn chuyên khoa. Vẫn chưa rõ thì chọn "Chưa xác định khoa" và mô tả '
+          'triệu chứng — nhân viên quầy tiếp nhận sẽ chọn khoa giúp bạn khi check-in.',
     ),
     (
       'Bị gọi mà không có mặt?',
@@ -102,7 +108,7 @@ class GuideScreen extends StatelessWidget {
                                 const SizedBox(height: 3),
                                 Text(
                                   _steps[i].$3,
-                                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                                  style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.5),
                                 ),
                               ],
                             ),

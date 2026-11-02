@@ -5,6 +5,7 @@ import '../../../core/utils/format.dart';
 import '../../../shared/models/enums.dart';
 import '../../booking/models/booking_models.dart';
 import '../../visits/models/visit_models.dart';
+import '../../booking/ui/arrival_text.dart';
 
 /// Thẻ xanh đầu Trang chủ: số thứ tự to, số người phía trước, giờ dự kiến, thanh tiến độ và một nút đi tiếp.
 /// Hai nguồn dữ liệu: lượt khám sau check-in ([TodayHeroCard.visit]) hoặc lịch hẹn hôm nay chưa check-in
@@ -37,11 +38,11 @@ class TodayHeroCard extends StatelessWidget {
           'Phía trước',
           switch (v.peopleAhead) {
             null => '—',
-            0 => 'Tới bạn',
+            0 => 'Không còn ai',
             final n => '$n người',
           },
         ),
-        ('Đang gọi', v.nowServingNumber == null ? '—' : Fmt.queueNo(v.nowServingNumber!)),
+        if (v.estimatedExamAt != null) ('Dự kiến', '~${Fmt.time(v.estimatedExamAt!)}'),
       ],
       VisitStatus.called => [('Trạng thái', 'Mời vào phòng')],
       VisitStatus.examining => [('Trạng thái', 'Đang khám')],
@@ -49,7 +50,7 @@ class TodayHeroCard extends StatelessWidget {
         ('Trạng thái', v.returnedFromCls ? 'Chờ gọi lại' : 'Làm CLS'),
         if (!v.returnedFromCls && v.clsOrders.isNotEmpty) ('Chỉ định', '${v.clsOrders.length} dịch vụ'),
       ],
-      VisitStatus.done => [('Trạng thái', 'Đã có kết quả')],
+      VisitStatus.done => [(v.diagnosis == null ? 'Trạng thái' : 'Chẩn đoán', v.diagnosis ?? 'Đã có kết quả')],
       VisitStatus.skipped => [('Trạng thái', 'Đã bị bỏ qua')],
     };
     // Tiến độ theo giai đoạn khám; lúc chờ thì nhích dần theo số người phía trước.
@@ -63,12 +64,12 @@ class TodayHeroCard extends StatelessWidget {
     };
     return TodayHeroCard._(
       title: 'Hôm nay · ${v.specialtyName}',
-      numberLabel: 'Số thứ tự của bạn',
+      numberLabel: done ? 'Số thứ tự' : 'Số thứ tự của bạn',
       number: v.queueNumber,
       stats: stats,
       progress: progress,
-      footIcon: Icons.person_outline_rounded,
-      footText: 'BS. ${v.doctorName}',
+      footIcon: v.room != null && !done ? Icons.meeting_room_outlined : Icons.person_outline_rounded,
+      footText: v.room != null && !done ? v.room! : 'BS. ${v.doctorName}',
       actionLabel: done ? 'Xem kết quả' : 'Hành trình',
       onAction: done ? onResult : onTrack,
       color: done || v.status == VisitStatus.called ? AppColors.success : AppColors.primary,
@@ -82,18 +83,19 @@ class TodayHeroCard extends StatelessWidget {
     required VoidCallback onQr,
   }) {
     final p = progress;
-    final late = DateTime.now().isAfter(p.keepSlotUntil);
+    final arrival = p.arrival;
+    final late = arrival.isLateNow;
     return TodayHeroCard._(
       title: 'Hôm nay · ${appointment.specialtyName}',
       numberLabel: 'Số của bạn · chưa check-in',
       number: p.bookingNo,
       stats: [
-        ('Phía trước', p.aheadNotDone == 0 ? 'Tới bạn' : '${p.aheadNotDone} người'),
-        ('Dự kiến', '~${Fmt.time(p.estimatedCallAt)}'),
+        ('Phía trước', p.aheadNotDone == 0 ? 'Không còn ai' : '${p.aheadNotDone} người'),
+        ('Có mặt lúc', Fmt.time(arrival.at)),
       ],
       progress: 0.08 + 0.07 * (1 - (p.aheadNotDone.clamp(0, 10) / 10)),
       footIcon: late ? Icons.warning_amber_rounded : Icons.schedule_rounded,
-      footText: late ? 'Đã quá giờ giữ chỗ' : 'Check-in trước ${Fmt.time(p.keepSlotUntil)}',
+      footText: late ? 'Đã qua giờ hẹn — sẽ xếp theo giờ check-in' : arrival.noteText,
       actionLabel: 'Mã QR',
       onAction: onQr,
       color: late ? const Color(0xFF9A5B00) : AppColors.primary,
@@ -133,7 +135,7 @@ class TodayHeroCard extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: soft),
+                      style: TextStyle(fontSize: 13.5, color: soft),
                     ),
                   ),
                   if (live) const _LiveChip(),
@@ -146,7 +148,7 @@ class TodayHeroCard extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(numberLabel, style: TextStyle(fontSize: 12, color: soft)),
+                      Text(numberLabel, style: TextStyle(fontSize: 13, color: soft)),
                       Text(
                         Fmt.queueNo(number),
                         style: const TextStyle(
@@ -160,21 +162,37 @@ class TodayHeroCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const Spacer(),
-                  for (final (label, value) in stats) ...[
-                    const SizedBox(width: 16),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Text(label, style: TextStyle(fontSize: 11.5, color: soft)),
-                        const SizedBox(height: 2),
-                        Text(
-                          value,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
-                        ),
+                        for (final (i, (label, value)) in stats.indexed) ...[
+                          if (i > 0) const SizedBox(width: 16),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(label, style: TextStyle(fontSize: 13.5, color: soft)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  value,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
-                  ],
+                  ),
                 ],
               ),
               const SizedBox(height: 14),
@@ -203,7 +221,7 @@ class TodayHeroCard extends StatelessWidget {
                         footText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, color: Colors.white),
+                        style: const TextStyle(fontSize: 13.5, color: Colors.white),
                       ),
                     ),
                     Container(
@@ -211,7 +229,7 @@ class TodayHeroCard extends StatelessWidget {
                       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99)),
                       child: Text(
                         actionLabel,
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: color),
                       ),
                     ),
                   ],
@@ -243,7 +261,7 @@ class _LiveChip extends StatelessWidget {
             decoration: const BoxDecoration(color: Color(0xFF5BE3A4), shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          const Text('Trực tiếp', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white)),
+          const Text('Trực tiếp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
         ],
       ),
     );

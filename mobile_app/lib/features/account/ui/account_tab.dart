@@ -110,7 +110,7 @@ class AccountTab extends StatelessWidget {
           const Text(
             'Phiên bản ${AppConfig.appVersion} · Người sáng lập ${AppConfig.founder}',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
         ],
       ),
@@ -145,7 +145,7 @@ class AccountTab extends StatelessWidget {
                             ),
                             Text(
                               'Ứng dụng dành cho bệnh nhân',
-                              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                              style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                             ),
                           ],
                         ),
@@ -154,7 +154,7 @@ class AccountTab extends StatelessWidget {
                   ),
                   SizedBox(height: 14),
                   Text(
-                    'Đặt lịch khám trực tuyến, nhận số thứ tự khi check-in, theo dõi hàng đợi theo thời gian thực '
+                    'Đặt lịch khám trực tuyến, nhận số thứ tự ngay khi đặt, theo dõi hàng đợi theo thời gian thực '
                     'và xem kết quả khám, đơn thuốc ngay trên điện thoại.',
                     style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.55),
                   ),
@@ -224,7 +224,7 @@ class _ProfileCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                      Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
                       const SizedBox(height: 2),
                       Text(
                         value,
@@ -253,7 +253,7 @@ class _GroupLabel extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(2, 20, 2, 8),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.3, color: AppColors.textMuted),
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.3, color: AppColors.textMuted),
     ),
   );
 }
@@ -297,7 +297,7 @@ class _Menu extends StatelessWidget {
                       ),
                     ),
                     if (items[i].value != null)
-                      Text(items[i].value!, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+                      Text(items[i].value!, style: const TextStyle(fontSize: 13.5, color: AppColors.textMuted)),
                     if (items[i].badge > 0) ...[
                       Badge(label: Text('${items[i].badge}'), backgroundColor: AppColors.danger),
                       const SizedBox(width: 4),

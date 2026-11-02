@@ -56,6 +56,9 @@ class CurrentVisit {
     this.completedAt,
     this.nearTurnThreshold = 3,
     this.absentLimit = 2,
+    this.estimatedExamAt,
+    this.room,
+    this.diagnosis,
   });
 
   final int id;
@@ -82,6 +85,15 @@ class CurrentVisit {
   /// Cấu hình phòng khám: còn ≤ N người phía trước thì báo "sắp đến lượt"; vắng quá M lần thì bỏ lượt.
   final int nearTurnThreshold;
   final int absentLimit;
+
+  /// Khi đang chờ: ước tính giờ được khám = bây giờ + người phía trước × thời gian khám trung bình.
+  final DateTime? estimatedExamAt;
+
+  /// Phòng khám của bác sĩ, ví dụ "Phòng 102 · Tầng 1" (null = chưa khai báo).
+  final String? room;
+
+  /// Chẩn đoán khi lượt đã hoàn tất.
+  final String? diagnosis;
 
   /// Đang chờ và đã tới ngưỡng sắp đến lượt.
   bool get isNearTurn => status == VisitStatus.waiting && peopleAhead != null && peopleAhead! <= nearTurnThreshold;
@@ -111,6 +123,9 @@ class CurrentVisit {
     completedAt: parseDateOrNull(j['completedAt']),
     nearTurnThreshold: (j['nearTurnThreshold'] as int?) ?? 3,
     absentLimit: (j['absentLimit'] as int?) ?? 2,
+    estimatedExamAt: parseDateOrNull(j['estimatedExamAt']),
+    room: j['room'] as String?,
+    diagnosis: j['diagnosis'] as String?,
   );
 }
 
@@ -127,6 +142,7 @@ class VisitHistoryItem {
     this.conclusion,
     this.recheckDate,
     required this.clsFileCount,
+    this.medicineCount = 0,
   });
 
   final int id;
@@ -140,6 +156,9 @@ class VisitHistoryItem {
   final DateTime? recheckDate;
   final int clsFileCount;
 
+  /// Số loại thuốc trong đơn (0 = không kê đơn).
+  final int medicineCount;
+
   factory VisitHistoryItem.fromJson(Map<String, dynamic> j) => VisitHistoryItem(
     id: j['id'] as int,
     date: parseDate(j['date']),
@@ -151,6 +170,7 @@ class VisitHistoryItem {
     conclusion: j['conclusion'] as String?,
     recheckDate: parseDateOrNull(j['recheckDate']),
     clsFileCount: (j['clsFileCount'] as int?) ?? 0,
+    medicineCount: (j['medicineCount'] as int?) ?? 0,
   );
 }
 

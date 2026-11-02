@@ -21,10 +21,12 @@ class AppointmentsTab extends StatefulWidget {
   State<AppointmentsTab> createState() => _AppointmentsTabState();
 }
 
+enum _Group { upcoming, past, cancelled }
+
 class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
   List<Appointment>? _items;
   Object? _error;
-  bool _past = false;
+  _Group _tab = _Group.upcoming;
 
   @override
   void initState() {
@@ -83,7 +85,7 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
                       ),
                       Text(
                         '${Fmt.fullDate(a.date)} · ${a.session.label.toLowerCase()}',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                        style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                       ),
                     ],
                   ),
@@ -110,9 +112,15 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
   @override
   Widget build(BuildContext context) {
     final items = _items ?? const <Appointment>[];
-    final upcoming = items.where((a) => a.isUpcoming).toList()..sort(_byDateAsc);
-    final past = items.where((a) => !a.isUpcoming).toList()..sort((a, b) => _byDateAsc(b, a));
-    final shown = _past ? past : upcoming;
+    final groups = {
+      _Group.upcoming: items.where((a) => a.isUpcoming).toList()..sort(_byDateAsc),
+      _Group.past:
+          items.where((a) => !a.isUpcoming && a.status != AppointmentStatus.cancelled).toList()
+            ..sort((a, b) => _byDateAsc(b, a)),
+      _Group.cancelled:
+          items.where((a) => a.status == AppointmentStatus.cancelled).toList()..sort((a, b) => _byDateAsc(b, a)),
+    };
+    final shown = groups[_tab]!;
 
     return HeaderPage(
       header: PageHeader(
@@ -136,24 +144,28 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
             (_) => PageList(
               children: [
                 _Segmented(
-                  past: _past,
-                  upcomingCount: upcoming.length,
-                  pastCount: past.length,
-                  onChanged: (v) => setState(() => _past = v),
+                  current: _tab,
+                  counts: {for (final e in groups.entries) e.key: e.value.length},
+                  onChanged: (v) => setState(() => _tab = v),
                 ),
                 const SizedBox(height: 14),
                 if (shown.isEmpty)
-                  _past
-                      ? const MessageView(icon: Icons.history_rounded, title: 'Chưa có lịch hẹn nào đã qua')
-                      : MessageView(
-                        icon: Icons.event_available_outlined,
-                        title: 'Chưa có lịch hẹn sắp tới',
-                        message:
-                            'Đặt lịch để chọn chuyên khoa, ngày và buổi khám phù hợp. Bạn nhận mã QR ngay sau khi đặt.',
-                        actionLabel: 'Đặt lịch khám',
-                        actionIcon: Icons.add_rounded,
-                        onAction: () => _push(const BookingFlowScreen()),
-                      ),
+                  switch (_tab) {
+                    _Group.past => const MessageView(icon: Icons.history_rounded, title: 'Chưa có lịch hẹn nào đã qua'),
+                    _Group.cancelled => const MessageView(
+                      icon: Icons.event_busy_outlined,
+                      title: 'Chưa hủy lịch hẹn nào',
+                    ),
+                    _Group.upcoming => MessageView(
+                      icon: Icons.event_available_outlined,
+                      title: 'Chưa có lịch hẹn sắp tới',
+                      message:
+                          'Đặt lịch để chọn chuyên khoa, ngày và buổi khám phù hợp. Bạn nhận mã QR ngay sau khi đặt.',
+                      actionLabel: 'Đặt lịch khám',
+                      actionIcon: Icons.add_rounded,
+                      onAction: () => _push(const BookingFlowScreen()),
+                    ),
+                  },
                 for (final (i, a) in shown.indexed) ...[
                   if (i == 0 || _group(shown[i - 1]) != _group(a))
                     Padding(
@@ -161,10 +173,10 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
                       child: Text(
                         _group(a),
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.3,
-                          color: AppColors.textMuted,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -195,17 +207,17 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
 }
 
 class _Segmented extends StatelessWidget {
-  const _Segmented({required this.past, required this.upcomingCount, required this.pastCount, required this.onChanged});
+  const _Segmented({required this.current, required this.counts, required this.onChanged});
 
-  final bool past;
-  final int upcomingCount;
-  final int pastCount;
-  final ValueChanged<bool> onChanged;
+  final _Group current;
+  final Map<_Group, int> counts;
+  final ValueChanged<_Group> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    Widget seg(String label, int n, bool value) {
-      final on = past == value;
+    Widget seg(String label, _Group value) {
+      final n = counts[value] ?? 0;
+      final on = current == value;
       return Expanded(
         child: GestureDetector(
           onTap: () => onChanged(value),
@@ -223,7 +235,7 @@ class _Segmented extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: on ? AppColors.text : AppColors.textSecondary,
                   ),
@@ -238,7 +250,7 @@ class _Segmented extends StatelessWidget {
                   child: Text(
                     '$n',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: on ? AppColors.primary : AppColors.textSecondary,
                     ),
@@ -254,7 +266,9 @@ class _Segmented extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(color: const Color(0xFFE4E9F0), borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [seg('Sắp tới', upcomingCount, false), seg('Đã qua', pastCount, true)]),
+      child: Row(
+        children: [seg('Sắp tới', _Group.upcoming), seg('Đã qua', _Group.past), seg('Đã hủy', _Group.cancelled)],
+      ),
     );
   }
 }
@@ -291,14 +305,15 @@ class AppointmentCard extends StatelessWidget {
     final daysLeft = DateUtils.dateOnly(a.date).difference(DateUtils.dateOnly(now)).inDays;
     final meta = <(String, String)>[
       if (a.displayNo != null && (a.isUpcoming || a.queueNumber != null))
-        (a.queueNumber != null ? 'Số thứ tự' : 'Số dự kiến', Fmt.queueNo(a.displayNo!)),
-      if (a.isUpcoming && a.expectedAt != null) ('Giờ dự kiến', '~${Fmt.time(a.expectedAt!)}'),
+        (a.queueNumber != null ? 'Số thứ tự' : 'Số của bạn', Fmt.queueNo(a.displayNo!)),
+      if (a.isUpcoming && a.arrival != null) ('Có mặt lúc', Fmt.time(a.arrival!.at)),
       if (a.isUpcoming && daysLeft > 0) ('Còn', '$daysLeft ngày'),
       if (a.doctorName != null) ('Bác sĩ', a.doctorName!),
       if (!a.isUpcoming && a.doctorName == null) ('Mã lịch hẹn', a.code),
     ];
 
     return AppCard(
+      outlined: true,
       onTap: a.isUpcoming ? onQr : (visitDone ? onResult : null),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -318,7 +333,7 @@ class AppointmentCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${isToday ? 'Hôm nay' : Fmt.weekday(a.date)}, ${Fmt.dayMonth(a.date)} · ${a.session.label}',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -339,7 +354,7 @@ class AppointmentCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
                           const SizedBox(height: 1),
                           Text(
                             value,

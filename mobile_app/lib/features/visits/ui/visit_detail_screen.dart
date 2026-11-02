@@ -1,7 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -17,9 +16,12 @@ import '../models/visit_models.dart';
 /// Tổng quan (sinh hiệu có đánh giá, triệu chứng, kết luận, lời dặn, xem nhanh đơn thuốc),
 /// Đơn thuốc (từng thuốc + liều Sáng/Trưa/Chiều/Tối) và Cận lâm sàng (chỉ định + file kết quả).
 class VisitDetailScreen extends StatefulWidget {
-  const VisitDetailScreen({super.key, required this.visitId});
+  const VisitDetailScreen({super.key, required this.visitId, this.openPrescription = false});
 
   final int visitId;
+
+  /// Mở thẳng tab Đơn thuốc (lối tắt "Đơn thuốc" ở Trang chủ).
+  final bool openPrescription;
 
   @override
   State<VisitDetailScreen> createState() => _VisitDetailScreenState();
@@ -30,7 +32,7 @@ enum _Tab { overview, prescription, cls }
 class _VisitDetailScreenState extends State<VisitDetailScreen> {
   VisitDetail? _visit;
   Object? _error;
-  _Tab _tab = _Tab.overview;
+  late _Tab _tab = widget.openPrescription ? _Tab.prescription : _Tab.overview;
 
   @override
   void initState() {
@@ -184,7 +186,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                               if (v.clsOrders[i].group.isNotEmpty) v.clsOrders[i].group,
                               if ((v.clsOrders[i].place ?? '').isNotEmpty) v.clsOrders[i].place!,
                             ].join(' · '),
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                           ),
                         ],
                       ),
@@ -242,7 +244,7 @@ class _Summary extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       'BS. ${v.doctorName} · ${Fmt.date(v.date)}',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -261,7 +263,7 @@ class _Summary extends StatelessWidget {
                   Text(
                     (e?.diagnosis ?? '').trim().isNotEmpty ? 'CHẨN ĐOÁN' : 'KẾT LUẬN',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.4,
                       color: AppColors.primary,
@@ -281,7 +283,7 @@ class _Summary extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       'Tái khám ${Fmt.fullDate(e!.recheckDate!)}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                     ),
                   ],
                 ],
@@ -425,7 +427,7 @@ class _Vitals extends StatelessWidget {
                       children: [
                         Icon(icon, size: 14, color: AppColors.textMuted),
                         const SizedBox(width: 5),
-                        Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                        Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -437,7 +439,7 @@ class _Vitals extends StatelessWidget {
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.text),
                           ),
                           if (unit.isNotEmpty)
-                            TextSpan(text: ' $unit', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                            TextSpan(text: ' $unit', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
                         ],
                       ),
                     ),
@@ -445,7 +447,7 @@ class _Vitals extends StatelessWidget {
                     Text(
                       rating?.label ?? ' ',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: rating?.color ?? AppColors.textMuted,
                       ),
@@ -504,7 +506,7 @@ class _MedicineList extends StatelessWidget {
                               Text(
                                 meds[i].quantity!,
                                 style: const TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.textSecondary,
                                 ),
@@ -516,7 +518,7 @@ class _MedicineList extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             meds[i].usage,
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.45),
+                            style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.45),
                           ),
                         ],
                         if (meds[i].doses.isNotEmpty) ...[
@@ -561,7 +563,7 @@ class _DosePill extends StatelessWidget {
       child: Text(
         on && amount!.isNotEmpty ? '${part.label} $amount' : part.label,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: on ? AppColors.primary : AppColors.textMuted,
         ),
@@ -654,7 +656,7 @@ class _FileTile extends StatelessWidget {
                     ),
                     Text(
                       '${Fmt.fileSize(f.sizeBytes)} · ${Fmt.dateTime(f.uploadedAt)}',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -668,7 +670,8 @@ class _FileTile extends StatelessWidget {
   }
 }
 
-/// Xem file kết quả CLS: ảnh hiển thị trực tiếp (phóng to được); PDF chưa xem được trong app.
+/// Xem file kết quả CLS ngay trong app: ảnh phóng to được, PDF cuộn từng trang.
+/// Nội dung lấy qua [VisitRepository.fileBytes] — đã xem một lần thì lần sau mở được cả khi mất mạng.
 class ClsFileViewer extends StatefulWidget {
   const ClsFileViewer({super.key, required this.file});
 
@@ -679,21 +682,21 @@ class ClsFileViewer extends StatefulWidget {
 }
 
 class _ClsFileViewerState extends State<ClsFileViewer> {
-  ClsFileContent? _content;
+  Uint8List? _bytes;
   Object? _error;
 
   @override
   void initState() {
     super.initState();
-    if (widget.file.isImage) _load();
+    _load();
   }
 
   Future<void> _load() async {
     try {
-      final c = await context.read<VisitRepository>().file(widget.file.id);
+      final bytes = await context.read<VisitRepository>().fileBytes(widget.file.id);
       if (!mounted) return;
       setState(() {
-        _content = c;
+        _bytes = bytes;
         _error = null;
       });
     } catch (e) {
@@ -710,29 +713,19 @@ class _ClsFileViewerState extends State<ClsFileViewer> {
         children: [
           PageHeader(title: f.fileName, subtitle: Fmt.fileSize(f.sizeBytes), back: true),
           Expanded(
-            child:
-                !f.isImage
-                    ? ListView(
-                      children: const [
-                        SizedBox(height: 30),
-                        MessageView(
-                          icon: Icons.picture_as_pdf_outlined,
-                          tone: AppColors.danger,
-                          title: 'Chưa xem được file PDF trong ứng dụng',
-                          message: 'Vui lòng nhận bản in tại phòng khám hoặc nhờ bác sĩ đính kèm dạng ảnh.',
-                        ),
-                      ],
-                    )
-                    : AsyncBody<ClsFileContent>(
-                      data: _content,
-                      error: _error,
-                      onRetry: _load,
-                      builder:
-                          (c) => InteractiveViewer(
+            child: AsyncBody<Uint8List>(
+              data: _bytes,
+              error: _error,
+              onRetry: _load,
+              builder:
+                  (bytes) =>
+                      f.isImage
+                          ? InteractiveViewer(
                             maxScale: 6,
-                            child: Center(child: Image.memory(base64Decode(c.base64), fit: BoxFit.contain)),
-                          ),
-                    ),
+                            child: Center(child: Image.memory(bytes, fit: BoxFit.contain)),
+                          )
+                          : PdfViewer.data(bytes, sourceName: 'cls_file_${f.id}'),
+            ),
           ),
         ],
       ),

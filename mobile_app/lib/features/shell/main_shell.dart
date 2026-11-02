@@ -227,7 +227,7 @@ class _TabBar extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               label,
-              style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color),
+              style: TextStyle(fontSize: 12, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color),
             ),
           ],
         ),
@@ -264,7 +264,7 @@ class _TabBar extends StatelessWidget {
                           SizedBox(height: 28),
                           Text(
                             'Đặt khám',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.text),
                           ),
                         ],
                       ),

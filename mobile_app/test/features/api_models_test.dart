@@ -106,22 +106,34 @@ void main() {
     final a = Appointment.fromJson({
       'id': 7, 'code': 'LH2610200003', 'specialtyName': 'Nội tổng quát', 'date': '2026-10-20', 'session': 'Morning',
       'sessionTime': 'Sáng · 07:30 – 11:30', 'status': 'Booked', 'qrToken': 'abc', 'createdAt': '2026-10-19T20:00:00',
-      'bookingNo': 3, 'expectedAt': '2026-10-20T07:50:00', 'keepSlotUntil': '2026-10-20T08:05:00',
+      'bookingNo': 3, 'expectedAt': '2026-10-20T07:50:00', 'arriveAt': '2026-10-20T07:45:00',
+      'keepSlotUntil': '2026-10-20T07:50:00',
     });
     expect(a.displayNo, 3);
-    expect(Fmt.time(a.expectedAt!), '07:50');
-    expect(Fmt.time(a.keepSlotUntil!), '08:05');
+    expect(Fmt.time(a.arrival!.at), '07:45');
+    expect(Fmt.time(a.arrival!.lateAfter), '07:50');
+    expect(a.arrival!.beforeCounterOpens, isFalse);
   });
 
   test('BookingProgress: số đang gọi, người phía trước, giờ ước tính', () {
     final p = BookingProgress.fromJson({
-      'appointmentId': 7, 'status': 'Booked', 'bookingNo': 4, 'expectedAt': '2026-10-20T08:00:00',
-      'keepSlotUntil': '2026-10-20T08:15:00', 'nowServingNo': 1, 'aheadNotDone': 2, 'aheadCheckedIn': 1,
+      'appointmentId': 7, 'status': 'Booked', 'date': '2026-10-20', 'sessionTime': 'Sáng · 07:30 – 11:30',
+      'bookingNo': 1, 'expectedAt': '2026-10-20T07:30:00', 'arriveAt': '2026-10-20T07:25:00',
+      'keepSlotUntil': '2026-10-20T07:30:00', 'nowServingNo': 1, 'aheadNotDone': 2, 'aheadCheckedIn': 1,
       'doctorsOnDuty': 1, 'estimatedCallAt': '2026-10-20T08:10:00', 'isToday': true,
     });
     expect(p.nowServingNo, 1);
     expect((p.aheadNotDone, p.aheadCheckedIn), (2, 1));
     expect(Fmt.time(p.estimatedCallAt), '08:10');
+    expect(p.arrival.beforeCounterOpens, isTrue); // số 1: có mặt 07:25, quầy mở 07:30
+    expect(Fmt.time(p.arrival.counterOpensAt!), '07:30');
+  });
+
+  test('Specialty: tìm theo triệu chứng, chưa xác định khoa gửi id null', () {
+    const s = Specialty(id: 3, name: 'Tai Mũi Họng', description: 'Viêm họng, ù tai, nghẹt mũi', doctorCount: 2);
+    expect(s.matches('ù tai'), isTrue);
+    expect(s.matches('đau bụng'), isFalse);
+    expect((s.apiId, Specialty.undetermined.apiId, Specialty.undetermined.isUndetermined), (3, null, true));
   });
 
   test('Slot: buổi còn chỗ / đã đủ', () {

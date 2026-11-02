@@ -9,6 +9,9 @@ class ApiException implements Exception {
 
   bool get isUnauthorized => statusCode == 401;
 
+  /// Không tới được máy chủ (mất mạng / quá thời gian) — khác với lỗi máy chủ trả về.
+  bool get isOffline => code == network.code || code == timeout.code;
+
   static const network = ApiException(
     code: 'NETWORK',
     message: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',

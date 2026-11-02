@@ -21,7 +21,7 @@ class SectionCard extends StatelessWidget {
             child: Text(
               title.toUpperCase(),
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textSecondary,
                 letterSpacing: 0.5,

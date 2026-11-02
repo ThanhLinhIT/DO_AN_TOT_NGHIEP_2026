@@ -8,6 +8,7 @@ import '../../appointments/ui/appointment_ticket.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../shell/main_shell.dart';
 import '../models/booking_models.dart';
+import 'arrival_text.dart';
 
 /// Đặt lịch thành công: phiếu hẹn khám có số, giờ dự kiến và mã QR check-in.
 class BookingSuccessScreen extends StatelessWidget {
@@ -74,8 +75,7 @@ class BookingSuccessScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 const NoteBox(
-                  'Bạn giữ số này đến khi khám. Check-in trước giờ "Có mặt trước" để giữ chỗ theo số; '
-                  'mở lại mã trong mục Lịch hẹn bất cứ lúc nào.',
+                  'Bạn giữ số này đến khi khám. $lateArrivalRule Mở lại mã trong mục Lịch hẹn bất cứ lúc nào.',
                   tone: NoteTone.info,
                 ),
                 const SizedBox(height: 16),

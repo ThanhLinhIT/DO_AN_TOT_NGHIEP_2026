@@ -14,16 +14,31 @@ class BookingRepository {
     return list.map((e) => Specialty.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<List<Slot>> availability(int specialtyId, {DateTime? from, int days = 7}) async {
-    final query = 'specialtyId=$specialtyId&days=$days${from == null ? '' : '&from=${Fmt.apiDate(from)}'}';
+  /// [specialtyId] null = lịch chưa xác định khoa.
+  Future<List<Slot>> availability(int? specialtyId, {DateTime? from, int days = 7}) async {
+    final query = [
+      if (specialtyId != null) 'specialtyId=$specialtyId',
+      'days=$days',
+      if (from != null) 'from=${Fmt.apiDate(from)}',
+    ].join('&');
     final list = await _api.get('/api/booking/availability?$query') as List;
     return list.map((e) => Slot.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<Appointment> book({required int specialtyId, required DateTime date, required Session session}) async {
+  Future<Appointment> book({
+    required int? specialtyId,
+    required DateTime date,
+    required Session session,
+    String? symptomNote,
+  }) async {
     final json = await _api.post(
       '/api/booking/appointments',
-      body: {'specialtyId': specialtyId, 'date': Fmt.apiDate(date), 'session': session.apiValue},
+      body: {
+        'specialtyId': specialtyId,
+        'date': Fmt.apiDate(date),
+        'session': session.apiValue,
+        if (symptomNote != null) 'symptomNote': symptomNote,
+      },
     );
     return Appointment.fromJson(json as Map<String, dynamic>);
   }
