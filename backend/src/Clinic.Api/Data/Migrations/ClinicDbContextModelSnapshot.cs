@@ -30,8 +30,18 @@ namespace Clinic.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("ArrivalReminded")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AssignedAtCounter")
+                        .HasColumnType("bit");
+
                     b.Property<int>("BookingNo")
                         .HasColumnType("int");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("datetime2");
@@ -67,11 +77,15 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<int>("Session")
                         .HasColumnType("int");
 
-                    b.Property<int>("SpecialtyId")
+                    b.Property<int?>("SpecialtyId")
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<string>("SymptomNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.HasKey("Id");
 
@@ -250,6 +264,10 @@ namespace Clinic.Api.Data.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<string>("Room")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
 
                     b.Property<int>("SpecialtyId")
                         .HasColumnType("int");
@@ -685,11 +703,18 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<int>("DoctorId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsPriority")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("NearTurnNotified")
                         .HasColumnType("bit");
 
                     b.Property<int>("PatientId")
                         .HasColumnType("int");
+
+                    b.Property<string>("PriorityReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("QueueNumber")
                         .HasColumnType("int");
@@ -740,8 +765,7 @@ namespace Clinic.Api.Data.Migrations
                     b.HasOne("Clinic.Api.Models.Specialty", "Specialty")
                         .WithMany()
                         .HasForeignKey("SpecialtyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Patient");
 

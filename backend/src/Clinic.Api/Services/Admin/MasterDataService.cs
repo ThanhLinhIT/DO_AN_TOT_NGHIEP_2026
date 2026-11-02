@@ -48,7 +48,7 @@ public class MasterDataService(ClinicDbContext db)
     public async Task<DoctorDto> CreateDoctor(SaveDoctorRequest req)
     {
         _ = await db.Specialties.FindAsync(req.SpecialtyId) ?? throw AppException.NotFound("chuyên khoa");
-        var d = new Doctor { FullName = req.FullName.Trim(), Title = req.Title, SpecialtyId = req.SpecialtyId, IsActive = req.IsActive };
+        var d = new Doctor { FullName = req.FullName.Trim(), Title = req.Title, SpecialtyId = req.SpecialtyId, IsActive = req.IsActive, Room = Clean(req.Room) };
         db.Doctors.Add(d);
         await db.SaveChangesAsync();
         d.Code = "BS" + d.Id.ToString("D2"); // mã hiển thị sinh từ Id để luôn duy nhất
@@ -60,13 +60,15 @@ public class MasterDataService(ClinicDbContext db)
     {
         var d = await db.Doctors.FindAsync(id) ?? throw AppException.NotFound("bác sĩ");
         _ = await db.Specialties.FindAsync(req.SpecialtyId) ?? throw AppException.NotFound("chuyên khoa");
-        d.FullName = req.FullName.Trim(); d.Title = req.Title; d.SpecialtyId = req.SpecialtyId; d.IsActive = req.IsActive;
+        d.FullName = req.FullName.Trim(); d.Title = req.Title; d.SpecialtyId = req.SpecialtyId; d.IsActive = req.IsActive; d.Room = Clean(req.Room);
         await db.SaveChangesAsync();
         return (await Doctors()).First(x => x.Id == id);
     }
 
     public static DoctorDto ToDto(Doctor d)
-        => new(d.Id, d.Code, d.FullName, d.Title, d.SpecialtyId, d.Specialty.Name, d.IsActive, d.UserId, d.User?.Phone);
+        => new(d.Id, d.Code, d.FullName, d.Title, d.SpecialtyId, d.Specialty.Name, d.IsActive, d.UserId, d.User?.Phone, d.Room);
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     // ---------- Dịch vụ CLS ----------
     public async Task<List<ClsServiceDto>> ClsServices(bool onlyActive = false)

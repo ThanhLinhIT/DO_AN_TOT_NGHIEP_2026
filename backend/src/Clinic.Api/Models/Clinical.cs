@@ -11,8 +11,13 @@ public class Appointment
     public string Code { get; set; } = "";
     public int PatientId { get; set; }
     public Patient Patient { get; set; } = null!;
-    public int SpecialtyId { get; set; }
-    public Specialty Specialty { get; set; } = null!;
+    /// <summary>null = "Chưa xác định khoa": bệnh nhân mô tả triệu chứng, lễ tân chọn khoa khi check-in.</summary>
+    public int? SpecialtyId { get; set; }
+    public Specialty? Specialty { get; set; }
+    /// <summary>Triệu chứng bệnh nhân mô tả khi đặt lịch (bắt buộc với lịch chưa xác định khoa).</summary>
+    public string? SymptomNote { get; set; }
+    /// <summary>Khoa do lễ tân chọn / đổi tại quầy (hiện nhãn "Phân khoa tại quầy" ở màn bác sĩ).</summary>
+    public bool AssignedAtCounter { get; set; }
     public DateOnly Date { get; set; }
     public Session Session { get; set; }
     /// <summary>Số đặt lịch: tăng dần trong (chuyên khoa, ngày, buổi), không dùng lại số của lịch đã hủy. Thành số thứ tự khi khám.</summary>
@@ -25,7 +30,11 @@ public class Appointment
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? CheckedInAt { get; set; }
     public DateTime? CancelledAt { get; set; }
+    /// <summary>Lý do khi quầy tiếp nhận hủy hộ (bệnh nhân gọi điện báo); null = bệnh nhân tự hủy trên app.</summary>
+    public string? CancelReason { get; set; }
     public DateTime? ExpiredAt { get; set; }
+    /// <summary>Đã đẩy tin nhắc giờ có mặt (ArrivalReminderJob) — mỗi lịch nhắc một lần.</summary>
+    public bool ArrivalReminded { get; set; }
 
     public Visit? Visit { get; set; }
 }
@@ -63,6 +72,12 @@ public class Visit
     public DateTime? ClsOrderedAt { get; set; }
     /// <summary>Đã gửi thông báo "Sắp đến lượt" (gửi đúng một lần — FR-BN-11).</summary>
     public bool NearTurnNotified { get; set; }
+    /// <summary>
+    /// Đối tượng ưu tiên theo Luật Khám bệnh, chữa bệnh (trẻ dưới 6 tuổi, người từ đủ 75 tuổi, người khuyết tật nặng,
+    /// phụ nữ có thai, người có công) — lễ tân đánh dấu; xếp trước mọi người không ưu tiên, trong nhóm vẫn theo mốc QueuedAt.
+    /// </summary>
+    public bool IsPriority { get; set; }
+    public string? PriorityReason { get; set; }
 
     public ExamRecord? Exam { get; set; }
     public ICollection<ClsOrder> ClsOrders { get; set; } = new List<ClsOrder>();

@@ -70,6 +70,37 @@ public class BookingTests
         await svc.Book(p.Id, new BookRequest(spec.Id, Day, Session.Afternoon));
     }
 
+    [Fact] // E6: không đặt hai khoa (kể cả "chưa xác định khoa") trong cùng một buổi; khác buổi thì được; hủy lịch cũ thì đặt lại được
+    public async Task Second_specialty_in_same_session_rejected()
+    {
+        var clock = new FakeClock();
+        using var db = DbFixture.CreateContext();
+        var noi = await T.Specialty(db);
+        var daLieu = await T.Specialty(db);
+        foreach (var spec in new[] { noi, daLieu })
+            foreach (var session in new[] { Session.Morning, Session.Afternoon })
+            {
+                await T.Doctor(db, spec, Day, session);
+                await T.Quota(db, spec, Day, session, 10);
+            }
+        var p = await T.Patient(db);
+        var svc = Service(db, clock);
+
+        var first = await svc.Book(p.Id, new BookRequest(noi.Id, Day, Session.Morning));
+
+        var otherSpecialty = await Assert.ThrowsAsync<AppException>(() => svc.Book(p.Id, new BookRequest(daLieu.Id, Day, Session.Morning)));
+        Assert.Equal(ErrorCode.DuplicateBooking, otherSpecialty.Code);
+        Assert.Contains(noi.Name, otherSpecialty.Message);
+        var undetermined = await Assert.ThrowsAsync<AppException>(() =>
+            svc.Book(p.Id, new BookRequest(null, Day, Session.Morning, "Đau bụng âm ỉ hai ngày nay")));
+        Assert.Equal(ErrorCode.DuplicateBooking, undetermined.Code);
+
+        await svc.Book(p.Id, new BookRequest(daLieu.Id, Day, Session.Afternoon)); // khác buổi → được
+
+        await svc.Cancel(p.Id, first.Id);
+        await svc.Book(p.Id, new BookRequest(noi.Id, Day, Session.Morning)); // buổi sáng trống lại → đặt được
+    }
+
     [Fact] // FR-BN-05: buổi đầy hiển thị Full; buổi không lịch trực NoShift; buổi đã qua Past
     public async Task Availability_reflects_quota_shift_and_time()
     {

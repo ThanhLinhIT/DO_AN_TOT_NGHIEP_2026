@@ -29,6 +29,9 @@ public class SettingsService(ClinicDbContext db)
     /// <summary>Thời gian khám trung bình (phút), tối thiểu 1 để giờ dự kiến luôn tăng theo số.</summary>
     public async Task<int> AvgExamMinutes() => Math.Max(1, await GetInt(SettingKeys.AvgExamMinutes));
     public Task<int> LateGraceMinutes() => GetInt(SettingKeys.LateGraceMinutes);
+    public Task<int> ArriveBeforeMinutes() => GetInt(SettingKeys.ArriveBeforeMinutes);
+    public Task<int> ArrivalReminderMinutes() => GetInt(SettingKeys.ArrivalReminderMinutes);
+    public Task<int> LateCheckinCutoffMinutes() => GetInt(SettingKeys.LateCheckinCutoffMinutes);
 
     /// <summary>Toàn bộ cấu hình (giá trị trong DB, thiếu khóa nào lấy mặc định). Trả bản sao để nơi gọi không sửa được bộ nhớ đệm.</summary>
     public async Task<Dictionary<string, string>> GetAll() => new(await Load());

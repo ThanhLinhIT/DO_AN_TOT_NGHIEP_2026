@@ -39,9 +39,11 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
         var room = await db.Visits.AsNoTracking()
             .Where(x => x.DoctorId == v.DoctorId && x.Date == v.Date && x.Session == v.Session
                         && (x.Status == VisitStatus.Waiting || x.Status == VisitStatus.Called || x.Status == VisitStatus.Examining))
-            .Select(x => new { x.Id, x.Status, x.QueueNumber, x.QueuedAt }).ToListAsync();
+            .Select(x => new { x.Id, x.Status, x.QueueNumber, x.QueuedAt, x.IsPriority }).ToListAsync();
         var serving = room.FirstOrDefault(x => x.Status == VisitStatus.Examining) ?? room.FirstOrDefault(x => x.Status == VisitStatus.Called);
-        var waiting = room.Where(x => x.Status == VisitStatus.Waiting).OrderBy(x => x.QueuedAt).ThenBy(x => x.Id).ToList();
+        // Cùng thứ tự với VisitMapper.InQueueOrder
+        var waiting = room.Where(x => x.Status == VisitStatus.Waiting)
+            .OrderByDescending(x => x.IsPriority).ThenBy(x => x.QueuedAt).ThenBy(x => x.QueueNumber).ThenBy(x => x.Id).ToList();
         int? ahead = null;
         if (v.Status == VisitStatus.Waiting)
         {
@@ -54,7 +56,9 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
             serving?.QueueNumber, ahead, waiting.Count, v.AbsentCount, v.ReturnedFromCls,
             v.ClsSlipNo, v.ClsOrderedAt, v.ClsOrders.OrderBy(o => o.Id).Select(VisitMapper.ToOrder).ToList(),
             v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt,
-            await settings.NearTurnThreshold(), await settings.AbsentLimit());
+            await settings.NearTurnThreshold(), await settings.AbsentLimit(),
+            ahead is { } n ? clock.Now.AddMinutes(n * await settings.AvgExamMinutes()) : null,
+            v.Doctor.Room, v.Status == VisitStatus.Done ? v.Exam?.Diagnosis ?? v.Exam?.Conclusion : null);
     }
 
     /// <summary>Bệnh nhân bấm "Tôi đã có kết quả CLS" → quay lại cuối hàng đợi bác sĩ cũ (luồng CLS theo prototype).</summary>

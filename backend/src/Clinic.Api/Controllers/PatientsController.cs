@@ -22,6 +22,11 @@ public class PatientsController(PatientRecordService records, ExamService exam) 
     [HttpPut("{id:int}")]
     public Task<PatientRecordDto> Save(int id, SavePatientRequest req) => records.Save(id, req);
 
+    /// <summary>Đặt lại mật khẩu tạm cho bệnh nhân quên mật khẩu (tiếp nhận / quản trị, sau khi đối chiếu giấy tờ).</summary>
+    [HttpPost("{id:int}/reset-password")]
+    [Authorize(Roles = "Reception,Admin")]
+    public Task<ResetPasswordResult> ResetPassword(int id) => records.ResetPassword(id);
+
     /// <summary>
     /// Các lượt khám đã hoàn tất, mới nhất trước. Bảo mật thông tin y tế: chỉ bác sĩ thấy chẩn đoán/kết luận;
     /// tiếp nhận và quản trị chỉ thấy thông tin hành chính của lượt khám (ngày, chuyên khoa, bác sĩ).

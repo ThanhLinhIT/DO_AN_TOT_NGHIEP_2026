@@ -43,7 +43,9 @@ public record VisitDetailDto(
     int AbsentCount, bool ReturnedFromCls, string? ClsSlipNo, DateTime? ClsOrderedAt,
     List<ClsOrderDto> ClsOrders, List<ClsFileDto> ClsFiles, ExamDto? Exam,
     /// <summary>Còn trong hạn đính kèm bổ sung file CLS sau Hoàn tất (BR-11).</summary>
-    bool CanAttachFiles);
+    bool CanAttachFiles,
+    /// <summary>Triệu chứng bệnh nhân ghi khi đặt lịch; phòng khám của bác sĩ; đối tượng ưu tiên.</summary>
+    string? SymptomNote = null, string? DoctorRoom = null, string? PriorityReason = null);
 
 /// <summary>Một dòng trong lịch sử khám (bác sĩ xem lịch sử bệnh nhân / bệnh nhân xem của mình).</summary>
 public record VisitHistoryItemDto(
@@ -51,4 +53,6 @@ public record VisitHistoryItemDto(
     string? Diagnosis, string? Conclusion, DateOnly? RecheckDate, int ClsOrderCount, int ClsFileCount, DateTime? CompletedAt,
     int QueueNumber, int PatientId, string PatientName,
     /// <summary>Hạn cuối được đính kèm bổ sung file CLS (BR-11); null nếu không áp dụng.</summary>
-    DateTime? AttachDeadline = null);
+    DateTime? AttachDeadline = null,
+    /// <summary>Số dòng thuốc trong đơn (mỗi thuốc một dòng) — app hiện "Đơn thuốc N loại".</summary>
+    int MedicineCount = 0);

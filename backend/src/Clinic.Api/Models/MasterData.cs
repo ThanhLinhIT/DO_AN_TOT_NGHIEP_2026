@@ -76,6 +76,8 @@ public class Doctor
     public string? Title { get; set; }
     public int SpecialtyId { get; set; }
     public Specialty Specialty { get; set; } = null!;
+    /// <summary>Phòng khám của bác sĩ, ví dụ "Phòng 102 · Tầng 1" — app chỉ đường cho bệnh nhân.</summary>
+    public string? Room { get; set; }
     /// <summary>Tài khoản đăng nhập của bác sĩ (có thể chưa tạo).</summary>
     public int? UserId { get; set; }
     public User? User { get; set; }
@@ -125,7 +127,10 @@ public static class SettingKeys
     public const string MaxFileMb = "MaxFileMb";                   // NFR-08: 10MB
     public const string RecheckReminderDays = "RecheckReminderDays";
     public const string AvgExamMinutes = "AvgExamMinutes";         // giờ dự kiến của số đặt lịch
-    public const string LateGraceMinutes = "LateGraceMinutes";     // trễ trong ngưỡng vẫn giữ chỗ
+    public const string LateGraceMinutes = "LateGraceMinutes";     // trễ trong ngưỡng vẫn xếp theo giờ dự kiến
+    public const string ArriveBeforeMinutes = "ArriveBeforeMinutes";           // giờ có mặt = giờ dự kiến − N phút
+    public const string ArrivalReminderMinutes = "ArrivalReminderMinutes";     // đẩy tin nhắc trước giờ có mặt
+    public const string LateCheckinCutoffMinutes = "LateCheckinCutoffMinutes"; // N phút cuối buổi không nhận người đến trễ
 
     public static readonly Dictionary<string, string> Defaults = new()
     {
@@ -135,6 +140,9 @@ public static class SettingKeys
         [MaxFileMb] = "10",
         [RecheckReminderDays] = "1",
         [AvgExamMinutes] = "10",
-        [LateGraceMinutes] = "15",
+        [LateGraceMinutes] = "0",
+        [ArriveBeforeMinutes] = "5",
+        [ArrivalReminderMinutes] = "30",
+        [LateCheckinCutoffMinutes] = "30",
     };
 }

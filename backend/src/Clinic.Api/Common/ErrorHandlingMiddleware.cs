@@ -17,7 +17,7 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
         }
         catch (AppException ex)
         {
-            await Write(ctx, ex.StatusCode, ex.Code, ex.Message);
+            await Write(ctx, ex.StatusCode, ex.Code, ex.Message, ex.Data);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -39,11 +39,11 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
     private static bool IsUniqueViolation(DbUpdateException ex)
         => ex.InnerException is Microsoft.Data.SqlClient.SqlException sql && (sql.Number == 2601 || sql.Number == 2627);
 
-    private static Task Write(HttpContext ctx, int status, string code, string message)
+    private static Task Write(HttpContext ctx, int status, string code, string message, object? data = null)
     {
         if (ctx.Response.HasStarted) return Task.CompletedTask;
         ctx.Response.StatusCode = status;
         ctx.Response.ContentType = "application/json; charset=utf-8";
-        return ctx.Response.WriteAsync(JsonSerializer.Serialize(new { code, message }, JsonOpts));
+        return ctx.Response.WriteAsync(JsonSerializer.Serialize(data == null ? new { code, message } : (object)new { code, message, data }, JsonOpts));
     }
 }

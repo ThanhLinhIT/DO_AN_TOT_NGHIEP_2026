@@ -97,6 +97,28 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
         return await Get(patientId);
     }
 
+    /// <summary>
+    /// Bệnh nhân quên mật khẩu, đến quầy (đã đối chiếu giấy tờ): đặt mật khẩu tạm ngẫu nhiên theo quy tắc mật khẩu bệnh nhân,
+    /// trả về một lần để nhân viên đọc cho bệnh nhân; bệnh nhân đăng nhập rồi đổi lại trên app.
+    /// </summary>
+    public async Task<ResetPasswordResult> ResetPassword(int patientId)
+    {
+        var p = await db.Patients.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == patientId)
+                ?? throw AppException.NotFound("hồ sơ bệnh nhân");
+        var password = TempPassword();
+        p.User.PasswordHash = AuthService.HashPassword(password);
+        await db.SaveChangesAsync();
+        return new ResetPasswordResult(password);
+    }
+
+    /// <summary>Dạng "Mk#4827": dễ đọc qua lời nói, đủ chữ hoa, chữ thường, số, ký tự đặc biệt (PasswordRule). Bỏ các chữ dễ nhầm (I, l, O, o).</summary>
+    private static string TempPassword()
+    {
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ", lower = "abcdefghjkmnpqrstuvwxyz";
+        static int R(int min, int max) => System.Security.Cryptography.RandomNumberGenerator.GetInt32(min, max);
+        return $"{upper[R(0, upper.Length)]}{lower[R(0, lower.Length)]}#{R(1000, 10000)}";
+    }
+
     public PatientRecordDto ToRecord(Patient p, int visitCount, DateOnly? lastVisit) => new(
         p.Id, CodeOf(p.Id), p.User.Phone, p.FullName, p.DateOfBirth, VisitMapper.Age(p, clock.Today), p.Gender,
         p.Address, p.IdentityNumber, p.Occupation, p.BloodType, p.EmergencyContactName, p.EmergencyContactPhone, p.EmergencyContactRelation,

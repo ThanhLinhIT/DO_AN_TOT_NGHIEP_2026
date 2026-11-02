@@ -127,7 +127,7 @@ public static class DbSeeder
         ];
         foreach (var d in doctors)
         {
-            var doc = new Doctor { Code = d.code, FullName = d.name, Title = d.title, Specialty = specs[d.spec], IsActive = d.active };
+            var doc = new Doctor { Code = d.code, FullName = d.name, Title = d.title, Specialty = specs[d.spec], IsActive = d.active, Room = SeedRoom(d.code) };
             if (d.phone != null)
                 doc.User = new User { Phone = d.phone, FullName = d.name, Role = UserRole.Doctor, PasswordHash = staffHash, CreatedAt = clock.Now };
             db.Doctors.Add(doc);
@@ -205,5 +205,13 @@ public static class DbSeeder
                 }
             }
         }
+    }
+
+    /// <summary>Phòng mẫu theo mã bác sĩ: BS01–BS05 tầng 1 (101–105), BS06–BS10 tầng 2 (201–205).</summary>
+    private static string SeedRoom(string code)
+    {
+        var n = int.Parse(code[2..]);
+        var floor = (n - 1) / 5 + 1;
+        return $"Phòng {floor}{(n - 1) % 5 + 1:D2} · Tầng {floor}";
     }
 }
