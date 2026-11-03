@@ -16,8 +16,9 @@ class AppConfig {
 
   static const requestTimeout = Duration(seconds: 15);
 
-  /// Phiên bản hiển thị ở màn Đăng nhập — giữ khớp với `version` trong pubspec.yaml.
-  static const appVersion = '1.1.0';
+  /// Phiên bản hiển thị ở màn Đăng nhập và Tài khoản — phải khớp `version` trong pubspec.yaml
+  /// (test/core/app_config_test.dart kiểm tra).
+  static const appVersion = '1.2.1';
   static const founder = 'THANHLINHIT';
 
   /// Tên thương hiệu: đầy đủ (tiêu đề, giới thiệu) và ngắn (dưới icon trên màn hình chính).
