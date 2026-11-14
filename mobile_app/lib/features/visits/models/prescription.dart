@@ -37,8 +37,9 @@ class Prescription {
 
   static final _index = RegExp(r'^\s*(\d+[.)]|[-•*])\s*');
   static final _sep = RegExp(r'\s+[—–-]\s+');
+  // Cả đoạn chỉ là số lượng ("14 viên"). Đoạn như "2 viên/ngày, sáng 1 viên…" là cách dùng, không phải số lượng.
   static final _qty = RegExp(
-    r'^(SL\s*:?\s*)?\d+([.,]\d+)?\s*(viên|vỉ|gói|chai|lọ|ống|tuýp|hộp|ml|cái|miếng|liều)\b',
+    r'^(SL\s*:?\s*)?\d+([.,]\d+)?\s*(viên|vỉ|gói|chai|lọ|ống|tuýp|hộp|ml|cái|miếng|liều)\.?$',
     caseSensitive: false,
   );
   static final _strength = RegExp(

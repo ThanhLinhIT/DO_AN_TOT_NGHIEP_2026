@@ -16,7 +16,7 @@ class BrandLogo extends StatelessWidget {
   );
 }
 
-/// Logo kèm chữ "TL Health" và dòng "Y TẾ SỐ"; [onDark] cho nền xanh đậm.
+/// Logo kèm chữ "TL Health" và dòng "Y TẾ SỐ"; [onDark] cho nền xanh / ảnh (chữ trắng, logo giữ nguyên).
 class BrandLockup extends StatelessWidget {
   const BrandLockup({super.key, this.size = 40, this.onDark = false});
 
@@ -26,7 +26,9 @@ class BrandLockup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final main = onDark ? Colors.white : AppColors.text;
-    final sub = onDark ? Colors.white.withValues(alpha: 0.65) : AppColors.textMuted;
+    final sub = onDark ? Colors.white.withValues(alpha: 0.9) : AppColors.textMuted;
+    // Trên ảnh/nền xanh: chữ trắng có bóng nhẹ để đọc được mà không cần nền hay viền phía sau.
+    final shadows = onDark ? const [Shadow(color: Color(0x73082860), blurRadius: 8, offset: Offset(0, 1))] : null;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -39,12 +41,13 @@ class BrandLockup extends StatelessWidget {
             Text.rich(
               TextSpan(
                 children: [
-                  TextSpan(text: 'TL ', style: TextStyle(fontWeight: FontWeight.w800, color: main)),
+                  TextSpan(text: 'TL ', style: TextStyle(fontWeight: FontWeight.w800, color: main, shadows: shadows)),
                   TextSpan(
                     text: 'Health',
                     style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: onDark ? const Color(0xFF9DB8E6) : AppColors.primary,
+                      fontWeight: onDark ? FontWeight.w800 : FontWeight.w700,
+                      color: onDark ? Colors.white : AppColors.primary,
+                      shadows: shadows,
                     ),
                   ),
                 ],

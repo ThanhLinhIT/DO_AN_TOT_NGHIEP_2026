@@ -86,18 +86,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
           final shown = _filter == null ? items : items.where((e) => e.specialtyName == _filter).toList();
           final recheck = _recheck;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
             children: [
               if (recheck != null) ...[
                 _RecheckCard(
                   item: recheck,
                   onBook: () => _push(BookingFlowScreen(presetSpecialtyName: recheck.specialtyName)),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
               ],
               if (specialties.length > 1) ...[
                 SizedBox(
-                  height: 40,
+                  height: 34,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
@@ -110,19 +110,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 const SizedBox(height: 6),
               ],
               for (final (i, h) in shown.indexed) ...[
-                if (i == 0 || _month(shown[i - 1]) != _month(h))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
-                    child: Text(
-                      _month(h),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
+                if (i == 0 || _month(shown[i - 1]) != _month(h)) GroupLabel(_month(h), top: 12),
                 _VisitCard(
                   item: h,
                   onResult: () => _push(VisitDetailScreen(visitId: h.id)),
@@ -151,10 +139,16 @@ class _RecheckCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       color: AppColors.warningTint,
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      borderColor: const Color(0xFFF3E2BF),
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          const IconTile(icon: Icons.event_repeat_rounded, color: AppColors.warning, size: 40),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.event_repeat_rounded, size: 20, color: AppColors.orange),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -162,7 +156,7 @@ class _RecheckCard extends StatelessWidget {
               children: [
                 Text(
                   'Tái khám ${Fmt.dayMonth(item.recheckDate!)}',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text),
                 ),
                 Text(
                   '${item.specialtyName} · chưa đặt',
@@ -175,9 +169,9 @@ class _RecheckCard extends StatelessWidget {
           FilledButton(
             onPressed: onBook,
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 40),
+              minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             child: const Text('Đặt lịch'),
           ),
@@ -200,19 +194,20 @@ class _FilterChip extends StatelessWidget {
       padding: const EdgeInsets.only(right: 8),
       child: Material(
         color: on ? AppColors.primary : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(9),
-          side: BorderSide(color: on ? AppColors.primary : AppColors.border, width: 1.5),
-        ),
+        shape: StadiumBorder(side: BorderSide(color: on ? AppColors.primary : AppColors.cardBorder)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(9),
+          customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Center(
               child: Text(
                 label,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Colors.white : AppColors.text),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: on ? Colors.white : AppColors.textSecondary,
+                ),
               ),
             ),
           ),
@@ -238,20 +233,14 @@ class _VisitCard extends StatelessWidget {
       h.medicineCount > 0 ? 'Đơn thuốc ${h.medicineCount} loại' : 'Không kê đơn',
       if (h.clsFileCount > 0) '${h.clsFileCount} kết quả cận lâm sàng',
     ].join(' · ');
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.borderStrong, width: 1.5),
-        boxShadow: const [BoxShadow(color: Color(0x0F0F1E33), blurRadius: 6, offset: Offset(0, 2))],
-      ),
-      padding: const EdgeInsets.all(14),
+    return AppCard(
+      padding: const EdgeInsets.all(13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              DateBlock(date: h.date, width: 50),
+              DateBlock(date: h.date, width: 52),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -259,11 +248,11 @@ class _VisitCard extends StatelessWidget {
                   children: [
                     Text(
                       h.specialtyName,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text),
+                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.text),
                     ),
                     Text(
                       'BS. ${h.doctorName} · ${h.session.label.toLowerCase()}',
-                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -271,7 +260,7 @@ class _VisitCard extends StatelessWidget {
             ],
           ),
           if (summary.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Text.rich(
               TextSpan(
                 children: [
@@ -281,7 +270,7 @@ class _VisitCard extends StatelessWidget {
               ),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14.5, color: AppColors.text, height: 1.45),
+              style: const TextStyle(fontSize: 14, color: AppColors.text, height: 1.45),
             ),
           ],
           const SizedBox(height: 4),
@@ -310,16 +299,6 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 44),
-        foregroundColor: AppColors.primary,
-        side: const BorderSide(color: AppColors.borderStrong, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
-      ),
-      child: Text(label),
-    );
+    return AppButton(label: label, variant: BtnVariant.outline, small: true, onPressed: onPressed);
   }
 }

@@ -11,10 +11,10 @@ class SupportContacts extends StatelessWidget {
 
   static const hotline = '0397492890';
   static const hotlineText = '0397 492 890';
-  static const email = 'support-lthealth@gmail.com';
+  static const email = 'support-tlhealth@gmail.com';
 
   /// Không có ứng dụng phù hợp (vd máy chưa cài ứng dụng email) → chép [fallback] vào bộ nhớ tạm để BN tự dán.
-  Future<void> _open(BuildContext context, Uri uri, String fallback) async {
+  static Future<void> open(BuildContext context, Uri uri, String fallback) async {
     final ok = await launchUrl(uri).catchError((_) => false);
     if (ok || !context.mounted) return;
     await Clipboard.setData(ClipboardData(text: fallback));
@@ -22,6 +22,9 @@ class SupportContacts extends StatelessWidget {
       showToast(context, 'Không mở được ứng dụng trên máy này. Đã sao chép $fallback', tone: NoteTone.warning);
     }
   }
+
+  static Future<void> callHotline(BuildContext context) =>
+      open(context, Uri(scheme: 'tel', path: hotline), hotlineText);
 
   @override
   Widget build(BuildContext context) {
@@ -34,15 +37,15 @@ class SupportContacts extends StatelessWidget {
             color: AppColors.primary,
             title: 'Hotline $hotlineText',
             subtitle: 'Giờ hành chính, Thứ 2 – Thứ 7',
-            onTap: () => _open(context, Uri(scheme: 'tel', path: hotline), hotlineText),
+            onTap: () => callHotline(context),
           ),
           const Divider(height: 1, color: AppColors.border),
           _ContactRow(
             icon: Icons.mail_outline_rounded,
-            color: AppColors.success,
+            color: AppColors.primary,
             title: email,
             subtitle: 'Góp ý, báo lỗi ứng dụng',
-            onTap: () => _open(context, Uri(scheme: 'mailto', path: email), email),
+            onTap: () => open(context, Uri(scheme: 'mailto', path: email), email),
           ),
         ],
       ),
@@ -79,9 +82,14 @@ class _ContactRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
+                    ),
                   ),
                   Text(subtitle, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
                 ],

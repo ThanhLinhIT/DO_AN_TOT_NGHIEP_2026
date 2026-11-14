@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/network/api_exception.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/app_text_field.dart';
@@ -14,8 +13,8 @@ import '../../../shared/widgets/ui_kit.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../profile/models/patient_profile.dart';
 
-/// Sửa toàn bộ hồ sơ bệnh nhân (hành chính, liên hệ khẩn cấp, thông tin y tế).
-/// API PUT ghi đè cả hồ sơ nên màn này luôn gửi đủ mọi trường.
+/// Thông tin cá nhân: phần hành chính và người liên hệ khẩn cấp. Mở ra ở dạng xem, bấm bút chì để sửa.
+/// Thông tin y tế nằm ở màn Hồ sơ sức khỏe; API PUT ghi đè cả hồ sơ nên khi lưu vẫn gửi kèm các trường đó.
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -24,38 +23,17 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  static const _bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-
   final _formKey = GlobalKey<FormState>();
-  late final PatientProfile _original;
-  late final Map<String, TextEditingController> _c;
+  final _c = {
+    for (final k in ['fullName', 'cccd', 'address', 'occupation', 'ecName', 'ecPhone', 'ecRelation'])
+      k: TextEditingController(),
+  };
   final _dobText = TextEditingController();
   DateTime? _dob;
   Gender? _gender;
-  String? _bloodType;
+  bool _editing = false;
   bool _saving = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    final p = _original = context.read<AuthController>().profile!;
-    _c = {
-      'fullName': TextEditingController(text: p.fullName),
-      'cccd': TextEditingController(text: p.identityNumber ?? ''),
-      'address': TextEditingController(text: p.address ?? ''),
-      'occupation': TextEditingController(text: p.occupation ?? ''),
-      'ecName': TextEditingController(text: p.emergencyContactName ?? ''),
-      'ecPhone': TextEditingController(text: p.emergencyContactPhone ?? ''),
-      'ecRelation': TextEditingController(text: p.emergencyContactRelation ?? ''),
-      'allergy': TextEditingController(text: p.allergyNote ?? ''),
-      'history': TextEditingController(text: p.medicalHistory ?? ''),
-      'family': TextEditingController(text: p.familyHistory ?? ''),
-    };
-    _gender = p.gender;
-    _bloodType = _bloodTypes.contains(p.bloodType) ? p.bloodType : null;
-    if (p.dateOfBirth != null) _setDob(p.dateOfBirth!);
-  }
 
   @override
   void dispose() {
@@ -65,9 +43,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  void _setDob(DateTime d) {
-    _dob = d;
-    _dobText.text = Fmt.date(d);
+  void _startEdit() {
+    final p = context.read<AuthController>().profile!;
+    _c['fullName']!.text = p.fullName;
+    _c['cccd']!.text = p.identityNumber ?? '';
+    _c['address']!.text = p.address ?? '';
+    _c['occupation']!.text = p.occupation ?? '';
+    _c['ecName']!.text = p.emergencyContactName ?? '';
+    _c['ecPhone']!.text = p.emergencyContactPhone ?? '';
+    _c['ecRelation']!.text = p.emergencyContactRelation ?? '';
+    _gender = p.gender;
+    _dob = p.dateOfBirth;
+    _dobText.text = p.dateOfBirth == null ? '' : Fmt.date(p.dateOfBirth!);
+    setState(() {
+      _error = null;
+      _editing = true;
+    });
   }
 
   String? _v(String key) {
@@ -85,33 +76,39 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       helpText: 'Chọn ngày sinh',
       initialEntryMode: DatePickerEntryMode.input,
     );
-    if (picked != null) setState(() => _setDob(picked));
+    if (picked == null) return;
+    setState(() {
+      _dob = picked;
+      _dobText.text = Fmt.date(picked);
+    });
   }
 
   Future<void> _save() async {
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
-    final updated = _original.copyWith(
+    final auth = context.read<AuthController>();
+    final p = auth.profile!;
+    final updated = p.copyWith(
       fullName: _c['fullName']!.text.trim().replaceAll(RegExp(r'\s+'), ' '),
       dateOfBirth: _dob,
       gender: _gender,
       address: _v('address'),
       identityNumber: _v('cccd'),
       occupation: _v('occupation'),
-      bloodType: _bloodType,
       emergencyContactName: _v('ecName'),
       emergencyContactPhone: _v('ecPhone') == null ? null : Validators.normalizePhone(_v('ecPhone')!),
       emergencyContactRelation: _v('ecRelation'),
-      allergyNote: _v('allergy'),
-      medicalHistory: _v('history'),
-      familyHistory: _v('family'),
+      bloodType: p.bloodType,
+      allergyNote: p.allergyNote,
+      medicalHistory: p.medicalHistory,
+      familyHistory: p.familyHistory,
     );
     setState(() => _saving = true);
     try {
-      await context.read<AuthController>().saveProfile(updated);
+      await auth.saveProfile(updated);
       if (!mounted) return;
-      showToast(context, 'Đã lưu hồ sơ');
-      Navigator.of(context).pop();
+      showToast(context, 'Đã lưu thông tin cá nhân');
+      setState(() => _editing = false);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -121,158 +118,147 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return HeaderPage(
-      header: PageHeader(title: 'Hồ sơ cá nhân', subtitle: 'Mã BN ${_original.code}', back: true),
-      bottom: AppButton(label: 'Lưu hồ sơ', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
-      body: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-          children: [
-            ErrorBanner(_error),
-            SectionCard(
-              title: 'Tài khoản',
-              children: [_readOnly('Mã bệnh nhân', _original.code), _readOnly('Số điện thoại', _original.phone)],
-            ),
-            SectionCard(
-              title: 'Thông tin cơ bản',
-              children: [
-                AppTextField(
-                  label: 'Họ và tên',
-                  required: true,
-                  controller: _c['fullName'],
-                  prefixIcon: Icons.person_outline,
-                  validator: Validators.fullName,
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Ngày sinh', required: true),
-                    TextFormField(
-                      controller: _dobText,
-                      readOnly: true,
-                      onTap: _pickDob,
-                      decoration: const InputDecoration(
-                        hintText: 'dd/mm/yyyy',
-                        prefixIcon: Icon(Icons.calendar_today_outlined, size: 19),
-                      ),
-                      validator: (_) => _dob == null ? 'Chọn ngày sinh' : null,
-                    ),
-                  ],
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Giới tính', required: true),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<Gender>(
-                        segments: [for (final g in Gender.values) ButtonSegment(value: g, label: Text(g.label))],
-                        selected: {if (_gender != null) _gender!},
-                        emptySelectionAllowed: true,
-                        showSelectedIcon: false,
-                        onSelectionChanged: (s) => setState(() => _gender = s.firstOrNull ?? _gender),
-                      ),
-                    ),
-                  ],
-                ),
-                AppTextField(
-                  label: 'Số CCCD',
-                  required: true,
-                  controller: _c['cccd'],
-                  prefixIcon: Icons.badge_outlined,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  maxLength: 12,
-                  validator: Validators.cccd,
-                ),
-                AppTextField(
-                  label: 'Địa chỉ thường trú',
-                  required: true,
-                  controller: _c['address'],
-                  prefixIcon: Icons.home_outlined,
-                  validator: (v) => Validators.required(v, 'Nhập địa chỉ'),
-                ),
-                AppTextField(label: 'Nghề nghiệp', controller: _c['occupation'], prefixIcon: Icons.work_outline),
-              ],
-            ),
-            SectionCard(
-              title: 'Người liên hệ khẩn cấp',
-              children: [
-                AppTextField(label: 'Họ tên', controller: _c['ecName'], prefixIcon: Icons.person_outline),
-                AppTextField(
-                  label: 'Số điện thoại',
-                  controller: _c['ecPhone'],
-                  prefixIcon: Icons.phone_outlined,
-                  keyboardType: TextInputType.phone,
-                  validator: (v) => (v ?? '').trim().isEmpty ? null : Validators.phone(v),
-                ),
-                AppTextField(
-                  label: 'Quan hệ',
-                  controller: _c['ecRelation'],
-                  hint: 'VD: Vợ, Con, Bố',
-                  prefixIcon: Icons.people_outline,
-                ),
-              ],
-            ),
-            SectionCard(
-              title: 'Thông tin y tế',
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Nhóm máu'),
-                    DropdownButtonFormField<String?>(
-                      value: _bloodType,
-                      isExpanded: true,
-                      hint: const Text('Chưa rõ'),
-                      items: [
-                        const DropdownMenuItem<String?>(value: null, child: Text('Chưa rõ')),
-                        for (final b in _bloodTypes) DropdownMenuItem<String?>(value: b, child: Text(b)),
-                      ],
-                      onChanged: (v) => setState(() => _bloodType = v),
-                    ),
-                  ],
-                ),
-                AppTextField(
-                  label: 'Tiền sử dị ứng',
-                  controller: _c['allergy'],
-                  hint: 'VD: Penicillin, hải sản',
-                  helper: 'Bác sĩ sẽ thấy cảnh báo này khi khám',
-                ),
-                _multiline('Tiền sử bệnh', 'history', 'Bệnh mạn tính, phẫu thuật đã qua...'),
-                _multiline('Tiền sử gia đình', 'family', 'Bệnh di truyền, bệnh của người thân...'),
-              ],
-            ),
-          ],
+    final p = context.watch<AuthController>().profile;
+    if (p == null) return const SizedBox.shrink();
+    return PopScope(
+      // Đang sửa mà bấm quay lại: về dạng xem, không rời màn.
+      canPop: !_editing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _editing = false);
+      },
+      child: HeaderPage(
+        header: PageHeader(
+          title: _editing ? 'Sửa thông tin cá nhân' : 'Thông tin cá nhân',
+          back: true,
+          actions: [if (!_editing) HeaderButton(icon: Icons.edit_outlined, tooltip: 'Sửa', onTap: _startEdit)],
         ),
+        bottom: _editing ? AppButton(label: 'Lưu thay đổi', loading: _saving, onPressed: _save) : null,
+        body: _editing ? _form() : _view(p),
       ),
     );
   }
 
-  Widget _readOnly(String label, String value) {
-    return Row(
+  Widget _view(PatientProfile p) {
+    String or(String? v) => (v ?? '').trim().isEmpty ? 'Chưa có' : v!.trim();
+    final contact = [
+      or(p.emergencyContactName),
+      if ((p.emergencyContactRelation ?? '').trim().isNotEmpty) '(${p.emergencyContactRelation!.trim()})',
+    ].join(' ');
+    return PageList(
       children: [
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.textMuted))),
-        Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text)),
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          child: KeyValueList([
+            ('Họ và tên', p.fullName),
+            ('Mã bệnh nhân', p.code),
+            ('Ngày sinh', p.dateOfBirth == null ? 'Chưa có' : Fmt.date(p.dateOfBirth!)),
+            ('Giới tính', p.gender?.label ?? 'Chưa có'),
+            ('Số điện thoại', p.phone),
+            ('CCCD', or(p.identityNumber)),
+            ('Nghề nghiệp', or(p.occupation)),
+            ('Địa chỉ', or(p.address)),
+          ]),
+        ),
+        const SectionHeader('Liên hệ khẩn cấp', top: 18),
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          child: KeyValueList([('Người liên hệ', contact), ('Số điện thoại', or(p.emergencyContactPhone))]),
+        ),
       ],
     );
   }
 
-  Widget _multiline(String label, String key, String hint) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        FieldLabel(label),
-        TextFormField(
-          controller: _c[key],
-          minLines: 2,
-          maxLines: 5,
-          maxLength: key == 'history' ? 2000 : 1000,
-          decoration: InputDecoration(hintText: hint, counterText: ''),
-        ),
-      ],
+  Widget _form() {
+    return Form(
+      key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+        children: [
+          ErrorBanner(_error),
+          SectionCard(
+            title: 'Thông tin cơ bản',
+            children: [
+              AppTextField(
+                label: 'Họ và tên',
+                required: true,
+                controller: _c['fullName'],
+                prefixIcon: Icons.person_outline,
+                validator: Validators.fullName,
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const FieldLabel('Ngày sinh', required: true),
+                  TextFormField(
+                    controller: _dobText,
+                    readOnly: true,
+                    onTap: _pickDob,
+                    decoration: const InputDecoration(
+                      hintText: 'dd/mm/yyyy',
+                      prefixIcon: Icon(Icons.calendar_today_outlined, size: 19),
+                    ),
+                    validator: (_) => _dob == null ? 'Chọn ngày sinh' : null,
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const FieldLabel('Giới tính', required: true),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<Gender>(
+                      segments: [for (final g in Gender.values) ButtonSegment(value: g, label: Text(g.label))],
+                      selected: {if (_gender != null) _gender!},
+                      emptySelectionAllowed: true,
+                      showSelectedIcon: false,
+                      onSelectionChanged: (s) => setState(() => _gender = s.firstOrNull ?? _gender),
+                    ),
+                  ),
+                ],
+              ),
+              AppTextField(
+                label: 'Số CCCD',
+                required: true,
+                controller: _c['cccd'],
+                prefixIcon: Icons.badge_outlined,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 12,
+                validator: Validators.cccd,
+              ),
+              AppTextField(
+                label: 'Địa chỉ thường trú',
+                required: true,
+                controller: _c['address'],
+                prefixIcon: Icons.home_outlined,
+                validator: (v) => Validators.required(v, 'Nhập địa chỉ'),
+              ),
+              AppTextField(label: 'Nghề nghiệp', controller: _c['occupation'], prefixIcon: Icons.work_outline),
+            ],
+          ),
+          SectionCard(
+            title: 'Người liên hệ khẩn cấp',
+            children: [
+              AppTextField(label: 'Họ tên', controller: _c['ecName'], prefixIcon: Icons.person_outline),
+              AppTextField(
+                label: 'Số điện thoại',
+                controller: _c['ecPhone'],
+                prefixIcon: Icons.phone_outlined,
+                keyboardType: TextInputType.phone,
+                validator: (v) => (v ?? '').trim().isEmpty ? null : Validators.phone(v),
+              ),
+              AppTextField(
+                label: 'Quan hệ',
+                controller: _c['ecRelation'],
+                hint: 'Ví dụ: Vợ, Con, Bố',
+                prefixIcon: Icons.people_outline,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -10,6 +10,7 @@ import '../account/ui/account_tab.dart';
 import '../appointments/ui/appointments_tab.dart';
 import '../booking/ui/booking_flow_screen.dart';
 import '../home/ui/home_tab.dart';
+import '../notifications/data/notification_prefs.dart';
 import '../notifications/data/notification_repository.dart';
 import '../visits/ui/journey_tab.dart';
 import '../visits/ui/visit_detail_screen.dart';
@@ -91,6 +92,10 @@ class _MainShellState extends State<MainShell> {
     if (!mounted) return;
     // App đang ở nền: thông báo hệ thống (FCM) đã báo rồi — không để dải trong app chờ sẵn khi người dùng quay lại
     if (_push.available && WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    // Loại thông báo người dùng đã tắt trong Cài đặt thông báo: vẫn nằm trong danh sách, chỉ không hiện dải báo.
+    if (!context.read<NotificationPrefs>().allows(n.kind)) return;
+    // Được gọi vào khám: màn toàn màn hình "Đến lượt bạn" (JourneyTab) đã báo, dải báo chỉ chồng lên và lặp nội dung.
+    if (n.kind == NotificationKind.called) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearMaterialBanners();
     messenger.showMaterialBanner(
@@ -175,28 +180,22 @@ class _MainShellState extends State<MainShell> {
         if (!didPop) shell.go(ShellTab.home);
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppColors.page,
         body: IndexedStack(
           index: shell.tab.index,
           children: const [HomeTab(), AppointmentsTab(), JourneyTab(), AccountTab()],
         ),
-        bottomNavigationBar: _TabBar(
-          current: shell.tab,
-          liveVisit: shell.liveVisit,
-          unread: context.select<PatientHub, int>((h) => h.unreadCount),
-          onSelect: shell.go,
-        ),
+        bottomNavigationBar: _TabBar(current: shell.tab, liveVisit: shell.liveVisit, onSelect: shell.go),
       ),
     );
   }
 }
 
 class _TabBar extends StatelessWidget {
-  const _TabBar({required this.current, required this.liveVisit, required this.unread, required this.onSelect});
+  const _TabBar({required this.current, required this.liveVisit, required this.onSelect});
 
   final ShellTab current;
   final bool liveVisit;
-  final int unread;
   final ValueChanged<ShellTab> onSelect;
 
   static const _left = [
@@ -219,9 +218,10 @@ class _TabBar extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Badge(
-              isLabelVisible: (tab == ShellTab.journey && liveVisit) || (tab == ShellTab.account && unread > 0),
+              // Chỉ tab Hành trình có chấm (lượt khám đang diễn ra); số thông báo chưa đọc đã hiện trên chuông.
+              isLabelVisible: tab == ShellTab.journey && liveVisit,
               smallSize: 9,
-              backgroundColor: tab == ShellTab.journey ? AppColors.success : AppColors.danger,
+              backgroundColor: AppColors.success,
               child: Icon(on ? activeIcon : icon, size: 24, color: color),
             ),
             const SizedBox(height: 4),

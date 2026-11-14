@@ -115,9 +115,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   Widget build(BuildContext context) {
     final phone = context.select<AuthController, String>((a) => a.user?.phone ?? '');
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.page,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppColors.page,
         automaticallyImplyLeading: false,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

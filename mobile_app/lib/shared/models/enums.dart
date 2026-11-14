@@ -17,9 +17,9 @@ enum Session {
 
 /// Trạng thái lịch hẹn (PRD 5.1).
 enum AppointmentStatus {
-  booked('Booked', 'Đã đặt lịch', AppColors.primary),
+  booked('Booked', 'Đã đặt', AppColors.primary),
   checkedIn('CheckedIn', 'Đã check-in', AppColors.success),
-  cancelled('Cancelled', 'Đã hủy', AppColors.textMuted),
+  cancelled('Cancelled', 'Đã hủy', AppColors.danger),
   expired('Expired', 'Hết hạn', AppColors.warning);
 
   const AppointmentStatus(this.apiValue, this.label, this.color);

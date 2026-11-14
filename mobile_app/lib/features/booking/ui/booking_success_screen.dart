@@ -33,7 +33,7 @@ class BookingSuccessScreen extends StatelessWidget {
           if (!didPop) _goTab(context, ShellTab.appointments);
         },
         child: Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: AppColors.page,
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),

@@ -8,6 +8,7 @@ import 'core/platform/web_safe_area.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/ui/login_screen.dart';
+import 'features/auth/ui/splash_screen.dart';
 import 'features/shell/main_shell.dart';
 import 'features/profile/ui/profile_setup_screen.dart';
 
@@ -86,7 +87,7 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = context.select<AuthController, AuthStatus>((a) => a.status);
     return switch (status) {
-      AuthStatus.initializing => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      AuthStatus.initializing => const SplashScreen(),
       AuthStatus.unauthenticated => const LoginScreen(),
       AuthStatus.needsProfile => const ProfileSetupScreen(),
       AuthStatus.authenticated => const MainShell(),

@@ -54,7 +54,7 @@ class GuideScreen extends StatelessWidget {
     ),
     (
       'Muốn hủy lịch hẹn?',
-      'Vào tab Lịch hẹn, chọn lịch còn hiệu lực và bấm Hủy lịch. Chỉ hủy được trước khi check-in.',
+      'Vào tab Lịch hẹn, mở Chi tiết của lịch còn hiệu lực và bấm Hủy lịch hẹn. Chỉ hủy được trước khi check-in.',
     ),
     (
       'Quên mật khẩu?',
@@ -79,7 +79,7 @@ class GuideScreen extends StatelessWidget {
                       children: [
                         Column(
                           children: [
-                            IconTile(icon: _steps[i].$1, color: AppColors.primary, size: 38),
+                            IconTile(icon: _steps[i].$1, color: AppColors.primary, size: 40),
                             if (i < _steps.length - 1)
                               Expanded(
                                 child: Container(
