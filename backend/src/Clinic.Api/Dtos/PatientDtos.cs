@@ -11,7 +11,14 @@ public record PatientRecordDto(
     string? Occupation, string? BloodType,
     string? EmergencyContactName, string? EmergencyContactPhone, string? EmergencyContactRelation,
     string? AllergyNote, string? MedicalHistory, string? FamilyHistory,
-    DateTime CreatedAt, DateTime? UpdatedAt, int VisitCount, DateOnly? LastVisitDate);
+    DateTime CreatedAt, DateTime? UpdatedAt, int VisitCount, DateOnly? LastVisitDate,
+    BodyMeasurementDto? LatestBody = null);
+
+/// <summary>
+/// Chiều cao, cân nặng, BMI lấy từ sinh hiệu của lượt khám hoàn tất gần nhất có đo (do nhân viên y tế đo, không do bệnh nhân tự khai).
+/// Không lưu thành cột riêng trong hồ sơ vì các chỉ số này thay đổi theo thời gian.
+/// </summary>
+public record BodyMeasurementDto(decimal? HeightCm, decimal? WeightKg, decimal? Bmi, DateOnly MeasuredOn);
 
 /// <summary>Dòng kết quả tra cứu bệnh nhân.</summary>
 public record PatientSearchItemDto(

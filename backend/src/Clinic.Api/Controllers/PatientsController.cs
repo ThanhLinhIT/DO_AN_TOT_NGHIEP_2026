@@ -15,12 +15,21 @@ public class PatientsController(PatientRecordService records, ExamService exam) 
     [HttpGet]
     public Task<List<PatientSearchItemDto>> Search([FromQuery] string? q, [FromQuery] int take = 30) => records.Search(q, take);
 
+    /// <summary>Hồ sơ bệnh nhân. Chỉ số đo gần nhất (chiều cao, cân nặng, BMI) là sinh hiệu → chỉ bác sĩ thấy.</summary>
     [HttpGet("{id:int}")]
-    public Task<PatientRecordDto> Get(int id) => records.Get(id);
+    public async Task<PatientRecordDto> Get(int id)
+    {
+        var dto = await records.Get(id);
+        return User.IsInRole("Doctor") ? dto : dto with { LatestBody = null };
+    }
 
     /// <summary>Cập nhật hồ sơ tại quầy / trong lúc khám (hành chính, liên hệ khẩn cấp, dị ứng, tiền sử).</summary>
     [HttpPut("{id:int}")]
-    public Task<PatientRecordDto> Save(int id, SavePatientRequest req) => records.Save(id, req);
+    public async Task<PatientRecordDto> Save(int id, SavePatientRequest req)
+    {
+        var dto = await records.Save(id, req);
+        return User.IsInRole("Doctor") ? dto : dto with { LatestBody = null };
+    }
 
     /// <summary>Đặt lại mật khẩu tạm cho bệnh nhân quên mật khẩu (tiếp nhận / quản trị, sau khi đối chiếu giấy tờ).</summary>
     [HttpPost("{id:int}/reset-password")]
