@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/format.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../../../shared/widgets/field_label.dart';
@@ -10,6 +11,7 @@ import '../../../shared/widgets/section_card.dart';
 import '../../../shared/widgets/ui_kit.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../profile/models/patient_profile.dart';
+import '../../visits/models/prescription.dart';
 
 /// Dòng cảnh báo dị ứng; ghi chú đã mở đầu bằng "Dị ứng" thì không thêm tiền tố lần nữa.
 String allergyLine(String note) {
@@ -131,7 +133,21 @@ class _HealthProfileScreenState extends State<HealthProfileScreen> {
         const SectionHeader('Chỉ số cơ bản', top: 18),
         AppCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-          child: KeyValueList([('Nhóm máu', has(p.bloodType) ? p.bloodType! : 'Chưa rõ')]),
+          child: KeyValueList([
+            ('Nhóm máu', has(p.bloodType) ? p.bloodType! : 'Chưa rõ'),
+            ('Chiều cao', _num(p.latestBody?.heightCm, 'cm')),
+            ('Cân nặng', _num(p.latestBody?.weightKg, 'kg')),
+            ('BMI', _bmi(p.latestBody?.bmi)),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            p.latestBody == null
+                ? 'Chiều cao, cân nặng do nhân viên y tế đo khi bạn đi khám, sẽ hiện sau lượt khám đầu tiên.'
+                : 'Đo ngày ${Fmt.date(p.latestBody!.measuredOn)} tại lượt khám gần nhất.',
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          ),
         ),
         const SectionHeader('Tiền sử bệnh', top: 18),
         _TextCard(has(p.medicalHistory) ? p.medicalHistory!.trim() : null),
@@ -142,6 +158,15 @@ class _HealthProfileScreenState extends State<HealthProfileScreen> {
       ],
     );
   }
+
+  static String _num(double? v, String unit) {
+    if (v == null) return 'Chưa đo';
+    final text = v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+    return '${text.replaceAll('.', ',')} $unit';
+  }
+
+  static String _bmi(double? v) =>
+      v == null ? 'Chưa đo' : '${v.toStringAsFixed(1).replaceAll('.', ',')} · ${Rating.bmi(v).label}';
 
   Widget _form() {
     return ListView(

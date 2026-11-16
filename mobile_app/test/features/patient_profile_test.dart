@@ -35,4 +35,15 @@ void main() {
     expect(p.dateOfBirth, DateTime(1981, 3, 12));
     expect(p.gender, Gender.male);
   });
+
+  test('đọc chỉ số đo gần nhất; không gửi lên khi lưu hồ sơ', () {
+    final p = PatientProfile.fromJson(_json(extra: {
+      'latestBody': {'heightCm': 175, 'weightKg': 70.5, 'bmi': 23.0, 'measuredOn': '2026-11-13'},
+    }));
+    expect(p.latestBody!.heightCm, 175);
+    expect(p.latestBody!.weightKg, 70.5);
+    expect(p.latestBody!.measuredOn, DateTime(2026, 11, 13));
+    expect(p.toSaveJson().containsKey('latestBody'), isFalse);
+    expect(PatientProfile.fromJson(_json()).latestBody, isNull);
+  });
 }
