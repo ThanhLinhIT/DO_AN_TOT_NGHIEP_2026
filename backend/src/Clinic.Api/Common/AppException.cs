@@ -1,6 +1,6 @@
 namespace Clinic.Api.Common;
 
-/// <summary>Mã lỗi nghiệp vụ trả về cho client (docs/01-kien-truc-backend.md mục 7).</summary>
+/// <summary>Mã lỗi nghiệp vụ trả về cho client (docs/02-ky-thuat/dac-ta-api.md mục 3).</summary>
 public static class ErrorCode
 {
     public const string Validation = "VALIDATION";
