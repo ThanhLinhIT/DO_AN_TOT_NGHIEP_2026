@@ -11,7 +11,7 @@ namespace Clinic.Api.Controllers;
 [ApiController]
 [Route("api/booking")]
 [Authorize(Roles = "Patient")]
-public class BookingController(BookingService booking, MasterDataService master, CurrentUser me) : ControllerBase
+public class BookingController(BookingService booking, MasterDataService master, CurrentUser me, IClock clock) : ControllerBase
 {
     /// <summary>Chuyên khoa đang nhận khám.</summary>
     [HttpGet("specialties")]
@@ -20,7 +20,7 @@ public class BookingController(BookingService booking, MasterDataService master,
     /// <summary>Tình trạng còn nhận / đã đầy của từng buổi (mặc định 7 ngày từ hôm nay).</summary>
     [HttpGet("availability")]
     public Task<List<SlotDto>> Availability([FromQuery] int? specialtyId, [FromQuery] DateOnly? from, [FromQuery] int days = 7)
-        => booking.Availability(specialtyId, from ?? DateOnly.FromDateTime(DateTime.Now), days);
+        => booking.Availability(specialtyId, from ?? clock.Today, days);
 
     [HttpPost("appointments")]
     public Task<AppointmentDto> Book(BookRequest req) => booking.Book(me.RequirePatientId(), req);

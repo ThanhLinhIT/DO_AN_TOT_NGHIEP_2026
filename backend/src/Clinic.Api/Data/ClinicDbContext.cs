@@ -5,7 +5,7 @@ namespace Clinic.Api.Data;
 
 /// <summary>
 /// DbContext duy nhất của hệ thống. Toàn bộ quan hệ, index và ràng buộc khai báo ở đây
-/// để đọc một file là nắm được sơ đồ CSDL (xem docs/01-kien-truc-backend.md mục 3).
+/// để đọc một file là nắm được sơ đồ CSDL (xem docs/02-ky-thuat/thiet-ke-co-so-du-lieu.md).
 /// </summary>
 public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbContext(options)
 {

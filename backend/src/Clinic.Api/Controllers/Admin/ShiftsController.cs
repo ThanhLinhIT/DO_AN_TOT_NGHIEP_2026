@@ -1,3 +1,4 @@
+using Clinic.Api.Common;
 using Clinic.Api.Dtos;
 using Clinic.Api.Models;
 using Clinic.Api.Services.Admin;
@@ -10,13 +11,13 @@ namespace Clinic.Api.Controllers.Admin;
 [ApiController]
 [Route("api/admin/shifts")]
 [Authorize(Roles = "Admin")]
-public class ShiftsController(ShiftService svc) : ControllerBase
+public class ShiftsController(ShiftService svc, IClock clock) : ControllerBase
 {
     /// <summary>Lưới lịch trực trong khoảng ngày (mặc định 7 ngày từ hôm nay).</summary>
     [HttpGet]
     public Task<List<ShiftCellDto>> Grid([FromQuery] DateOnly? from, [FromQuery] DateOnly? to)
     {
-        var f = from ?? DateOnly.FromDateTime(DateTime.Now);
+        var f = from ?? clock.Today;
         return svc.Grid(f, to ?? f.AddDays(6));
     }
 

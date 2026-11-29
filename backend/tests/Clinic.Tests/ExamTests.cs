@@ -69,6 +69,27 @@ public class ExamTests
         Assert.Equal(ErrorCode.Validation, bad.Code);
     }
 
+    [Fact] // Hồ sơ sức khỏe: chiều cao/cân nặng/BMI lấy từ lượt khám hoàn tất gần nhất có đo; lượt chưa hoàn tất không tính
+    public async Task Latest_body_measurement_from_last_completed_visit()
+    {
+        var s = new Stack();
+        var (d, ids) = await ExaminingScenario(s, 1);
+        var patientId = s.Db.Visits.Single(v => v.Id == ids[0]).PatientId;
+        Assert.Null((await s.Records.Get(patientId)).LatestBody); // chưa khám xong lần nào
+
+        var req = Exam("Bình thường") with { WeightKg = 70, HeightCm = 175 };
+        await s.Exam.Save(d, ids[0], req);
+        Assert.Null((await s.Records.Get(patientId)).LatestBody); // đang khám, chưa hoàn tất
+        await s.Exam.Complete(d, ids[0], req);
+
+        var body = (await s.Records.Get(patientId)).LatestBody;
+        Assert.NotNull(body);
+        Assert.Equal(175m, body.HeightCm);
+        Assert.Equal(70m, body.WeightKg);
+        Assert.Equal(22.9m, body.Bmi);
+        Assert.Equal(Day, body.MeasuredOn);
+    }
+
     private static ExamRequest Exam(string? conclusion, DateOnly? recheck = null)
         => new("Đau bụng", "Viêm dạ dày", conclusion, "Ăn nhẹ", "Omeprazole 20mg x 14 ngày", recheck, null);
 

@@ -24,7 +24,14 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
         var visits = db.Visits.Where(v => v.PatientId == patientId && v.Status == VisitStatus.Done);
         var count = await visits.CountAsync();
         var last = await visits.OrderByDescending(v => v.Date).Select(v => (DateOnly?)v.Date).FirstOrDefaultAsync();
-        return ToRecord(p, count, last);
+        var body = await visits
+            .Where(v => v.Exam != null && (v.Exam.HeightCm != null || v.Exam.WeightKg != null))
+            .OrderByDescending(v => v.Date).ThenByDescending(v => v.Id)
+            .Select(v => new { v.Date, v.Exam!.HeightCm, v.Exam.WeightKg })
+            .FirstOrDefaultAsync();
+        var latest = body == null ? null
+            : new BodyMeasurementDto(body.HeightCm, body.WeightKg, VisitMapper.Bmi(body.WeightKg, body.HeightCm), body.Date);
+        return ToRecord(p, count, last) with { LatestBody = latest };
     }
 
     /// <summary>
