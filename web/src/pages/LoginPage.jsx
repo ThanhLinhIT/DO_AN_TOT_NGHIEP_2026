@@ -4,7 +4,7 @@ import { Alert, Button, Field, Input } from '../ui/kit.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { describeError } from '../lib/api.js';
 import { LogoMark } from '../layout/Shell.jsx';
-import { LoginArt } from './LoginArt.jsx';
+import loginHero from '../assets/login-hero.jpg';
 
 const LAST_PHONE = 'clinic_last_phone';
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || '1.0.0';
@@ -54,41 +54,35 @@ export default function LoginPage() {
       </header>
 
       <div className="flex flex-1">
-      <aside className="relative hidden w-[46%] max-w-[640px] flex-col justify-between overflow-hidden bg-primary-dark px-12 py-10 text-white lg:flex">
-        <svg aria-hidden="true" className="absolute inset-0 size-full text-white/[0.07]">
-          <defs>
-            <pattern id="login-dots" width="22" height="22" patternUnits="userSpaceOnUse">
-              <circle cx="2" cy="2" r="1.3" fill="currentColor" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#login-dots)" />
-        </svg>
-        <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute -right-16 -top-16 size-72 text-white/[0.05]">
-          <path d="M38 0h24v38h38v24H62v38H38V62H0V38h38z" fill="currentColor" />
-        </svg>
-
+      {/* Cột trái: ảnh thật quầy tiếp đón phủ lớp xanh thương hiệu (thay ảnh bằng cách ghi đè src/assets/login-hero.jpg) */}
+      <aside
+        className="relative hidden w-[46%] max-w-[640px] flex-col justify-between overflow-hidden bg-primary-dark px-12 py-10 text-white lg:flex"
+        style={{
+          backgroundImage: `linear-gradient(180deg, rgba(8,62,120,.90) 0%, rgba(9,74,140,.62) 30%, rgba(9,74,140,.22) 52%, rgba(8,62,120,.66) 74%, rgba(7,54,106,.95) 100%), url(${loginHero})`,
+          backgroundSize: 'cover',
+          backgroundPosition: '30% 50%',
+        }}
+      >
         <div className="relative">
-          <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/60">Phòng khám đa khoa</div>
-          <h2 className="mt-2 text-[26px] font-bold leading-tight">Hệ thống đặt lịch &<br />hàng đợi khám bệnh</h2>
-          <p className="mt-3 max-w-[420px] text-[14px] leading-relaxed text-white/75">
-            Tiếp nhận bệnh nhân, quản lý lịch hẹn và điều phối hàng đợi theo phòng khám, cận lâm sàng — cập nhật theo thời gian thực.
+          <div className="text-xs font-semibold uppercase tracking-[0.12em] text-white/75">Phòng khám đa khoa</div>
+          <h2 className="mt-2 text-[28px] font-bold leading-tight [text-shadow:0_1px_10px_rgba(5,36,74,.4)]">Hệ thống đặt lịch &<br />hàng đợi khám bệnh</h2>
+          <p className="mt-3 max-w-[420px] text-[14px] leading-relaxed text-white/90">
+            Tiếp nhận bệnh nhân, quản lý lịch hẹn và điều phối hàng đợi theo phòng khám, cận lâm sàng, cập nhật theo thời gian thực.
           </p>
         </div>
 
-        <LoginArt className="relative my-6 w-full max-w-[480px] text-white" />
-
         <div className="relative">
-          <ul className="grid gap-2 text-[13.5px] text-white/85">
+          <ul className="grid gap-2 text-[13.5px] text-white/90">
             {['Đặt lịch trực tuyến qua ứng dụng di động', 'Gọi số và theo dõi hàng đợi thời gian thực', 'Quản lý phòng khám, bác sĩ và ca làm việc'].map((t) => (
               <li key={t} className="flex items-center gap-2.5">
-                <span className="flex size-5 items-center justify-center rounded-full bg-white/15"><Icon name="check" size={12} /></span>{t}
+                <span className="flex size-5 items-center justify-center rounded-full bg-white/20"><Icon name="check" size={12} /></span>{t}
               </li>
             ))}
           </ul>
-          <div className="mt-6 flex items-center gap-3 border-t border-white/15 pt-4 text-xs text-white/60">
+          <div className="mt-6 flex items-center gap-3 border-t border-white/20 pt-4 text-xs text-white/70">
             <span className="font-mono text-white/85">v{APP_VERSION}</span>
             <span>·</span>
-            <span>Người sáng lập <span className="font-semibold text-white">THANHLINHIT</span></span>
+            <span>Hệ thống nội bộ dành cho nhân viên</span>
           </div>
         </div>
       </aside>
