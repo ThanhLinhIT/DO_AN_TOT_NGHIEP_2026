@@ -80,14 +80,14 @@ Video trình diễn trọn quy trình: đặt lịch trên ứng dụng, check-i
 ┌──────────────────────────────┐            ┌──────────────────────────────────┐
 │ Chọn chuyên khoa, ngày, buổi │            │ Quét mã QR tại quầy tiếp nhận    │
 │ Kiểm tra số lượt còn nhận    │  có mặt    │ Phân bác sĩ có ít người chờ nhất │
-│ Cấp số thứ tự, mã QR         │ ─────────▶ │ Xếp lượt: ưu tiên → giờ có mặt   │
+│ Cấp số thứ tự, mã QR         │ ─────────▶ │ Xếp lượt: ưu tiên → giờ hẹn      │
 │ Báo giờ nên có mặt           │            │ Gọi số, khám, cận lâm sàng       │
 └──────────────────────────────┘            └──────────────────────────────────┘
 ```
 
 **Giai đoạn 1 — Đặt lịch.** Bệnh nhân chọn chuyên khoa, ngày và buổi khám. Hệ thống kiểm tra buổi đó còn nhận hay đã đủ số lượt, sau đó cấp số thứ tự và mã QR. Giờ khám dự kiến được tính từ số thứ tự, số bác sĩ trực trong buổi và thời lượng khám trung bình; giờ nên có mặt sớm hơn giờ khám dự kiến một khoảng do quản trị viên cấu hình. Ở giai đoạn này bệnh nhân mới giữ chỗ trong buổi, chưa đứng trong hàng chờ của bác sĩ nào.
 
-**Giai đoạn 2 — Điều phối khám.** Khi bệnh nhân đến quầy và được quét mã QR, hệ thống phân bác sĩ đang có ít người chờ nhất trong chuyên khoa và đưa bệnh nhân vào hàng chờ của bác sĩ đó. Thứ tự khám xét lần lượt: đối tượng ưu tiên trước, sau đó theo thời điểm có mặt, cuối cùng theo số thứ tự. Lịch hẹn quá hạn mà bệnh nhân không đến sẽ tự hủy và không chiếm chỗ trong hàng chờ.
+**Giai đoạn 2 — Điều phối khám.** Khi bệnh nhân đến quầy và được quét mã QR, hệ thống phân bác sĩ đang có ít người chờ nhất trong chuyên khoa và đưa bệnh nhân vào hàng chờ của bác sĩ đó. Thứ tự khám: đối tượng ưu tiên lên trước; những người còn lại xếp theo giờ hẹn nếu đến đúng giờ, hoặc theo giờ check-in nếu đến muộn, nên người đến muộn không chen lên trước người đến đúng giờ. Lịch hẹn quá hạn mà bệnh nhân không đến sẽ tự hủy và không chiếm chỗ trong hàng chờ.
 
 Cách tách này giúp phân biệt người **đã đặt lịch** với người **thực sự có mặt**: người đến muộn hoặc không đến không làm tắc hàng chờ, còn bác sĩ luôn thấy đúng danh sách người đang ở phòng khám.
 
