@@ -10,6 +10,23 @@ enum Gender {
   static Gender? fromApi(String? value) => Gender.values.where((g) => g.apiValue == value).firstOrNull;
 }
 
+/// Chiều cao, cân nặng, BMI do nhân viên y tế đo ở lượt khám hoàn tất gần nhất — ánh xạ `BodyMeasurementDto`.
+class BodyMeasurement {
+  const BodyMeasurement({this.heightCm, this.weightKg, this.bmi, required this.measuredOn});
+
+  final double? heightCm;
+  final double? weightKg;
+  final double? bmi;
+  final DateTime measuredOn;
+
+  factory BodyMeasurement.fromJson(Map<String, dynamic> json) => BodyMeasurement(
+    heightCm: (json['heightCm'] as num?)?.toDouble(),
+    weightKg: (json['weightKg'] as num?)?.toDouble(),
+    bmi: (json['bmi'] as num?)?.toDouble(),
+    measuredOn: DateTime.parse(json['measuredOn'] as String),
+  );
+}
+
 /// Hồ sơ bệnh nhân — ánh xạ `PatientRecordDto` (đọc) và `SavePatientRequest` (ghi).
 /// Giữ đủ mọi trường ghi được vì API PUT ghi đè toàn bộ hồ sơ: trường nào không gửi sẽ bị xóa.
 class PatientProfile {
@@ -29,6 +46,7 @@ class PatientProfile {
     this.allergyNote,
     this.medicalHistory,
     this.familyHistory,
+    this.latestBody,
   });
 
   final String code;
@@ -46,6 +64,9 @@ class PatientProfile {
   final String? allergyNote;
   final String? medicalHistory;
   final String? familyHistory;
+
+  /// Chỉ đọc: chiều cao, cân nặng, BMI đo ở lượt khám hoàn tất gần nhất (không gửi lên khi lưu hồ sơ).
+  final BodyMeasurement? latestBody;
 
   /// Đủ thông tin bắt buộc để vào giao diện chính (họ tên, ngày sinh, giới tính, CCCD, địa chỉ).
   bool get isComplete =>
@@ -71,6 +92,7 @@ class PatientProfile {
     allergyNote: json['allergyNote'] as String?,
     medicalHistory: json['medicalHistory'] as String?,
     familyHistory: json['familyHistory'] as String?,
+    latestBody: json['latestBody'] == null ? null : BodyMeasurement.fromJson(json['latestBody'] as Map<String, dynamic>),
   );
 
   /// Body cho `PUT /api/patient/profile`.
@@ -114,6 +136,7 @@ class PatientProfile {
     allergyNote: allergyNote,
     medicalHistory: medicalHistory,
     familyHistory: familyHistory,
+    latestBody: latestBody,
   );
 
   /// Bản sao đầy đủ — dùng ở màn sửa hồ sơ (mọi trường ghi được).
@@ -147,6 +170,7 @@ class PatientProfile {
     allergyNote: allergyNote,
     medicalHistory: medicalHistory,
     familyHistory: familyHistory,
+    latestBody: latestBody,
   );
 
   static String _formatDate(DateTime d) =>

@@ -9,6 +9,8 @@ import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../../../shared/widgets/loading_button.dart';
 import '../state/auth_controller.dart';
+import '../../home/ui/support_contacts.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 import 'widgets/auth_title.dart';
 import 'widgets/login_header.dart';
@@ -60,9 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _forgotPassword() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Vui lòng liên hệ quầy tiếp đón để được cấp lại mật khẩu.')));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()));
   }
 
   void _openRegister() {
@@ -78,15 +78,15 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const LoginHeader(),
-            // Tấm trắng bo góc phủ lên phần đầu xanh
+            // Tấm trắng bo góc phủ lên phần đầu ảnh
             Transform.translate(
-              offset: const Offset(0, -20),
+              offset: const Offset(0, -22),
               child: Container(
                 decoration: const BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
                 ),
-                padding: EdgeInsets.fromLTRB(20, 24, 20, 4 + MediaQuery.paddingOf(context).bottom),
+                padding: EdgeInsets.fromLTRB(20, 20, 20, 4 + MediaQuery.paddingOf(context).bottom),
                 child: _form(),
               ),
             ),
@@ -105,12 +105,12 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const AuthTitle(title: 'Đăng nhập', subtitle: 'Sử dụng tài khoản đã đăng ký để tiếp tục'),
-            const SizedBox(height: 28),
+            const SizedBox(height: 18),
             ErrorBanner(_error),
             AppTextField(
-              label: 'Tài khoản đăng nhập',
+              label: 'Số điện thoại',
               controller: _phone,
-              hint: 'Nhập số điện thoại',
+              hint: 'Ví dụ: 0912345678',
               prefixIcon: Icons.phone_outlined,
               keyboardType: TextInputType.phone,
               autofillHints: const [AutofillHints.telephoneNumber],
@@ -134,25 +134,37 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 8),
             LoadingButton(label: 'Đăng nhập', loading: _loading, onPressed: _submit),
-            const SizedBox(height: 28),
+            const SizedBox(height: 16),
             const Text(
               'Chưa có tài khoản?',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14.5, color: AppColors.text),
+              style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             OutlinedButton(onPressed: _loading ? null : _openRegister, child: const Text('Đăng ký')),
-            const SizedBox(height: 28),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton.icon(
+                onPressed: () => SupportContacts.callHotline(context),
+                icon: const Icon(Icons.call_outlined, size: 16, color: AppColors.textSecondary),
+                label: const Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: 'Cần hỗ trợ? ', style: TextStyle(color: AppColors.textSecondary)),
+                      TextSpan(
+                        text: 'Gọi ${SupportContacts.hotlineText}',
+                        style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  style: TextStyle(fontSize: 13),
+                ),
+              ),
+            ),
             const Text(
-              'Phiên bản ${AppConfig.appVersion} · Người sáng lập ${AppConfig.founder}',
+              'Phiên bản ${AppConfig.appVersion} · © 2026 ${AppConfig.appShortName}',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              '© 2026 ${AppConfig.founder} · ${AppConfig.appShortName}',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
             ),
           ],
         ),

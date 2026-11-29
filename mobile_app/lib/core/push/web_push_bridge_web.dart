@@ -12,7 +12,10 @@ class WebPushBridge {
   static Map<String, String>? takeLaunchTap() {
     final q = Uri.base.queryParameters;
     if (q['push'] != '1') return null;
-    final data = {for (final k in _dataKeys) if (q[k] != null) k: q[k]!};
+    final data = {
+      for (final k in _dataKeys)
+        if (q[k] != null) k: q[k]!,
+    };
     final clean = Uri.base.replace(queryParameters: const {}).toString().replaceFirst('?', '');
     web.window.history.replaceState(null, '', clean);
     return data;
@@ -32,7 +35,10 @@ class WebPushBridge {
         if (msg is! Map || msg['type'] != 'clinic-push-tap') return;
         final data = msg['data'];
         if (data is! Map) return;
-        c.add({for (final k in _dataKeys) if (data[k] != null) k: '${data[k]}'});
+        c.add({
+          for (final k in _dataKeys)
+            if (data[k] != null) k: '${data[k]}',
+        });
       }).toJS,
     );
     return c.stream;

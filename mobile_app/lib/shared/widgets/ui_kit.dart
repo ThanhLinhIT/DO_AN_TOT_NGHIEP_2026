@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_colors.dart';
 
-// Bộ thành phần giao diện của app bệnh nhân (bám mẫu QLPhongKham/App Bệnh nhân v2.html):
-// header sáng cùng màu nền, thẻ trắng bo 16 không viền, nút bo tròn, nhãn trạng thái bo tròn có chấm.
+// Bộ thành phần giao diện của app bệnh nhân (bám mẫu QLPhongKham/App Bệnh nhân v6 - Toàn bộ.html):
+// nền trang trắng, header sáng, thẻ trắng bo 16 có viền + bóng nhẹ, nút bo tròn, nhãn trạng thái bo tròn có chấm.
 
 /* ------------------------------------------------------------------ Header */
 
@@ -35,7 +35,7 @@ class PageHeader extends StatelessWidget {
       value: SystemUiOverlayStyle.dark,
       child: Container(
         width: double.infinity,
-        color: AppColors.background,
+        color: AppColors.page,
         padding: EdgeInsets.fromLTRB(back ? 12 : 18, top + 8, 14, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,7 +137,7 @@ class HeaderButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final btn = Material(
       color: Colors.white,
-      shape: const CircleBorder(),
+      shape: const CircleBorder(side: BorderSide(color: AppColors.cardBorder)),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -170,7 +170,7 @@ class HeaderPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.page,
       body: Column(
         children: [
           header,
@@ -275,7 +275,8 @@ class AppButton extends StatelessWidget {
 
 /* ------------------------------------------------------------------ Thẻ, nhãn */
 
-/// Thẻ trắng bo 16, không viền. [borderColor] để nhấn trạng thái (cảnh báo, đang chọn...).
+/// Thẻ trắng bo 16, viền mảnh + bóng nhẹ để tách khỏi nền trang trắng. Thẻ có [color] riêng thì không viền, không bóng.
+/// [borderColor] để nhấn trạng thái (cảnh báo, đang chọn...).
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -293,28 +294,29 @@ class AppCard extends StatelessWidget {
   final Color? color;
   final Color? borderColor;
 
-  /// Thẻ trong danh sách dài (Lịch hẹn, Lịch sử): viền đậm + bóng nhẹ để tách khỏi nền xám.
+  /// Giữ để tương thích: mọi thẻ trắng giờ đều có viền + bóng nên tham số này không còn tác dụng.
   final bool outlined;
 
   @override
   Widget build(BuildContext context) {
+    final plain = color == null || color == Colors.white;
     final side =
-        outlined
-            ? BorderSide(color: borderColor ?? AppColors.borderStrong, width: 1.5)
-            : borderColor == null
-            ? BorderSide.none
-            : BorderSide(color: borderColor!, width: 1.2);
+        borderColor != null
+            ? BorderSide(color: borderColor!, width: 1.2)
+            : plain
+            ? const BorderSide(color: AppColors.cardBorder)
+            : BorderSide.none;
     final card = Material(
       color: color ?? Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: side),
       clipBehavior: Clip.antiAlias,
       child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
     );
-    if (!outlined) return card;
+    if (!plain) return card;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Color(0x0F0F1E33), blurRadius: 6, offset: Offset(0, 2))],
+        boxShadow: const [BoxShadow(color: Color(0x0D102A54), blurRadius: 5, offset: Offset(0, 1.5))],
       ),
       child: card,
     );
@@ -577,6 +579,8 @@ class MessageView extends StatelessWidget {
     this.actionLabel,
     this.actionIcon,
     this.onAction,
+    this.secondaryLabel,
+    this.onSecondary,
     this.tone = AppColors.primary,
   });
 
@@ -586,6 +590,8 @@ class MessageView extends StatelessWidget {
   final String? actionLabel;
   final IconData? actionIcon;
   final VoidCallback? onAction;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
   final Color tone;
 
   @override
@@ -617,7 +623,14 @@ class MessageView extends StatelessWidget {
           ],
           if (actionLabel != null) ...[
             const SizedBox(height: 22),
-            AppButton(label: actionLabel!, icon: actionIcon, onPressed: onAction),
+            AppButton(label: actionLabel!, icon: actionIcon, onPressed: onAction, expand: false),
+            if (secondaryLabel != null) ...[
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: onSecondary,
+                child: Text(secondaryLabel!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              ),
+            ],
           ],
         ],
       ),
@@ -641,10 +654,7 @@ class AsyncBody<T> extends StatelessWidget {
     if (d != null) {
       if (error == null) return builder(d);
       return Column(
-        children: [
-          _StaleBanner(message: errorText(error!), onRetry: onRetry),
-          Expanded(child: builder(d)),
-        ],
+        children: [_StaleBanner(message: errorText(error!), onRetry: onRetry), Expanded(child: builder(d))],
       );
     }
     if (error != null) {
@@ -652,8 +662,8 @@ class AsyncBody<T> extends StatelessWidget {
         children: [
           const SizedBox(height: 30),
           MessageView(
-            icon: Icons.cloud_off_outlined,
-            tone: AppColors.danger,
+            icon: Icons.wifi_off_rounded,
+            tone: AppColors.textSecondary,
             title: 'Không tải được dữ liệu',
             message: errorText(error!),
             actionLabel: 'Thử lại',
@@ -840,5 +850,155 @@ class SpecialtyIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = SpecialtyStyle.of(name);
     return IconTile(icon: s.icon, color: s.color, size: size);
+  }
+}
+
+/* ------------------------------------------------------------------ Thành phần dùng chung khác */
+
+/// Một bước có số thứ tự trong vòng tròn xanh nhạt: tiêu đề đậm + mô tả.
+class NumberedStep extends StatelessWidget {
+  const NumberedStep({super.key, required this.index, required this.title, required this.text});
+
+  final int index;
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: AppColors.primaryTint, shape: BoxShape.circle),
+            child: Text(
+              '$index',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primary),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text)),
+                const SizedBox(height: 2),
+                Text(text, style: const TextStyle(fontSize: 13, height: 1.45, color: AppColors.textSecondary)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Một dòng trong [MenuCard].
+class MenuItem {
+  const MenuItem({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.trailingWidget,
+    this.onTap,
+    this.color = AppColors.primary,
+    this.chevron = true,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final String? trailing;
+  final Widget? trailingWidget;
+  final VoidCallback? onTap;
+  final Color color;
+  final bool chevron;
+}
+
+/// Nhóm dòng điều hướng trong một thẻ: icon, tiêu đề, mô tả (tùy chọn), phần đuôi (tùy chọn) và mũi tên.
+class MenuCard extends StatelessWidget {
+  const MenuCard(this.items, {super.key});
+
+  final List<MenuItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 14, endIndent: 14, color: AppColors.border),
+            _row(items[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(MenuItem it) {
+    return InkWell(
+      onTap: it.onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            IconTile(icon: it.icon, color: it.color, size: 38),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    it.title,
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
+                  ),
+                  if (it.subtitle != null)
+                    Text(
+                      it.subtitle!,
+                      style: const TextStyle(fontSize: 12.5, height: 1.4, color: AppColors.textSecondary),
+                    ),
+                ],
+              ),
+            ),
+            if (it.trailing != null) ...[
+              const SizedBox(width: 8),
+              Text(it.trailing!, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+            ],
+            if (it.trailingWidget != null) ...[const SizedBox(width: 8), it.trailingWidget!],
+            if (it.chevron) const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 22),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Nhãn nhóm chữ in hoa nhỏ (HÔM NAY, HỒ SƠ, THÁNG 11, 2026...).
+class GroupLabel extends StatelessWidget {
+  const GroupLabel(this.text, {super.key, this.top = 16});
+
+  final String text;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(2, top, 2, 8),
+      child: Text(
+        text.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    );
   }
 }

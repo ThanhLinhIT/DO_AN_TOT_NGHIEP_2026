@@ -6,6 +6,7 @@ import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../../../shared/widgets/loading_button.dart';
+import '../../../shared/widgets/ui_kit.dart';
 import '../state/auth_controller.dart';
 import 'widgets/auth_title.dart';
 import 'widgets/password_rules.dart';
@@ -54,57 +55,58 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
-      body: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-          children: [
-            const AuthTitle(
-              title: 'Đăng ký tài khoản',
-              subtitle: 'Bắt đầu trải nghiệm khám chữa bệnh thuận tiện bằng cách đăng ký tài khoản.',
-            ),
-            const SizedBox(height: 28),
-            ErrorBanner(_error),
-            AppTextField(
-              label: 'Số điện thoại',
-              controller: _phone,
-              hint: 'Số điện thoại liên hệ',
-              prefixIcon: Icons.phone_outlined,
-              keyboardType: TextInputType.phone,
-              validator: Validators.phone,
-            ),
-            const SizedBox(height: 18),
-            AppTextField(
-              label: 'Mật khẩu',
-              controller: _password,
-              hint: 'Nhập mật khẩu',
-              prefixIcon: Icons.lock_outline,
-              password: true,
-              validator: Validators.newPassword,
-            ),
-            PasswordRules(controller: _password),
-            const SizedBox(height: 18),
-            AppTextField(
-              label: 'Nhập lại mật khẩu',
-              controller: _confirm,
-              hint: 'Nhập lại mật khẩu',
-              prefixIcon: Icons.lock_outline,
-              password: true,
-              textInputAction: TextInputAction.done,
-              validator: (v) => Validators.confirmPassword(v, _password.text),
-              onFieldSubmitted: (_) => _submit(),
-            ),
-          ],
-        ),
-      ),
+      body: Column(children: [const PageHeader(back: true), Expanded(child: _form())]),
       // Nút cố định ở đáy màn như mẫu thiết kế; đẩy lên khi bàn phím mở.
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
-          child: LoadingButton(label: 'Tạo tài khoản', loading: _loading, onPressed: _submit),
-        ),
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: BottomBar(child: LoadingButton(label: 'Tạo tài khoản', loading: _loading, onPressed: _submit)),
+      ),
+    );
+  }
+
+  Widget _form() {
+    return Form(
+      key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        children: [
+          const AuthTitle(
+            title: 'Đăng ký tài khoản',
+            subtitle: 'Bắt đầu trải nghiệm khám chữa bệnh thuận tiện bằng cách đăng ký tài khoản.',
+          ),
+          const SizedBox(height: 18),
+          ErrorBanner(_error),
+          AppTextField(
+            label: 'Số điện thoại',
+            controller: _phone,
+            hint: 'Số điện thoại liên hệ',
+            prefixIcon: Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+            validator: Validators.phone,
+          ),
+          const SizedBox(height: 18),
+          AppTextField(
+            label: 'Mật khẩu',
+            controller: _password,
+            hint: 'Nhập mật khẩu',
+            prefixIcon: Icons.lock_outline,
+            password: true,
+            validator: Validators.newPassword,
+          ),
+          PasswordRules(controller: _password),
+          const SizedBox(height: 18),
+          AppTextField(
+            label: 'Nhập lại mật khẩu',
+            controller: _confirm,
+            hint: 'Nhập lại mật khẩu',
+            prefixIcon: Icons.lock_outline,
+            password: true,
+            textInputAction: TextInputAction.done,
+            validator: (v) => Validators.confirmPassword(v, _password.text),
+            onFieldSubmitted: (_) => _submit(),
+          ),
+        ],
       ),
     );
   }

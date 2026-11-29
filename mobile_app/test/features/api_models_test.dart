@@ -72,7 +72,9 @@ void main() {
     expect(v.nowServingNumber, 9);
     expect(v.doctorDisplay, 'ThS.BS Nguyễn Văn An');
     expect(v.clsOrders.single.place, 'P.105');
-    expect(Fmt.queueNo(v.queueNumber), '012');
+    expect(Fmt.queueNo(v.queueNumber), '12');
+    expect(Fmt.queueNo(7), '07');
+    expect(Fmt.queueNo(502), '502');
   });
 
   test('AppNotification: loại không biết vẫn đọc được, đánh dấu đã đọc giữ nguyên nội dung', () {

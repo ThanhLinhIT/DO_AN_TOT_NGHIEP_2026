@@ -47,8 +47,8 @@ class Fmt {
   /// yyyy-MM-dd cho tham số query của API.
   static String apiDate(DateTime d) => '${d.year}-${_pad(d.month)}-${_pad(d.day)}';
 
-  /// Số thứ tự hiển thị 3 chữ số: 7 → 007.
-  static String queueNo(int n) => n.toString().padLeft(3, '0');
+  /// Số thứ tự tối thiểu 2 chữ số, thống nhất với web và thông báo của máy chủ: 7 → 07, 120 → 120, 502 → 502.
+  static String queueNo(int n) => n.toString().padLeft(2, '0');
 
   static String fileSize(int bytes) {
     if (bytes < 1024) return '$bytes B';

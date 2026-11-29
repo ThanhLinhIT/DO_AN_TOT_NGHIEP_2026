@@ -25,10 +25,13 @@ enum AuthStatus {
 /// Trạng thái đăng nhập của cả app. Màn hình gọi các hàm bên dưới;
 /// lỗi API được ném lại dạng [ApiException] để màn hình tự hiển thị.
 class AuthController extends ChangeNotifier {
-  AuthController({required AuthRepository authRepository, required ProfileRepository profileRepository, PushService? push})
-    : _auth = authRepository,
-      _profiles = profileRepository,
-      _push = push;
+  AuthController({
+    required AuthRepository authRepository,
+    required ProfileRepository profileRepository,
+    PushService? push,
+  }) : _auth = authRepository,
+       _profiles = profileRepository,
+       _push = push;
 
   final AuthRepository _auth;
 

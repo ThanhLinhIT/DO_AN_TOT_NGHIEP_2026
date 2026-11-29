@@ -13,7 +13,8 @@ import '../../shell/main_shell.dart';
 import '../../visits/ui/visit_detail_screen.dart';
 import 'appointment_qr_screen.dart';
 
-/// Tab Lịch hẹn (BN-04): lịch sắp tới (còn hiệu lực) và lịch đã qua; xem QR, hủy lịch, xem kết quả.
+/// Tab Lịch hẹn (BN-04): lịch sắp tới (còn hiệu lực), đã qua, đã hủy. Thẻ chỉ có một nút chính;
+/// mã QR và hủy lịch nằm trong màn Chi tiết lịch hẹn.
 class AppointmentsTab extends StatefulWidget {
   const AppointmentsTab({super.key});
 
@@ -28,10 +29,30 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
   Object? _error;
   _Group _tab = _Group.upcoming;
 
+  late final ShellController _shell;
+  ShellTab? _lastTab;
+
   @override
   void initState() {
     super.initState();
+    _shell = context.read<ShellController>()..addListener(_onShell);
+    _lastTab = _shell.tab;
     _load();
+  }
+
+  @override
+  void dispose() {
+    _shell.removeListener(_onShell);
+    super.dispose();
+  }
+
+  /// Mỗi lần chuyển sang tab này thì tải lại: lịch có thể vừa được đặt / hủy ở màn khác
+  /// (nút Đặt khám, Trang chủ) mà máy chủ không báo qua SignalR.
+  void _onShell() {
+    final tab = _shell.tab;
+    if (tab == _lastTab) return;
+    _lastTab = tab;
+    if (tab == ShellTab.appointments) _load();
   }
 
   @override
@@ -55,60 +76,6 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
     if (mounted) _load();
   }
 
-  Future<void> _cancel(Appointment a) async {
-    final ok = await showConfirmSheet(
-      context,
-      title: 'Hủy lịch hẹn?',
-      confirmLabel: 'Xác nhận hủy',
-      cancelLabel: 'Giữ lịch hẹn',
-      danger: true,
-      content: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                SpecialtyIcon(a.specialtyName, size: 38),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        a.specialtyName,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text),
-                      ),
-                      Text(
-                        '${Fmt.fullDate(a.date)} · ${a.session.label.toLowerCase()}',
-                        style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          const NoteBox('Mã QR sẽ mất hiệu lực. Chỗ của bạn được trả lại cho buổi khám này.'),
-        ],
-      ),
-    );
-    if (!ok || !mounted) return;
-    try {
-      await context.read<BookingRepository>().cancel(a.id);
-      if (!mounted) return;
-      showToast(context, 'Đã hủy lịch hẹn', tone: NoteTone.warning);
-      _load();
-    } catch (e) {
-      if (mounted) showApiError(context, e);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final items = _items ?? const <Appointment>[];
@@ -123,18 +90,7 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
     final shown = groups[_tab]!;
 
     return HeaderPage(
-      header: PageHeader(
-        title: 'Lịch hẹn',
-        subtitle: 'Quản lý các lượt khám của bạn',
-        big: true,
-        actions: [
-          HeaderButton(
-            icon: Icons.add_rounded,
-            tooltip: 'Đặt lịch khám',
-            onTap: () => _push(const BookingFlowScreen()),
-          ),
-        ],
-      ),
+      header: PageHeader(title: 'Lịch hẹn', subtitle: 'Quản lý các lượt khám của bạn', big: true),
       onRefresh: _load,
       body: AsyncBody<List<Appointment>>(
         data: _items,
@@ -159,31 +115,17 @@ class _AppointmentsTabState extends State<AppointmentsTab> with HubRefresh {
                     _Group.upcoming => MessageView(
                       icon: Icons.event_available_outlined,
                       title: 'Chưa có lịch hẹn sắp tới',
-                      message:
-                          'Đặt lịch để chọn chuyên khoa, ngày và buổi khám phù hợp. Bạn nhận mã QR ngay sau khi đặt.',
+                      message: 'Đặt lịch để nhận số thứ tự và giờ có mặt trước khi đến phòng khám.',
                       actionLabel: 'Đặt lịch khám',
                       actionIcon: Icons.add_rounded,
                       onAction: () => _push(const BookingFlowScreen()),
                     ),
                   },
                 for (final (i, a) in shown.indexed) ...[
-                  if (i == 0 || _group(shown[i - 1]) != _group(a))
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(2, i == 0 ? 0 : 8, 2, 8),
-                      child: Text(
-                        _group(a),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.3,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
+                  if (i == 0 || _group(shown[i - 1]) != _group(a)) GroupLabel(_group(a), top: i == 0 ? 0 : 8),
                   AppointmentCard(
                     appt: a,
                     onQr: () => _push(AppointmentQrScreen(appointment: a)),
-                    onCancel: () => _cancel(a),
                     onTrack: () => MainShell.goTo(context, ShellTab.journey),
                     onResult: a.visitId == null ? null : () => _push(VisitDetailScreen(visitId: a.visitId!)),
                     onRebook: () => _push(BookingFlowScreen(presetSpecialtyName: a.specialtyName)),
@@ -237,14 +179,14 @@ class _Segmented extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: on ? AppColors.text : AppColors.textSecondary,
+                    color: on ? AppColors.primary : AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
-                    color: on ? AppColors.primaryTint : const Color(0xFFD8DFE4),
+                    color: on ? AppColors.primaryTint : const Color(0xFFE1E6EE),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -265,7 +207,7 @@ class _Segmented extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: const Color(0xFFE4E9F0), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [seg('Sắp tới', _Group.upcoming), seg('Đã qua', _Group.past), seg('Đã hủy', _Group.cancelled)],
       ),
@@ -275,19 +217,10 @@ class _Segmented extends StatelessWidget {
 
 /// Thẻ lịch hẹn: chuyên khoa + ngày/buổi + trạng thái, ô số liệu (số, giờ dự kiến, bác sĩ), nút thao tác.
 class AppointmentCard extends StatelessWidget {
-  const AppointmentCard({
-    super.key,
-    required this.appt,
-    this.onQr,
-    this.onCancel,
-    this.onTrack,
-    this.onResult,
-    this.onRebook,
-  });
+  const AppointmentCard({super.key, required this.appt, this.onQr, this.onTrack, this.onResult, this.onRebook});
 
   final Appointment appt;
   final VoidCallback? onQr;
-  final VoidCallback? onCancel;
   final VoidCallback? onTrack;
   final VoidCallback? onResult;
   final VoidCallback? onRebook;
@@ -313,7 +246,6 @@ class AppointmentCard extends StatelessWidget {
     ];
 
     return AppCard(
-      outlined: true,
       onTap: a.isUpcoming ? onQr : (visitDone ? onResult : null),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -381,24 +313,22 @@ class AppointmentCard extends StatelessWidget {
       case AppointmentStatus.booked:
         return [
           const SizedBox(height: 12),
+          // Một nút chính; xem phiếu và hủy lịch nằm trong màn chi tiết.
           Row(
             children: [
               Expanded(
-                child: AppButton(
-                  label: 'Mã QR',
-                  icon: Icons.qr_code_2_rounded,
-                  variant: BtnVariant.light,
-                  small: true,
-                  onPressed: onQr,
-                ),
+                child: AppButton(label: 'Mã QR check-in', icon: Icons.qr_code_2_rounded, small: true, onPressed: onQr),
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: AppButton(
-                  label: 'Hủy lịch',
-                  variant: BtnVariant.dangerOutline,
-                  small: true,
-                  onPressed: onCancel,
+              const SizedBox(width: 4),
+              TextButton(
+                onPressed: onQr,
+                style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 10, right: 2)),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Chi tiết', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    Icon(Icons.chevron_right_rounded, size: 19),
+                  ],
                 ),
               ),
             ],
@@ -411,7 +341,7 @@ class AppointmentCard extends StatelessWidget {
             AppButton(
               label: 'Xem kết quả khám',
               icon: Icons.description_outlined,
-              variant: BtnVariant.light,
+              variant: BtnVariant.outline,
               small: true,
               onPressed: onResult,
             ),
@@ -425,26 +355,17 @@ class AppointmentCard extends StatelessWidget {
       case AppointmentStatus.expired:
         return [
           const SizedBox(height: 12),
-          const NoteBox('Bạn không check-in trong buổi đã đăng ký nên lịch hẹn hết hiệu lực.'),
-          const SizedBox(height: 10),
-          AppButton(
-            label: 'Đặt lại lịch',
-            icon: Icons.refresh_rounded,
-            variant: BtnVariant.outline,
-            small: true,
-            onPressed: onRebook,
+          const Text(
+            'Bạn không check-in trong buổi đã đăng ký nên lịch hẹn hết hiệu lực.',
+            style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.textSecondary),
           ),
+          const SizedBox(height: 10),
+          AppButton(label: 'Đặt lại lịch', variant: BtnVariant.outline, small: true, onPressed: onRebook),
         ];
       case AppointmentStatus.cancelled:
         return [
           const SizedBox(height: 12),
-          AppButton(
-            label: 'Đặt lại lịch',
-            icon: Icons.refresh_rounded,
-            variant: BtnVariant.outline,
-            small: true,
-            onPressed: onRebook,
-          ),
+          AppButton(label: 'Đặt lại lịch', variant: BtnVariant.outline, small: true, onPressed: onRebook),
         ];
     }
   }

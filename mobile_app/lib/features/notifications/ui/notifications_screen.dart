@@ -48,11 +48,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> with HubRefre
 
   void _syncBadge() => context.read<PatientHub>().setUnread(_items!.where((n) => !n.isRead).length);
 
-  Future<void> _open(AppNotification n) async {
-    if (!n.isRead) {
-      setState(() => _items = [for (final x in _items!) x.id == n.id ? x.markedRead() : x]);
+  /// Gộp các tin lặp liền nhau (cùng loại, cùng lượt khám, cùng ngày — vd bị gọi nhiều lần) thành một dòng.
+  static List<List<AppNotification>> _collapse(List<AppNotification> items) {
+    final groups = <List<AppNotification>>[];
+    for (final n in items) {
+      final last = groups.isEmpty ? null : groups.last.first;
+      if (last != null &&
+          n.visitId != null &&
+          last.visitId == n.visitId &&
+          last.kind == n.kind &&
+          Fmt.sameDay(last.createdAt, n.createdAt)) {
+        groups.last.add(n);
+      } else {
+        groups.add([n]);
+      }
+    }
+    return groups;
+  }
+
+  Future<void> _open(List<AppNotification> group) async {
+    final n = group.first;
+    final unreadIds = {
+      for (final x in group)
+        if (!x.isRead) x.id,
+    };
+    if (unreadIds.isNotEmpty) {
+      setState(() => _items = [for (final x in _items!) unreadIds.contains(x.id) ? x.markedRead() : x]);
       _syncBadge();
-      context.read<NotificationRepository>().markRead(n.id).catchError((Object e) => debugPrint('[noti] $e'));
+      final repo = context.read<NotificationRepository>();
+      for (final id in unreadIds) {
+        repo.markRead(id).catchError((Object e) => debugPrint('[noti] $e'));
+      }
     }
     if (n.visitId == null) return;
     final nav = Navigator.of(context);
@@ -93,7 +119,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with HubRefre
         error: _error,
         onRetry: _load,
         builder: (items) {
-          final shown = _unreadOnly ? items.where((n) => !n.isRead).toList() : items;
+          final shown = _collapse(_unreadOnly ? items.where((n) => !n.isRead).toList() : items);
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
             children: [
@@ -110,22 +136,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> with HubRefre
                           : 'Bạn sẽ nhận thông báo khi sắp đến lượt, được gọi vào phòng, có chỉ định cận lâm sàng '
                               'hoặc có kết quả khám.',
                 ),
-              for (final (i, n) in shown.indexed) ...[
-                if (i == 0 || _group(shown[i - 1].createdAt) != _group(n.createdAt))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
-                    child: Text(
-                      _group(n.createdAt),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-                _Tile(n: n, onTap: () => _open(n)),
-                const SizedBox(height: 8),
+              for (final (i, g) in shown.indexed) ...[
+                if (i == 0 || _group(shown[i - 1].first.createdAt) != _group(g.first.createdAt))
+                  GroupLabel(_group(g.first.createdAt), top: 12),
+                _Tile(n: g.first, count: g.length, unread: g.any((x) => !x.isRead), onTap: () => _open(g)),
+                const SizedBox(height: 9),
               ],
             ],
           );
@@ -172,7 +187,7 @@ class _Filter extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
-                color: on ? AppColors.text : AppColors.textSecondary,
+                color: on ? AppColors.primary : AppColors.textSecondary,
               ),
             ),
           ),
@@ -182,64 +197,59 @@ class _Filter extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: const Color(0xFFE4E9F0), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(12)),
       child: Row(children: [seg('Tất cả', false), seg(unread > 0 ? 'Chưa đọc ($unread)' : 'Chưa đọc', true)]),
     );
   }
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.n, required this.onTap});
+  const _Tile({required this.n, required this.count, required this.unread, required this.onTap});
 
   final AppNotification n;
+
+  /// Số tin lặp đã gộp vào dòng này (1 = không gộp).
+  final int count;
+  final bool unread;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final time =
+        Fmt.sameDay(n.createdAt, DateTime.now())
+            ? '${Fmt.time(n.createdAt)} · ${Fmt.ago(n.createdAt)}'
+            : '${Fmt.date(n.createdAt)} · ${Fmt.time(n.createdAt)}';
+    // Tin chưa đọc: nền xanh nhạt + viền xanh, không cần chấm tròn.
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
+      color: unread ? const Color(0xFFF3F8FE) : null,
+      borderColor: unread ? const Color(0xFFCFE2F8) : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconTile(icon: n.kind.icon, color: n.kind.color, size: 38),
-          const SizedBox(width: 12),
+          IconTile(icon: n.kind.icon, color: n.kind.color, size: 40),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        n.title,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: n.isRead ? FontWeight.w600 : FontWeight.w700,
-                          color: AppColors.text,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                    if (!n.isRead)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        margin: const EdgeInsets.only(top: 5, left: 6),
-                        decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
-                      ),
-                  ],
+                Text(
+                  n.title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+                    color: AppColors.text,
+                    height: 1.35,
+                  ),
                 ),
                 if (n.body.isNotEmpty) ...[
                   const SizedBox(height: 3),
-                  Text(n.body, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.45)),
+                  Text(n.body, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.5)),
                 ],
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
-                  Fmt.sameDay(n.createdAt, DateTime.now())
-                      ? '${Fmt.time(n.createdAt)} · ${Fmt.ago(n.createdAt)}'
-                      : Fmt.time(n.createdAt),
+                  count > 1 ? '$time · $count lần' : time,
                   style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                 ),
               ],

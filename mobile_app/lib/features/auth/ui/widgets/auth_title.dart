@@ -14,9 +14,12 @@ class AuthTitle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: AppColors.text)),
-        const SizedBox(height: 6),
-        Text(subtitle, style: const TextStyle(fontSize: 13.5, color: AppColors.textMuted, height: 1.5)),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: AppColors.text),
+        ),
+        const SizedBox(height: 4),
+        Text(subtitle, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.5)),
       ],
     );
   }

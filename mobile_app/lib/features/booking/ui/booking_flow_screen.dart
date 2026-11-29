@@ -60,7 +60,10 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
       setState(() => _specialties = list);
       final preset = widget.presetSpecialtyName;
       if (preset != null && _specialty == null) {
-        final match = list.where((s) => s.name == preset).firstOrNull;
+        final match =
+            preset == Specialty.undetermined.name
+                ? Specialty.undetermined
+                : list.where((s) => s.name == preset).firstOrNull;
         if (match != null) _pickSpecialty(match, advance: true);
       }
     } catch (e) {
@@ -113,11 +116,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   }
 
   void _next() {
-    if (_step == 0) {
-      _pickSpecialty(_specialty!, advance: true);
-    } else if (_step == 1) {
-      setState(() => _step = 2);
-    }
+    if (_step == 1) setState(() => _step = 2);
   }
 
   Future<void> _confirm() async {
@@ -144,12 +143,6 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
 
   bool get _symptomOk => !_specialty!.isUndetermined || _symptom.text.trim().length >= _minSymptom;
 
-  bool get _canNext => switch (_step) {
-    0 => _specialty != null,
-    1 => _slot != null,
-    _ => true,
-  };
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -158,7 +151,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
         if (!didPop) _back();
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppColors.page,
         body: Column(
           children: [
             _StepHeader(title: _titles[_step], step: _step, onBack: _back),
@@ -171,21 +164,25 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
             ),
           ],
         ),
-        bottomNavigationBar: BottomBar(
-          child:
-              _step < 2
-                  ? AppButton(
-                    label: 'Tiếp tục',
-                    iconRight: Icons.chevron_right_rounded,
-                    onPressed: _canNext ? _next : null,
-                  )
-                  : AppButton(
-                    label: 'Xác nhận đặt lịch',
-                    icon: Icons.check_rounded,
-                    loading: _booking,
-                    onPressed: _symptomOk ? _confirm : null,
-                  ),
-        ),
+        // Bước 1 bấm vào khoa là đi tiếp nên không có nút dưới đáy.
+        bottomNavigationBar:
+            _step == 0
+                ? null
+                : BottomBar(
+                  child:
+                      _step == 1
+                          ? AppButton(
+                            label: 'Tiếp tục',
+                            iconRight: Icons.chevron_right_rounded,
+                            onPressed: _slot != null ? _next : null,
+                          )
+                          : AppButton(
+                            label: 'Xác nhận đặt lịch',
+                            icon: Icons.check_rounded,
+                            loading: _booking,
+                            onPressed: _symptomOk ? _confirm : null,
+                          ),
+                ),
       ),
     );
   }
@@ -199,7 +196,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
       builder: (all) {
         final list = all.where((s) => s.matches(_query)).toList();
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
             TextField(
               onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
@@ -213,17 +210,11 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
             if (list.isEmpty)
               const MessageView(icon: Icons.search_off_rounded, title: 'Không tìm thấy chuyên khoa phù hợp'),
             for (final s in list) ...[
-              _SpecialtyOption(
-                specialty: s,
-                selected: _specialty?.id == s.id,
-                onTap: () => _pickSpecialty(s, advance: true),
-              ),
+              _SpecialtyOption(specialty: s, onTap: () => _pickSpecialty(s, advance: true)),
               const SizedBox(height: 9),
             ],
-            const SizedBox(height: 6),
             _SpecialtyOption(
               specialty: Specialty.undetermined,
-              selected: _specialty?.isUndetermined ?? false,
               onTap: () => _pickSpecialty(Specialty.undetermined, advance: true),
             ),
           ],
@@ -248,12 +239,12 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
         return RefreshIndicator(
           onRefresh: _loadSlots,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               _SelectedSpecialtyBar(name: _specialty!.name, onChange: () => setState(() => _step = 0)),
               SectionHeader('Chọn ngày', top: 18, action: _day == null ? null : 'Tháng ${_day!.month}/${_day!.year}'),
               SizedBox(
-                height: 74,
+                height: 78,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: days.length,
@@ -293,16 +284,14 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                     onTap: (s) => setState(() => _slot = s),
                   ),
                 ],
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 const NoteBox(
                   '',
+                  tone: NoteTone.info,
                   rich: TextSpan(
                     children: [
                       TextSpan(text: 'Bạn nhận '),
-                      TextSpan(
-                        text: 'số thứ tự và giờ có mặt',
-                        style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
-                      ),
+                      TextSpan(text: 'số thứ tự và giờ có mặt', style: TextStyle(fontWeight: FontWeight.w700)),
                       TextSpan(text: ' ngay khi đặt. Bác sĩ được phân khi bạn check-in tại quầy.'),
                     ],
                   ),
@@ -319,7 +308,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   Widget _confirmStep() {
     final s = _slot!;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         AppCard(
           padding: EdgeInsets.zero,
@@ -379,10 +368,11 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
         const SizedBox(height: 12),
         const NoteBox(
           '',
+          tone: NoteTone.info,
           rich: TextSpan(
             children: [
               TextSpan(text: 'Bạn nhận mã QR ngay sau khi đặt. Có thể '),
-              TextSpan(text: 'hủy lịch hẹn', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)),
+              TextSpan(text: 'hủy lịch hẹn', style: TextStyle(fontWeight: FontWeight.w700)),
               TextSpan(text: ' trên ứng dụng trước khi check-in. Mỗi chuyên khoa chỉ giữ một lịch hẹn chưa check-in.'),
             ],
           ),
@@ -405,21 +395,21 @@ class _StepHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.background,
-      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 16, 6),
+      color: AppColors.page,
+      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 16, 10),
       child: Column(
         children: [
+          // Tiêu đề căn trái cạnh nút quay lại, giống mọi màn con khác.
           Row(
             children: [
               HeaderButton(icon: Icons.chevron_left_rounded, tooltip: 'Quay lại', onTap: onBack),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
-                  textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.text),
                 ),
               ),
-              const SizedBox(width: 40),
             ],
           ),
           const SizedBox(height: 14),
@@ -491,10 +481,9 @@ class _StepLabel extends StatelessWidget {
 }
 
 class _SpecialtyOption extends StatelessWidget {
-  const _SpecialtyOption({required this.specialty, required this.selected, required this.onTap});
+  const _SpecialtyOption({required this.specialty, required this.onTap});
 
   final Specialty specialty;
-  final bool selected;
   final VoidCallback onTap;
 
   @override
@@ -502,8 +491,7 @@ class _SpecialtyOption extends StatelessWidget {
     final s = specialty;
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      borderColor: selected ? AppColors.primary : null,
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
           SpecialtyIcon(s.name),
@@ -521,16 +509,13 @@ class _SpecialtyOption extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       s.description!,
-                      style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.35),
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.45),
                     ),
                   ),
               ],
             ),
           ),
-          if (selected)
-            const Icon(Icons.check_circle_rounded, color: AppColors.primary)
-          else
-            const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
         ],
       ),
     );
@@ -574,43 +559,48 @@ class _DayChip extends StatelessWidget {
   final bool selected;
   final bool enabled;
 
-  /// Mọi buổi còn mở của ngày đều sắp hết chỗ → chấm cam.
+  /// Mọi buổi còn mở của ngày đều sắp hết chỗ → ghi "Sắp hết" màu cam.
   final bool few;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final fgMain = selected ? Colors.white : AppColors.text;
-    final fgSub = selected ? Colors.white.withValues(alpha: 0.8) : AppColors.textMuted;
-    final dot =
-        !enabled ? Colors.transparent : (selected ? Colors.white : (few ? AppColors.warning : AppColors.success));
-    return Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: Material(
-        color: selected ? AppColors.primary : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: enabled ? onTap : null,
-          child: SizedBox(
-            width: 50,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  Fmt.sameDay(date, DateTime.now())
-                      ? 'H.nay'
-                      : Fmt.weekday(date).replaceAll('Thứ ', 'T').replaceAll('Chủ nhật', 'CN'),
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fgSub),
-                ),
-                Text(
-                  '${date.day}',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: fgMain, height: 1.3),
-                ),
-                const SizedBox(height: 3),
-                Container(width: 5, height: 5, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
-              ],
-            ),
+    final fgMain = selected ? Colors.white : (enabled ? AppColors.text : AppColors.textMuted);
+    final fgSub = selected ? Colors.white : AppColors.textSecondary;
+    // Ghi chữ thay cho chấm màu để không phải đoán nghĩa.
+    final (state, stateColor) =
+        !enabled
+            ? ('Nghỉ', AppColors.textMuted)
+            : few
+            ? ('Sắp hết', selected ? Colors.white : AppColors.warning)
+            : ('Còn chỗ', selected ? Colors.white : AppColors.success);
+    return Material(
+      color: selected ? AppColors.primary : (enabled ? Colors.white : AppColors.background),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: selected ? AppColors.primary : AppColors.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: 56,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                Fmt.sameDay(date, DateTime.now())
+                    ? 'H.nay'
+                    : Fmt.weekday(date).replaceAll('Thứ ', 'T').replaceAll('Chủ nhật', 'CN'),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fgSub),
+              ),
+              Text(
+                '${date.day}',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: fgMain, height: 1.2),
+              ),
+              const SizedBox(height: 1),
+              Text(state, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: stateColor)),
+            ],
           ),
         ),
       ),
@@ -643,13 +633,13 @@ class _SessionCard extends StatelessWidget {
       opacity: canPick ? 1 : 0.6,
       child: AppCard(
         onTap: canPick ? () => onTap(s!) : null,
-        color: selected ? const Color(0xFFF7FAFE) : Colors.white,
+        color: selected ? const Color(0xFFF7FAFF) : null,
         borderColor: selected ? AppColors.primary : null,
         child: Row(
           children: [
             IconTile(
               icon: morning ? Icons.wb_sunny_outlined : Icons.wb_twilight_rounded,
-              color: morning ? AppColors.orange : AppColors.primary,
+              color: canPick ? AppColors.primary : AppColors.textSecondary,
               size: 42,
             ),
             const SizedBox(width: 12),

@@ -14,7 +14,6 @@ import '../../booking/data/booking_repository.dart';
 import '../../booking/models/booking_models.dart';
 import '../../booking/ui/booking_flow_screen.dart';
 import '../../notifications/ui/notifications_screen.dart';
-import '../../notifications/ui/push_permission_card.dart';
 import '../../shell/main_shell.dart';
 import '../../visits/data/visit_repository.dart';
 import '../../visits/models/visit_models.dart';
@@ -39,6 +38,7 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
   VisitHistoryItem? _recheck;
   VisitHistoryItem? _lastDone;
   List<Specialty> _specialties = const [];
+  bool _historyEmpty = true;
   bool _loaded = false;
   Object? _error;
 
@@ -94,6 +94,7 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
         _progress = progress;
         _recheck = recheck;
         _lastDone = history.where((h) => h.status == VisitStatus.done).firstOrNull;
+        _historyEmpty = history.isEmpty;
         _specialties = results[3] as List<Specialty>;
         _loaded = true;
         _error = null;
@@ -140,6 +141,7 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
     final next = _next;
     // Lịch hẹn hôm nay đang theo dõi bằng thẻ xanh thì không lặp lại ở mục "Lịch hẹn sắp tới".
     final showNext = next != null && !(_visit == null && _progress != null);
+    final connected = context.select<PatientHub, bool>((h) => h.connected);
     return HeaderPage(
       header: _Header(onNotifications: () => _push(const NotificationsScreen())),
       onRefresh: _load,
@@ -150,15 +152,15 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
         builder:
             (_) => PageList(
               children: [
-                const PushPermissionCard(),
                 if (_visit != null)
                   TodayHeroCard.visit(
                     visit: _visit!,
                     onTrack: () => MainShell.goTo(context, ShellTab.journey),
                     onResult: () => _push(VisitDetailScreen(visitId: _visit!.id)),
+                    connected: connected,
                   )
                 else if (next != null && _progress != null)
-                  TodayHeroCard.booking(appointment: next, progress: _progress!, onQr: _openQr)
+                  TodayHeroCard.booking(appointment: next, progress: _progress!, onQr: _openQr, connected: connected)
                 else
                   _WelcomeCard(onBook: () => _push(const BookingFlowScreen())),
                 const SizedBox(height: 14),
@@ -169,7 +171,7 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
                   onGuide: () => _push(const GuideScreen()),
                 ),
                 if (_recheck != null) ...[
-                  const SizedBox(height: 12),
+                  const SectionHeader('Nhắc tái khám'),
                   _RecheckCard(
                     item: _recheck!,
                     onBook: () => _push(BookingFlowScreen(presetSpecialtyName: _recheck!.specialtyName)),
@@ -184,14 +186,16 @@ class _HomeTabState extends State<HomeTab> with HubRefresh {
                   _NextAppointmentCard(appt: next, onTap: () => MainShell.goTo(context, ShellTab.appointments)),
                 ],
                 if (_specialties.isNotEmpty) ...[
-                  SectionHeader('Chuyên khoa', action: 'Tất cả', onAction: () => _push(const BookingFlowScreen())),
+                  const SectionHeader('Chuyên khoa'),
                   _SpecialtyGrid(
                     specialties: _specialties,
                     onTap: (s) => _push(BookingFlowScreen(presetSpecialtyName: s.name)),
+                    onUndetermined: () => _push(BookingFlowScreen(presetSpecialtyName: Specialty.undetermined.name)),
                     onMore: () => _push(const BookingFlowScreen()),
                   ),
                 ],
-                if (_visit == null && next == null) ...[
+                // Chỉ người chưa từng khám mới cần xem quy trình; người đã khám thấy nhắc tái khám thay vào.
+                if (_historyEmpty) ...[
                   SectionHeader('Quy trình khám', action: 'Chi tiết', onAction: () => _push(const GuideScreen())),
                   _ProcessCard(onGuide: () => _push(const GuideScreen())),
                 ],
@@ -221,18 +225,18 @@ class _Header extends StatelessWidget {
         padding: const EdgeInsets.only(top: 4),
         child: Row(
           children: [
-            Avatar(name: name, size: 44),
+            Avatar(name: name, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(greet, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
+                  Text(greet, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
                   Text(
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.text),
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.text),
                   ),
                 ],
               ),
@@ -267,10 +271,11 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
+      // Bốn lối tắt cùng một màu: màu chỉ dùng để báo trạng thái, không dùng để trang trí.
       (Icons.history_rounded, 'Lịch sử', AppColors.primary, onHistory),
-      (Icons.description_outlined, 'Kết quả', AppColors.success, onResult),
-      (Icons.medication_outlined, 'Đơn thuốc', AppColors.orange, onPrescription),
-      (Icons.menu_book_outlined, 'Hướng dẫn', AppColors.violet, onGuide),
+      (Icons.description_outlined, 'Kết quả', AppColors.primary, onResult),
+      (Icons.medication_outlined, 'Đơn thuốc', AppColors.primary, onPrescription),
+      (Icons.menu_book_outlined, 'Hướng dẫn', AppColors.primary, onGuide),
     ];
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
@@ -285,7 +290,7 @@ class _QuickActions extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Column(
                     children: [
-                      IconTile(icon: icon, color: color, size: 48),
+                      IconTile(icon: icon, color: color, size: 44),
                       const SizedBox(height: 7),
                       Text(
                         label,
@@ -333,7 +338,7 @@ class _NextAppointmentCard extends StatelessWidget {
                         style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.text),
                       ),
                     ),
-                    StatusChip(label: 'Đã đặt', color: AppColors.success),
+                    StatusChip(label: 'Đã đặt', color: AppColors.primary),
                   ],
                 ),
                 const SizedBox(height: 3),
@@ -370,39 +375,44 @@ class _RecheckCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       onTap: onBook,
-      color: AppColors.warningTint,
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      padding: const EdgeInsets.all(12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11)),
-            child: const Icon(Icons.event_repeat_rounded, size: 20, color: AppColors.warning),
-          ),
-          const SizedBox(width: 12),
+          const IconTile(icon: Icons.event_repeat_rounded, color: AppColors.orange, size: 40),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tái khám ${Fmt.fullDate(item.recheckDate!)}',
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                  '${item.specialtyName} · ${Fmt.fullDate(item.recheckDate!)}',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text),
                 ),
                 const SizedBox(height: 2),
-                Text(item.specialtyName, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                Text(
+                  'BS. ${item.doctorName} hẹn tái khám.',
+                  style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 9),
+                Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(color: AppColors.primaryTint, borderRadius: BorderRadius.circular(99)),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add_rounded, size: 16, color: AppColors.primary),
+                      SizedBox(width: 6),
+                      Text(
+                        'Đặt lịch tái khám',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primary),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: onBook,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-            ),
-            child: const Text('Đặt lịch'),
           ),
         ],
       ),
@@ -419,19 +429,28 @@ class _WelcomeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.fromLTRB(14, 15, 14, 15),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0, 0.55, 1],
+          colors: [Color(0xFF2A86EC), AppColors.primary, AppColors.primaryDeep],
+        ),
+        boxShadow: const [BoxShadow(color: Color(0x611462C2), blurRadius: 18, spreadRadius: -8, offset: Offset(0, 10))],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Hôm nay bạn chưa có lịch khám',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 5),
           Text(
             'Đặt lịch trước để có số thứ tự và giờ khám dự kiến, không phải chờ lâu tại phòng khám.',
-            style: TextStyle(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85), height: 1.45),
+            style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.92), height: 1.5),
           ),
           const SizedBox(height: 14),
           FilledButton.icon(
@@ -451,25 +470,31 @@ class _WelcomeCard extends StatelessWidget {
   }
 }
 
-/// Chuyên khoa dạng lưới 4 cột, tối đa 2 hàng; ô cuối "Xem thêm" mở danh sách đầy đủ.
+/// Chuyên khoa dạng lưới 4 cột, 2 hàng: tối đa 6 khoa, rồi "Chưa rõ khoa" (quầy chọn khoa giúp) và "Tất cả".
 class _SpecialtyGrid extends StatelessWidget {
-  const _SpecialtyGrid({required this.specialties, required this.onTap, required this.onMore});
+  const _SpecialtyGrid({
+    required this.specialties,
+    required this.onTap,
+    required this.onUndetermined,
+    required this.onMore,
+  });
 
   final List<Specialty> specialties;
   final ValueChanged<Specialty> onTap;
+  final VoidCallback onUndetermined;
   final VoidCallback onMore;
 
   static const _columns = 4;
-  static const _maxTiles = 8;
+  static const _maxSpecialties = 6;
 
   @override
   Widget build(BuildContext context) {
-    final more = specialties.length > _maxTiles;
-    final shown = more ? specialties.take(_maxTiles - 1) : specialties;
+    final shown = specialties.where((s) => !s.isUndetermined).take(_maxSpecialties);
     final tiles = [
       for (final s in shown)
         _tile(SpecialtyStyle.of(s.name).icon, SpecialtyStyle.of(s.name).color, s.name, () => onTap(s)),
-      if (more) _tile(Icons.grid_view_rounded, AppColors.primary, 'Xem thêm', onMore),
+      _tile(Icons.help_outline_rounded, AppColors.textSecondary, 'Chưa rõ khoa', onUndetermined),
+      _tile(Icons.grid_view_rounded, AppColors.textSecondary, 'Tất cả', onMore),
     ];
     return Column(
       children: [
@@ -493,18 +518,18 @@ class _SpecialtyGrid extends StatelessWidget {
         child: Column(
           children: [
             Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              child: Icon(icon, color: color, size: 26),
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
+              child: Icon(icon, color: color, size: 23),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 6),
             Text(
               label,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.text, height: 1.3),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppColors.text, height: 1.3),
             ),
           ],
         ),
@@ -528,14 +553,16 @@ class _ProcessCard extends StatelessWidget {
     ];
     return AppCard(
       onTap: onGuide,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Column(
         children: [
-          for (var i = 0; i < steps.length; i++)
+          for (var i = 0; i < steps.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: AppColors.border),
             Padding(
-              padding: EdgeInsets.only(bottom: i == steps.length - 1 ? 0 : 13),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: [
-                  IconTile(icon: steps[i].$1, color: AppColors.primary, size: 36),
+                  IconTile(icon: steps[i].$1, color: AppColors.primary, size: 32),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -543,15 +570,19 @@ class _ProcessCard extends StatelessWidget {
                       children: [
                         Text(
                           '${i + 1}. ${steps[i].$2}',
-                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.text),
                         ),
-                        Text(steps[i].$3, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
+                        Text(
+                          steps[i].$3,
+                          style: const TextStyle(fontSize: 12.5, height: 1.4, color: AppColors.textSecondary),
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
+          ],
         ],
       ),
     );

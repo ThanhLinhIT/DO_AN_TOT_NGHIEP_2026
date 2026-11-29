@@ -53,7 +53,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   Widget build(BuildContext context) {
     return HeaderPage(
       header: const PageHeader(title: 'Đổi mật khẩu', back: true),
-      bottom: AppButton(label: 'Lưu mật khẩu mới', icon: Icons.check_rounded, loading: _saving, onPressed: _submit),
+      bottom: AppButton(label: 'Lưu mật khẩu mới', loading: _saving, onPressed: _submit),
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,

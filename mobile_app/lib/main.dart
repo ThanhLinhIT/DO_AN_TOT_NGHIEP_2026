@@ -11,6 +11,7 @@ import 'core/storage/token_storage.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/booking/data/booking_repository.dart';
+import 'features/notifications/data/notification_prefs.dart';
 import 'features/notifications/data/notification_repository.dart';
 import 'features/profile/data/profile_repository.dart';
 import 'features/shell/main_shell.dart';
@@ -27,6 +28,8 @@ Future<void> main() async {
   final notifications = NotificationRepository(api: api);
   final push = PushService(api: api);
   await push.init();
+  final notificationPrefs = NotificationPrefs();
+  await notificationPrefs.load();
   final authController = AuthController(
     authRepository: AuthRepository(api: api, tokenStorage: tokenStorage, cache: cache),
     profileRepository: ProfileRepository(api: api),
@@ -45,6 +48,7 @@ Future<void> main() async {
         Provider.value(value: VisitRepository(api: api, cache: cache)),
         Provider.value(value: notifications),
         ChangeNotifierProvider.value(value: push),
+        ChangeNotifierProvider.value(value: notificationPrefs),
       ],
       child: const ClinicApp(),
     ),

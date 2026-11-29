@@ -31,6 +31,14 @@ void main() {
     expect(meds[1].quantity, isNull);
   });
 
+  test('đoạn bắt đầu bằng "2 viên/ngày" là cách dùng, không phải số lượng', () {
+    final m = Prescription.parse('Amoxicillin 500mg — 2 viên/ngày, sáng 1 viên, tối 1 viên, 7 ngày').single;
+    expect(m.name, 'Amoxicillin 500mg');
+    expect(m.quantity, isNull);
+    expect(m.usage, '2 viên/ngày, sáng 1 viên, tối 1 viên, 7 ngày');
+    expect(m.doses, {DayPart.morning: '1', DayPart.evening: '1'});
+  });
+
   test('đánh giá sinh hiệu', () {
     expect(Rating.bloodPressure(135, 85).label, 'Hơi cao');
     expect(Rating.bloodPressure(118, 76).label, 'Bình thường');

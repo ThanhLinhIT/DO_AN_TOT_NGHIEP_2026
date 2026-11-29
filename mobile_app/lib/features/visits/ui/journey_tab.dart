@@ -19,6 +19,7 @@ import '../data/visit_repository.dart';
 import '../models/visit_models.dart';
 import 'history_screen.dart';
 import 'visit_detail_screen.dart';
+import 'your_turn_screen.dart';
 
 /// Tab Hành trình (BN-05): theo dõi lượt khám hôm nay theo thời gian thực.
 /// Mỗi trạng thái (chờ, sắp đến lượt, được gọi, đang khám, cận lâm sàng, vắng mặt, bỏ lượt, xong) có bố cục riêng
@@ -38,6 +39,9 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
   Object? _error;
   bool _sending = false;
   Timer? _poll;
+
+  /// Lần gọi đã hiện màn "Đến lượt bạn" (lượt khám + số lần vắng) để mỗi lần gọi chỉ hiện một lần.
+  String? _turnShown;
 
   @override
   void initState() {
@@ -85,9 +89,27 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
         _loaded = true;
         _error = null;
       });
+      if (visit != null) _maybeShowTurn(visit);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  /// Bác sĩ vừa gọi số → phủ màn "Đến lượt bạn" lên trên màn đang mở (kể cả khi đang ở tab khác).
+  void _maybeShowTurn(CurrentVisit v) {
+    if (v.status != VisitStatus.called) return;
+    final key = '${v.id}-${v.absentCount}';
+    if (_turnShown == key) return;
+    _turnShown = key;
+    final shell = context.read<ShellController>();
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => YourTurnScreen(visit: v))).then((_) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      shell.go(ShellTab.journey);
+    });
   }
 
   Future<void> _push(Widget screen) async {
@@ -113,7 +135,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       final v = await context.read<VisitRepository>().clsReturned(_visit!.id);
       if (!mounted) return;
       setState(() => _visit = v);
-      showToast(context, 'Đã quay lại hàng đợi — vui lòng chờ bác sĩ gọi');
+      showToast(context, 'Đã quay lại hàng đợi, vui lòng chờ bác sĩ gọi');
     } catch (e) {
       if (mounted) showApiError(context, e);
     } finally {
@@ -125,7 +147,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
     final v = _visit;
     if (v == null) return _bookedToday != null ? 'Đã đặt lịch · chờ check-in' : 'Theo dõi lượt khám của bạn';
     return switch (v.status) {
-      VisitStatus.waiting when v.absentCount > 0 => 'Bạn đã vắng mặt — đang chờ gọi lại',
+      VisitStatus.waiting when v.absentCount > 0 => 'Bạn đã vắng mặt, đang chờ gọi lại',
       VisitStatus.waiting => v.isNearTurn ? 'Sắp đến lượt bạn' : 'Đang chờ được gọi',
       VisitStatus.called => 'Đến lượt bạn',
       VisitStatus.examining => 'Đang trong phòng khám',
@@ -165,16 +187,16 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       final b = _bookedToday;
       if (b != null) return _bookedState(b);
       return [
-        const SizedBox(height: 10),
+        const SizedBox(height: 40),
         MessageView(
-          icon: Icons.confirmation_number_outlined,
-          title: 'Hôm nay bạn chưa có lượt khám',
-          message:
-              'Đặt lịch khám và check-in tại quầy để bắt đầu theo dõi hành trình: số thứ tự, số đang khám '
-              'và thông báo khi sắp đến lượt.',
+          icon: Icons.route_outlined,
+          title: 'Chưa có lượt khám hôm nay',
+          message: 'Hành trình hiện sau khi bạn check-in tại quầy: số thứ tự, phòng khám và từng bước khám.',
           actionLabel: 'Đặt lịch khám',
-          actionIcon: Icons.add_rounded,
+          actionIcon: Icons.calendar_month_outlined,
           onAction: () => _push(const BookingFlowScreen()),
+          secondaryLabel: 'Xem lịch sử khám',
+          onSecondary: () => _push(const HistoryScreen()),
         ),
       ];
     }
@@ -273,10 +295,10 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
         color: near ? AppColors.warning : AppColors.primary,
         progress: ((10 - ahead.clamp(0, 10)) / 10).clamp(0.06, 1.0),
         stats: [
-          if (v.nowServingNumber != null) ('Đang gọi', Fmt.queueNo(v.nowServingNumber!)),
+          if (v.nowServingNumber != null) ('Đang khám', Fmt.queueNo(v.nowServingNumber!)),
           ('Phía trước', ahead == 0 ? 'Không còn ai' : '$ahead người'),
           if (v.estimatedExamAt != null)
-            ('Khám dự kiến', '~${Fmt.time(v.estimatedExamAt!)}')
+            ('Dự kiến', '~${Fmt.time(v.estimatedExamAt!)}')
           else
             ('Check-in', Fmt.time(v.checkedInAt)),
         ],
@@ -284,9 +306,8 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       const SizedBox(height: 12),
       NoteBox(
         near
-            ? 'Sắp đến lượt bạn — vui lòng có mặt trước ${v.room ?? 'phòng khám'} của BS. ${v.doctorName} và chú ý loa gọi số.'
-            : 'Bạn sẽ nhận thông báo khi còn ${v.nearTurnThreshold} người phía trước. '
-                'Có thể rời khu chờ một lúc nhưng nhớ quay lại kịp.',
+            ? 'Vui lòng có mặt trước phòng khám và chú ý loa gọi số.'
+            : 'Bạn sẽ nhận thông báo khi còn ${v.nearTurnThreshold} người phía trước.',
         tone: near ? NoteTone.warning : NoteTone.info,
       ),
     ];
@@ -302,8 +323,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
     ),
     const SizedBox(height: 12),
     NoteBox(
-      'Nếu bạn không có mặt, bác sĩ sẽ đánh dấu vắng mặt và gọi người tiếp theo. '
-      'Vắng ${v.absentLimit} lần trong buổi sẽ bị bỏ lượt.',
+      'Nếu bạn không có mặt, bác sĩ sẽ gọi người tiếp theo. Vắng ${v.absentLimit} lần trong buổi sẽ bị bỏ lượt.',
       tone: NoteTone.warning,
     ),
   ];
@@ -314,7 +334,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       chip: 'Đang khám',
       color: AppColors.success,
       progress: 1,
-      stats: [('Bác sĩ', 'BS. ${v.doctorName}'), if (v.startedAt != null) ('Bắt đầu', Fmt.time(v.startedAt!))],
+      stats: [('Bác sĩ', v.doctorName), if (v.startedAt != null) ('Bắt đầu', Fmt.time(v.startedAt!))],
     ),
     const SizedBox(height: 12),
     const NoteBox(
@@ -328,19 +348,19 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       return [
         _NowCard(
           visit: v,
-          chip: 'Chờ bác sĩ gọi lại',
+          chip: 'Chờ gọi lại',
           color: AppColors.primary,
           progress: 0.85,
           stats: [
-            ('Bác sĩ', 'BS. ${v.doctorName}'),
+            if (v.nowServingNumber != null)
+              ('Đang khám', Fmt.queueNo(v.nowServingNumber!))
+            else
+              ('Bác sĩ', v.doctorName),
             if (v.peopleAhead != null) ('Phía trước', '${v.peopleAhead} người'),
           ],
         ),
         const SizedBox(height: 12),
-        const NoteBox(
-          'Đã báo có kết quả. Bác sĩ sẽ gọi lại để đọc kết quả và kết luận — vui lòng chờ tại khu khám.',
-          tone: NoteTone.success,
-        ),
+        const NoteBox('Bạn đã quay lại hàng đợi. Mang theo kết quả khi vào phòng khám.', tone: NoteTone.info),
       ];
     }
     return [
@@ -352,29 +372,8 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
           children: [for (var i = 0; i < v.clsOrders.length; i++) _ClsOrderTile(order: v.clsOrders[i], first: i == 0)],
         ),
       ),
-      const SizedBox(height: 12),
-      const AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Các bước tiếp theo',
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text),
-            ),
-            SizedBox(height: 10),
-            _NumberedLine(1, 'Đến nơi thực hiện ghi ở trên — chỉ cần đọc tên, chỉ định đã có trong hệ thống.'),
-            _NumberedLine(2, 'Nhận kết quả trực tiếp (bản giấy hoặc phim).'),
-            _NumberedLine(3, 'Bấm nút bên dưới để quay lại hàng đợi của bác sĩ.', last: true),
-          ],
-        ),
-      ),
       const SizedBox(height: 14),
-      AppButton(
-        label: 'Tôi đã có kết quả, quay lại hàng đợi',
-        icon: Icons.check_rounded,
-        loading: _sending,
-        onPressed: _clsDone,
-      ),
+      AppButton(label: 'Tôi đã có kết quả', icon: Icons.check_rounded, loading: _sending, onPressed: _clsDone),
       const SizedBox(height: 10),
       const NoteBox(
         'Nếu không dùng được ứng dụng, nhờ quầy tiếp đón báo giúp để quay lại hàng đợi.',
@@ -397,7 +396,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
     ),
     const SizedBox(height: 12),
     NoteBox(
-      'Lượt khám đã quay về cuối hàng đợi và bạn vẫn được gọi lại. Vui lòng có mặt tại khu khám — '
+      'Lượt khám đã quay về cuối hàng đợi và bạn vẫn được gọi lại. Vui lòng có mặt tại khu khám; '
       'vắng đủ ${v.absentLimit} lần trong buổi sẽ bị bỏ lượt.',
       tone: NoteTone.warning,
     ),
@@ -409,14 +408,20 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle),
-            child: const Icon(Icons.check_rounded, color: Colors.white, size: 30),
+          Center(
+            child: Container(
+              width: 60,
+              height: 60,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.success,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.successTint, width: 8, strokeAlign: 1),
+              ),
+              child: const Icon(Icons.check_rounded, color: Colors.white, size: 30),
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           const Text(
             'Khám xong',
             textAlign: TextAlign.center,
@@ -486,6 +491,7 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
 /* ---------------- Thành phần ---------------- */
 
 /// Thẻ trạng thái hiện tại: nhãn, vòng tiến độ quanh số thứ tự, hàng số liệu.
+/// Vòng số luôn xanh chủ đạo (xanh lá khi đã vào phòng khám); màu khác chỉ dùng ở nhãn trạng thái.
 class _NowCard extends StatelessWidget {
   const _NowCard({
     required this.visit,
@@ -503,6 +509,7 @@ class _NowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ring = color == AppColors.success ? AppColors.success : AppColors.primary;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
       child: Column(
@@ -517,10 +524,10 @@ class _NowCard extends StatelessWidget {
               children: [
                 CircularProgressIndicator(
                   value: progress,
-                  strokeWidth: 10,
+                  strokeWidth: 9,
                   strokeCap: StrokeCap.round,
-                  color: color,
-                  backgroundColor: color.withValues(alpha: 0.1),
+                  color: ring,
+                  backgroundColor: ring.withValues(alpha: 0.12),
                 ),
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -528,21 +535,21 @@ class _NowCard extends StatelessWidget {
                     const Text(
                       'SỐ CỦA BẠN',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.5,
-                        color: AppColors.textMuted,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                     Text(
                       Fmt.queueNo(visit.queueNumber),
-                      style: TextStyle(
-                        fontSize: 42,
+                      style: const TextStyle(
+                        fontSize: 44,
                         height: 1.1,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -1,
-                        color: color,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        letterSpacing: -1.5,
+                        color: AppColors.text,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -555,18 +562,20 @@ class _NowCard extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.meeting_room_outlined, size: 18, color: AppColors.textSecondary),
-                const SizedBox(width: 6),
+                const Icon(Icons.place_outlined, size: 17, color: AppColors.text),
+                const SizedBox(width: 5),
                 Flexible(
                   child: Text(
-                    '${visit.room} · BS. ${visit.doctorName}',
+                    visit.room!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 2),
+            Text('BS. ${visit.doctorName}', style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
           ],
           const SizedBox(height: 14),
           const Divider(height: 1, color: AppColors.border),
@@ -579,14 +588,14 @@ class _NowCard extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: [
-                        Text(stats[i].$1, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
+                        Text(stats[i].$1, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
                         const SizedBox(height: 2),
                         Text(
                           stats[i].$2,
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
                         ),
                       ],
                     ),
@@ -666,15 +675,15 @@ class _Timeline extends StatelessWidget {
                         Text(
                           steps[i].$1,
                           style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: i == idx ? FontWeight.w700 : (i < idx ? FontWeight.w600 : FontWeight.w500),
+                            fontSize: 14,
+                            fontWeight: i == idx ? FontWeight.w700 : FontWeight.w600,
                             color: i == idx ? AppColors.primary : (i < idx ? AppColors.text : AppColors.textMuted),
                           ),
                         ),
                         if ((i == idx ? hint ?? steps[i].$2 : (i < idx ? steps[i].$2 : null)) case final sub?)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
-                            child: Text(sub, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                            child: Text(sub, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
                           ),
                       ],
                     ),
@@ -752,7 +761,7 @@ class _LiveIndicatorState extends State<_LiveIndicator> with SingleTickerProvide
           ),
           const SizedBox(width: 5),
           Text(
-            connected ? 'Trực tiếp' : 'Đang kết nối lại',
+            connected ? 'Trực tiếp' : 'Mất kết nối',
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color),
           ),
         ],
@@ -761,7 +770,7 @@ class _LiveIndicatorState extends State<_LiveIndicator> with SingleTickerProvide
   }
 }
 
-/// Thẻ tím đầu giai đoạn cận lâm sàng: số dịch vụ cần làm và phiếu chỉ định.
+/// Thẻ xanh đầu giai đoạn cận lâm sàng: số dịch vụ cần làm và phiếu chỉ định.
 class _ClsBanner extends StatelessWidget {
   const _ClsBanner({required this.visit});
 
@@ -771,8 +780,17 @@ class _ClsBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final v = visit;
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppColors.violet, borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.fromLTRB(14, 15, 14, 15),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0, 0.55, 1],
+          colors: [Color(0xFF2A86EC), AppColors.primary, AppColors.primaryDeep],
+        ),
+        boxShadow: const [BoxShadow(color: Color(0x611462C2), blurRadius: 18, spreadRadius: -8, offset: Offset(0, 10))],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -781,7 +799,7 @@ class _ClsBanner extends StatelessWidget {
               const Expanded(
                 child: Text(
                   'Làm cận lâm sàng',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
                 ),
               ),
               if (v.clsSlipNo != null)
@@ -802,7 +820,7 @@ class _ClsBanner extends StatelessWidget {
           Text(
             'BS. ${v.doctorName} đã chỉ định ${v.clsOrders.length} dịch vụ. Làm xong tất cả rồi bấm '
             '"Tôi đã có kết quả" để quay lại hàng đợi nghe kết luận.',
-            style: TextStyle(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85), height: 1.5),
+            style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.92), height: 1.5),
           ),
         ],
       ),
@@ -833,7 +851,7 @@ class _ClsOrderTile extends StatelessWidget {
               children: [
                 Text(
                   o.name,
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.text),
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
                 ),
                 if ((o.note ?? '').isNotEmpty)
                   Padding(
@@ -843,50 +861,18 @@ class _ClsOrderTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(Icons.place_outlined, size: 14, color: AppColors.primary),
+                    const Icon(Icons.place_outlined, size: 14, color: AppColors.textSecondary),
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(
-                        (o.place ?? '').isNotEmpty ? o.place! : '${o.group} — hỏi quầy tiếp đón',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary),
+                        (o.place ?? '').isNotEmpty ? o.place! : '${o.group}, hỏi quầy tiếp đón',
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                       ),
                     ),
                   ],
                 ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NumberedLine extends StatelessWidget {
-  const _NumberedLine(this.n, this.text, {this.last = false});
-
-  final int n;
-  final String text;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: last ? 0 : 9),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(
-            radius: 10,
-            backgroundColor: AppColors.primaryTint,
-            child: Text(
-              '$n',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primary),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(text, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.5)),
           ),
         ],
       ),
