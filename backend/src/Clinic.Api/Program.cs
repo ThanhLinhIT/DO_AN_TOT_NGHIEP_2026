@@ -130,6 +130,7 @@ builder.Services.AddScoped<ClsLabService>();
 builder.Services.AddScoped<PatientRecordService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddHostedService<ExpireAppointmentsJob>();
+builder.Services.AddHostedService<CloseUnfinishedClsVisitsJob>();
 builder.Services.AddHostedService<RecheckReminderJob>();
 builder.Services.AddHostedService<ArrivalReminderJob>();
 

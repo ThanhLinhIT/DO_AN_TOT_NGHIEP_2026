@@ -4,6 +4,7 @@ using Clinic.Api.Dtos;
 using Clinic.Api.Models;
 using Clinic.Api.Services;
 using Clinic.Api.Services.Admin;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Clinic.Tests;
@@ -247,5 +248,136 @@ public class ClsLabTests
         Assert.Equal(UserRole.ClsTech, ok.Role);
         Assert.Equal(svc.Group, ok.ClsGroup);
         Assert.Contains(await accounts.List(), a => a.Id == ok.Id);
+    }
+
+    // ---------- Tình huống biên: hết buổi, bác sĩ nghỉ, người bệnh bỏ về ----------
+
+    private static readonly DateTime Afternoon = Day.ToDateTime(new TimeOnly(14, 0));
+
+    private static async Task AddShift(Stack s, int doctorId, Session session)
+    {
+        s.Db.Shifts.Add(new Shift { DoctorId = doctorId, Date = Day, Session = session });
+        await s.Db.SaveChangesAsync();
+    }
+
+    /// <summary>Hai phòng trả kết quả cho mọi chỉ định của lượt khám.</summary>
+    private static async Task CompleteAll(Stack s, Scenario sc)
+    {
+        foreach (var (group, svc) in new[] { (sc.LabGroup, sc.Lab), (sc.EcgGroup, sc.Ecg) })
+        {
+            var tech = await T.ClsTech(s.Db, group);
+            await s.Lab.Receive(tech.Id, sc.VisitId);
+            await s.Lab.Complete(tech.Id, OrderOf(s, sc.VisitId, svc), "Bình thường");
+        }
+    }
+
+    private static Specialty SpecialtyOf(Stack s, int doctorId) => s.Db.Doctors.Include(d => d.Specialty).Single(d => d.Id == doctorId).Specialty;
+
+    [Fact] // Kết quả về khi đã sang buổi chiều: bác sĩ chỉ định trực chiều → hàng đợi buổi chiều của bác sĩ, gọi được
+    public async Task Results_after_session_change_go_to_current_session()
+    {
+        var s = new Stack();
+        var sc = await Ordered(s, 1);
+        await AddShift(s, sc.DoctorId, Session.Afternoon);
+
+        s.Clock.Now = Afternoon;
+        await CompleteAll(s, sc);
+
+        var v = s.Db.Visits.Single(x => x.Id == sc.VisitId);
+        Assert.Equal((VisitStatus.Waiting, Session.Afternoon, sc.DoctorId), (v.Status, v.Session, v.DoctorId));
+        var called = await s.Queue.CallNext(sc.DoctorId);
+        Assert.Equal(sc.VisitId, called.Called!.Id);
+    }
+
+    [Fact] // Sang buổi chiều mà bác sĩ chỉ định không trực → bác sĩ cùng chuyên khoa đang trực khám lần 2
+    public async Task Results_go_to_colleague_when_ordering_doctor_off_duty()
+    {
+        var s = new Stack();
+        var sc = await Ordered(s, 1);
+        var colleague = await T.Doctor(s.Db, SpecialtyOf(s, sc.DoctorId), Day, Session.Afternoon);
+
+        s.Clock.Now = Afternoon;
+        await CompleteAll(s, sc);
+
+        var v = s.Db.Visits.Single(x => x.Id == sc.VisitId);
+        Assert.Equal((VisitStatus.Waiting, Session.Afternoon, colleague.Id), (v.Status, v.Session, v.DoctorId));
+        var notice = s.Db.Notifications.Single(n => n.VisitId == sc.VisitId && n.Type == NotificationType.ClsResultsReady);
+        Assert.StartsWith("Bác sĩ chỉ định không trực buổi này", notice.Body);
+    }
+
+    [Fact] // Không còn bác sĩ trực: giữ "Chờ KQ CLS"; sang ngày mới thì đóng lượt, chỉ định chưa làm ghi Không thực hiện
+    public async Task Unfinished_visits_are_closed_next_day()
+    {
+        var s = new Stack();
+        var sc = await Ordered(s, 1);
+        var labTech = await T.ClsTech(s.Db, sc.LabGroup);
+        var ecgTech = await T.ClsTech(s.Db, sc.EcgGroup);
+        var labOrder = OrderOf(s, sc.VisitId, sc.Lab);
+        var ecgOrder = OrderOf(s, sc.VisitId, sc.Ecg);
+
+        // Hết ngày: xét nghiệm đã lấy mẫu (chờ kết quả), điện tâm đồ người bệnh chưa đến làm
+        await s.Lab.Receive(labTech.Id, sc.VisitId);
+        await s.Lab.CloseUnfinishedVisits();
+        Assert.Equal(VisitStatus.WaitingCls, s.Db.Visits.Single(x => x.Id == sc.VisitId).Status); // trong ngày thì chưa đóng
+
+        // CSDL test dùng chung: có thể đóng thêm lượt dở của test khác, nên chỉ kiểm tra lượt của mình
+        s.Clock.Now = Day.AddDays(1).ToDateTime(new TimeOnly(0, 10));
+        Assert.True(await s.Lab.CloseUnfinishedVisits() >= 1);
+
+        var v = s.Db.Visits.Include(x => x.ClsOrders).Single(x => x.Id == sc.VisitId);
+        Assert.Equal(VisitStatus.Skipped, v.Status);
+        Assert.Equal(ClsOrderStatus.InProgress, v.ClsOrders.Single(o => o.Id == labOrder).Status);
+        Assert.Equal(ClsOrderStatus.NotPerformed, v.ClsOrders.Single(o => o.Id == ecgOrder).Status);
+        Assert.Contains(s.Db.Notifications, n => n.VisitId == sc.VisitId && n.Type == NotificationType.Skipped);
+
+        // KTV vẫn trả được kết quả mẫu đã lấy → người bệnh được báo, lượt khám không mở lại
+        await s.Lab.Complete(labTech.Id, labOrder, "Glucose 5,4 mmol/L");
+        Assert.Equal(VisitStatus.Skipped, s.Db.Visits.Single(x => x.Id == sc.VisitId).Status);
+        Assert.Contains(s.Db.Notifications, n => n.VisitId == sc.VisitId && n.Type == NotificationType.ClsFileAdded);
+        var reopen = await Assert.ThrowsAsync<AppException>(() => s.Lab.Receive(ecgTech.Id, sc.VisitId));
+        Assert.Equal(ErrorCode.InvalidState, reopen.Code);
+    }
+
+    [Fact] // Sang buổi chiều, không bác sĩ nào của chuyên khoa trực → không xếp vào hàng đợi không ai gọi
+    public async Task No_doctor_on_duty_keeps_visit_waiting_cls()
+    {
+        var s = new Stack();
+        var sc = await Ordered(s, 1);
+
+        s.Clock.Now = Afternoon;
+        await CompleteAll(s, sc);
+
+        Assert.Equal(VisitStatus.WaitingCls, s.Db.Visits.Single(x => x.Id == sc.VisitId).Status);
+        var notice = s.Db.Notifications.Single(n => n.VisitId == sc.VisitId && n.Type == NotificationType.ClsResultsReady);
+        Assert.Contains("đặt lịch tái khám", notice.Body);
+    }
+
+    [Fact] // Bác sĩ nghỉ đột xuất: người đang làm CLS chuyển theo, có kết quả thì khám lần 2 với bác sĩ nhận
+    public async Task Transfer_moves_patients_doing_cls()
+    {
+        var s = new Stack();
+        var sc = await Ordered(s, 1);
+        var receiver = await T.Doctor(s.Db, SpecialtyOf(s, sc.DoctorId), Day, Session.Morning);
+
+        var moved = await s.Queue.Transfer(sc.DoctorId, Day, Session.Morning);
+        Assert.Contains(moved.Moves, m => m.VisitId == sc.VisitId && m.ToDoctorId == receiver.Id);
+
+        await CompleteAll(s, sc);
+        var v = s.Db.Visits.Single(x => x.Id == sc.VisitId);
+        Assert.Equal((VisitStatus.Waiting, receiver.Id), (v.Status, v.DoctorId));
+    }
+
+    [Fact] // Mọi chỉ định đều không thực hiện: vẫn về hàng đợi, thông báo không nói "đọc kết quả"
+    public async Task All_not_performed_message_does_not_mention_results()
+    {
+        var s = new Stack();
+        var sc = await Ordered(s, 1);
+        await s.Lab.Skip((await T.ClsTech(s.Db, sc.LabGroup)).Id, OrderOf(s, sc.VisitId, sc.Lab), "Chưa nhịn ăn");
+        await s.Lab.Skip((await T.ClsTech(s.Db, sc.EcgGroup)).Id, OrderOf(s, sc.VisitId, sc.Ecg), "Máy bảo trì");
+
+        Assert.Equal(VisitStatus.Waiting, s.Db.Visits.Single(x => x.Id == sc.VisitId).Status);
+        var notice = s.Db.Notifications.Single(n => n.VisitId == sc.VisitId && n.Type == NotificationType.ClsResultsReady);
+        Assert.Contains("không thực hiện được", notice.Body);
+        Assert.DoesNotContain("đọc kết quả", notice.Body);
     }
 }
