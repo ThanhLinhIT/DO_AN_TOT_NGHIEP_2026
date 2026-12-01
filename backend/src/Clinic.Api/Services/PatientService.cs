@@ -58,7 +58,9 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
             v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt,
             await settings.NearTurnThreshold(), await settings.AbsentLimit(),
             ahead is { } n ? clock.Now.AddMinutes(n * await settings.AvgExamMinutes()) : null,
-            v.Doctor.Room, v.Status == VisitStatus.Done ? v.Exam?.Diagnosis ?? v.Exam?.Conclusion : null);
+            v.Doctor.Room, v.Status == VisitStatus.Done ? v.Exam?.Diagnosis ?? v.Exam?.Conclusion : null,
+            v.Appointment?.Code,
+            v.ClsOrders.Any(o => !o.Status.IsFinal()) ? v.Appointment?.QrToken : null);
     }
 
     // ---------- Lịch sử ----------

@@ -75,6 +75,11 @@ public class ClsLabTests
         var notReceived = await Assert.ThrowsAsync<AppException>(() => s.Lab.Upload(labTech.Id, labOrder, "kq.pdf", Pdf.Length, new MemoryStream(Pdf)));
         Assert.Equal(ErrorCode.ClsNotReceived, notReceived.Code);
 
+        // App người bệnh hiện lại mã QR (đã ẩn sau check-in) để đưa KTV quét khi còn chỉ định chưa xong
+        var journey = await s.Patient.Current(sc.PatientId);
+        Assert.Equal(sc.QrToken, journey!.ClsQrToken);
+        Assert.Equal(sc.Code, journey.AppointmentCode);
+
         // Quét mã QR trên app (cùng mã check-in) → phiếu của phòng → tiếp nhận
         var found = await s.Lab.Lookup(labTech.Id, new ClsLookupRequest(sc.QrToken, null));
         Assert.Equal(sc.VisitId, found.VisitId);
@@ -117,6 +122,7 @@ public class ClsLabTests
         var queue = await s.Queue.Snapshot(sc.DoctorId, Day, Session.Morning);
         Assert.Equal(sc.VisitId, queue.Waiting[^1].Id); // cuối hàng đợi (khám lần 2)
         Assert.Empty(queue.WaitingCls);
+        Assert.Null((await s.Patient.Current(sc.PatientId))!.ClsQrToken); // đủ kết quả → không còn hiện QR
 
         // Bác sĩ xem kết quả theo từng chỉ định, file gắn đúng chỉ định; người bệnh xem được file
         var detail = await s.Exam.Get(sc.DoctorId, sc.VisitId);

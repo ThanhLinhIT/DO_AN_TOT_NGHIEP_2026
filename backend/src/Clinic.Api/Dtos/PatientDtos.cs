@@ -60,7 +60,11 @@ public record PatientVisitDto(
     /// <summary>Phòng khám của bác sĩ (null = chưa khai báo).</summary>
     string? Room,
     /// <summary>Chẩn đoán khi lượt đã Hoàn tất — đưa lên thẻ Trang chủ.</summary>
-    string? Diagnosis);
+    string? Diagnosis,
+    /// <summary>Mã lịch hẹn của lượt khám (KTV nhập tay khi không quét được QR).</summary>
+    string? AppointmentCode = null,
+    /// <summary>Mã QR để KTV cận lâm sàng quét tiếp nhận — chỉ trả khi còn chỉ định chưa có kết quả.</summary>
+    string? ClsQrToken = null);
 
 /// <summary>Token FCM của thiết bị bệnh nhân (đăng ký nhận thông báo đẩy).</summary>
 public record PushTokenRequest([Required(ErrorMessage = "Thiếu token thiết bị"), MaxLength(300, ErrorMessage = "Token thiết bị không hợp lệ")] string Token);
