@@ -69,6 +69,8 @@ public record DoctorQueueDto(
     bool SessionEnded = false);
 
 // ---------- QT-02: Chuyển hàng đợi ----------
-public record AdminQueueDto(int DoctorId, string DoctorCode, string DoctorName, bool IsOnLeave, bool OnDuty, List<VisitItemDto> Waiting, int ExaminingCount, int DoneCount);
+/// <summary>Hàng đợi một bác sĩ ở màn chuyển hàng đợi; <paramref name="ClsCount"/> = số người đang làm CLS (cũng được chuyển khi bác sĩ nghỉ).</summary>
+public record AdminQueueDto(int DoctorId, string DoctorCode, string DoctorName, bool IsOnLeave, bool OnDuty, List<VisitItemDto> Waiting,
+    int ExaminingCount, int ClsCount, int DoneCount);
 public record TransferResult(int FromDoctorId, int Moved, List<TransferMove> Moves);
 public record TransferMove(int VisitId, int QueueNumber, string PatientName, int ToDoctorId, string ToDoctorName);

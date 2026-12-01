@@ -311,9 +311,10 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             var mine = visits.Where(v => v.DoctorId == d.Id).ToList();
             return new AdminQueueDto(d.Id, d.Code, d.FullName, shift?.IsOnLeave ?? false, shift != null,
                 mine.Where(v => v.Status == VisitStatus.Waiting).Select(v => VisitMapper.ToItem(v, today)).ToList(),
-                mine.Count(v => v.Status is VisitStatus.Called or VisitStatus.Examining or VisitStatus.WaitingCls),
+                mine.Count(v => v.Status is VisitStatus.Called or VisitStatus.Examining),
+                mine.Count(v => v.Status == VisitStatus.WaitingCls),
                 mine.Count(v => v.Status == VisitStatus.Done));
-        }).Where(q => q.OnDuty || q.Waiting.Count > 0).ToList();
+        }).Where(q => q.OnDuty || q.Waiting.Count > 0 || q.ClsCount > 0).ToList();
     }
 
     /// <summary>Đánh dấu bác sĩ nghỉ (hoặc trở lại) trong phần còn lại của buổi. Nghỉ = không nhận thêm bệnh nhân khi check-in.</summary>
