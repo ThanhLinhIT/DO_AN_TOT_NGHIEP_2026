@@ -21,8 +21,6 @@ class VisitRepository {
   }
 
   /// Bệnh nhân báo đã làm xong cận lâm sàng → quay lại hàng đợi của bác sĩ.
-  Future<CurrentVisit> clsReturned(int visitId) async =>
-      CurrentVisit.fromJson(await _api.post('/api/patient/visits/$visitId/cls-returned') as Map<String, dynamic>);
 
   Future<List<VisitHistoryItem>> history() async {
     final list = await _getOrCached('/api/patient/visits', 'visits.json') as List;
