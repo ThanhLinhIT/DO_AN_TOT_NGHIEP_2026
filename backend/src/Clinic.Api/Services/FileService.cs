@@ -7,12 +7,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Clinic.Api.Services;
 
 /// <summary>
-/// BS-04: đính kèm kết quả CLS (PDF/JPG/PNG ≤ MaxFileMb — NFR-08).
-/// Nội dung file lưu trong CSDL (bảng ClsFileContents, varbinary) cùng giao dịch với metadata (ClsFiles):
-/// sao lưu CSDL là đủ, không có file mồ côi trên đĩa. Khi xem, API trả nội dung dạng base64.
-/// Bổ sung sau Hoàn tất được trong ClsAttachDays ngày (BR-11) và bệnh nhân được báo (FR-BS-10).
+/// File kết quả CLS (PDF/JPG/PNG ≤ MaxFileMb — NFR-08). Nội dung lưu trong CSDL (bảng ClsFileContents, varbinary) cùng
+/// giao dịch với metadata (ClsFiles): sao lưu CSDL là đủ, không có file mồ côi trên đĩa. Khi xem, API trả base64.
+/// Người tải lên là kỹ thuật viên CLS (<see cref="ClsLabService"/>); bác sĩ và bệnh nhân chỉ xem.
 /// </summary>
-public class FileService(ClinicDbContext db, IClock clock, SettingsService settings, ExamService exam, NotificationService notify)
+public class FileService(ClinicDbContext db, IClock clock, SettingsService settings)
 {
     private static readonly Dictionary<string, string> AllowedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -22,15 +21,11 @@ public class FileService(ClinicDbContext db, IClock clock, SettingsService setti
         [".png"] = "image/png",
     };
 
-    /// <summary>Đính kèm một file vào lượt khám của bác sĩ đang đăng nhập.</summary>
-    public async Task<ClsFileDto> Attach(int doctorId, int userId, int visitId, string fileName, long length, Stream content)
+    /// <summary>
+    /// Kiểm tra loại + dung lượng + chữ ký nội dung rồi thêm file vào lượt khám (chưa SaveChanges — nơi gọi lưu cùng nghiệp vụ).
+    /// </summary>
+    public async Task<ClsFile> Build(int visitId, int? orderId, int userId, string fileName, long length, Stream content)
     {
-        var v = await exam.LoadOwnFull(doctorId, visitId);
-        if (v.Status is VisitStatus.Waiting or VisitStatus.Called or VisitStatus.Skipped)
-            throw new AppException(ErrorCode.InvalidState, "Chỉ đính kèm kết quả CLS cho lượt đang khám, chờ KQ CLS hoặc đã hoàn tất");
-        if (!await exam.CanAttach(v))
-            throw new AppException(ErrorCode.AttachExpired, $"Đã quá {await settings.ClsAttachDays()} ngày kể từ khi hoàn tất — không thể bổ sung kết quả CLS (BR-11)");
-
         var contentType = ContentTypeOf(fileName)
             ?? throw new AppException(ErrorCode.FileType, "Chỉ chấp nhận file PDF, JPG hoặc PNG");
         var maxBytes = await settings.MaxFileMb() * 1024L * 1024L;
@@ -46,36 +41,18 @@ public class FileService(ClinicDbContext db, IClock clock, SettingsService setti
 
         var f = new ClsFile
         {
-            VisitId = v.Id, FileName = Path.GetFileName(fileName), ContentType = contentType,
+            VisitId = visitId, ClsOrderId = orderId, FileName = Path.GetFileName(fileName), ContentType = contentType,
             SizeBytes = data.Length, UploadedAt = clock.Now, UploadedByUserId = userId,
             Content = new ClsFileContent { Data = data },
         };
         db.ClsFiles.Add(f);
-        await db.SaveChangesAsync(); // metadata + nội dung trong cùng một giao dịch
-
-        // FR-BS-10: bổ sung sau khi đã hoàn tất → bệnh nhân được báo có kết quả mới
-        if (v.Status == VisitStatus.Done)
-            await notify.Send(v.PatientId, NotificationType.ClsFileAdded, "Có kết quả cận lâm sàng mới",
-                $"BS. {v.Doctor.FullName} vừa bổ sung file \"{f.FileName}\" vào lượt khám ngày {v.Date:dd/MM/yyyy}. Xem trong Lịch sử khám.", v.Id);
-        await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
-        return VisitMapper.ToFile(f);
-    }
-
-    /// <summary>Xoá file đã đính kèm (bác sĩ phụ trách lượt khám; cùng điều kiện thời hạn BR-11). Nội dung xoá theo (cascade).</summary>
-    public async Task Delete(int doctorId, int fileId)
-    {
-        var f = await db.ClsFiles.Include(x => x.Visit).FirstOrDefaultAsync(x => x.Id == fileId && x.Visit.DoctorId == doctorId)
-            ?? throw AppException.NotFound("file đính kèm");
-        if (!await exam.CanAttach(f.Visit))
-            throw new AppException(ErrorCode.AttachExpired, "Đã quá hạn chỉnh sửa kết quả CLS của lượt khám này (BR-11)");
-        db.ClsFiles.Remove(f);
-        await db.SaveChangesAsync();
-        await notify.PushVisitChanged(f.Visit.PatientId, f.Visit.Id, f.Visit.Status);
+        return f;
     }
 
     /// <summary>
     /// Xem file (nội dung base64): bệnh nhân chỉ file của lượt khám mình (BR-13); bác sĩ file của lượt mình phụ trách
-    /// hoặc của bệnh nhân mình đang khám; admin/tiếp nhận không có quyền xem nội dung y khoa.
+    /// hoặc của bệnh nhân mình đang khám; KTV file của lượt có chỉ định thuộc nhóm phòng mình;
+    /// admin/tiếp nhận không có quyền xem nội dung y khoa.
     /// </summary>
     public async Task<ClsFileContentDto> Open(CurrentUser me, int fileId)
     {
@@ -84,6 +61,8 @@ public class FileService(ClinicDbContext db, IClock clock, SettingsService setti
         {
             UserRole.Patient => f.Visit.PatientId == me.PatientId,
             UserRole.Doctor => f.Visit.DoctorId == me.DoctorId || await db.Visits.AnyAsync(x => x.PatientId == f.Visit.PatientId && x.DoctorId == me.DoctorId),
+            UserRole.ClsTech => await db.Users.Where(u => u.Id == me.UserId).Select(u => u.ClsGroup).FirstOrDefaultAsync() is { } g
+                                && await db.ClsOrders.AnyAsync(o => o.VisitId == f.VisitId && o.ClsService.Group == g),
             _ => false,
         };
         if (!allowed) throw AppException.NotFound("file");

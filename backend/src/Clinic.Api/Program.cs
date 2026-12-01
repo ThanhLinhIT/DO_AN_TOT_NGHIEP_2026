@@ -126,6 +126,7 @@ builder.Services.AddScoped<QueueService>();
 builder.Services.AddScoped<CheckinService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<FileService>();
+builder.Services.AddScoped<ClsLabService>();
 builder.Services.AddScoped<PatientRecordService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddHostedService<ExpireAppointmentsJob>();

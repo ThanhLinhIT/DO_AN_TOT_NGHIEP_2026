@@ -70,6 +70,13 @@ public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime,
         catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được BookingQueueChanged cho chuyên khoa {SpecialtyId}", specialtyId); }
     }
 
+    /// <summary>Danh sách chờ của phòng CLS (nhóm dịch vụ) thay đổi → web KTV gọi lại GET /api/cls/worklist.</summary>
+    public async Task PushClsQueueChanged(string group)
+    {
+        try { await realtime.ClsQueueChanged(group); }
+        catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được ClsQueueChanged cho nhóm {Group}", group); }
+    }
+
     public async Task PushQueueChanged(int doctorId)
     {
         try { await realtime.QueueChanged(doctorId); }

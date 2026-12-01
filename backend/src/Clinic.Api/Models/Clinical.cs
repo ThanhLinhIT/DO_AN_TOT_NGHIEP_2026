@@ -139,14 +139,31 @@ public class ClsOrder
     public ClsService ClsService { get; set; } = null!;
     public string? Note { get; set; }
     public DateTime OrderedAt { get; set; } = DateTime.Now;
+
+    // ----- Thực hiện (kỹ thuật viên CLS) -----
+    public ClsOrderStatus Status { get; set; } = ClsOrderStatus.Pending;
+    /// <summary>Lúc KTV tiếp nhận người bệnh (quét mã) và bắt đầu thực hiện.</summary>
+    public DateTime? StartedAt { get; set; }
+    /// <summary>Lúc trả kết quả hoặc ghi nhận không thực hiện.</summary>
+    public DateTime? CompletedAt { get; set; }
+    /// <summary>Tài khoản KTV thực hiện / trả kết quả.</summary>
+    public int? PerformedByUserId { get; set; }
+    public User? PerformedBy { get; set; }
+    /// <summary>Kết quả tóm tắt (Đã có kết quả) hoặc lý do (Không thực hiện). Khóa sau khi trả.</summary>
+    public string? ResultNote { get; set; }
+
+    public ICollection<ClsFile> Files { get; set; } = new List<ClsFile>();
 }
 
-/// <summary>File kết quả CLS đính kèm (BS-04). PDF/JPG/PNG ≤ 10MB (NFR-08).</summary>
+/// <summary>File kết quả CLS do KTV tải lên cho một chỉ định. PDF/JPG/PNG ≤ 10MB (NFR-08).</summary>
 public class ClsFile
 {
     public int Id { get; set; }
     public int VisitId { get; set; }
     public Visit Visit { get; set; } = null!;
+    /// <summary>Chỉ định mà file này là kết quả. null = file của bản cũ (bác sĩ đính kèm chung cho lượt khám).</summary>
+    public int? ClsOrderId { get; set; }
+    public ClsOrder? ClsOrder { get; set; }
     public string FileName { get; set; } = "";
     /// <summary>
     /// Chỉ còn ở file tải lên khi hệ thống còn lưu trên đĩa (tên GUID trong Clinic:UploadDir).

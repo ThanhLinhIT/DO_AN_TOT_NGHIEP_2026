@@ -221,23 +221,42 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 
         var names = string.Join(", ", services.Select(s => s.Name));
         await notify.Send(v.PatientId, NotificationType.ClsOrdered, "Bạn có chỉ định cận lâm sàng",
-            $"{names}. Xem nơi thực hiện trên app; làm xong bấm “Tôi đã có kết quả” để quay lại hàng đợi.", v.Id);
+            $"{names}. Đến nơi thực hiện ghi trên app và đưa mã QR cho kỹ thuật viên. Khi đủ kết quả, hệ thống tự đưa bạn về hàng đợi của bác sĩ.", v.Id);
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
+        foreach (var group in services.Select(s => s.Group).Distinct()) await notify.PushClsQueueChanged(group);
         await AfterQueueChanged(doctorId, v.Date, v.Session);
         return await Snapshot(doctorId, v.Date, v.Session);
     }
 
-    /// <summary>Chờ KQ CLS → Đang chờ (cuối hàng đợi, khám lần 2). Bệnh nhân tự bấm trên app hoặc bác sĩ/tiếp nhận làm thay.</summary>
-    public async Task<Visit> ReturnFromCls(Visit v)
+    /// <summary>
+    /// Chờ KQ CLS → Đang chờ (cuối hàng đợi, khám lần 2) — chỉ đổi trạng thái, chưa lưu, để gộp vào transaction của nơi gọi
+    /// (KTV trả kết quả cuối cùng). Sau khi lưu phải gọi <see cref="AfterReturnedFromCls"/>.
+    /// </summary>
+    public async Task MarkReturnedFromCls(Visit v)
     {
         Require(v, VisitStatus.WaitingCls, "Lượt khám không ở trạng thái Chờ kết quả CLS");
         v.Status = VisitStatus.Waiting;
         v.ReturnedFromCls = true;
         v.QueuedAt = await EndOfQueue(v);
         v.NearTurnNotified = false;
-        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Sau khi lượt khám đã quay lại hàng đợi: báo app bệnh nhân + cập nhật hàng đợi bác sĩ.</summary>
+    public async Task AfterReturnedFromCls(Visit v)
+    {
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
         await AfterQueueChanged(v.DoctorId, v.Date, v.Session);
+    }
+
+    /// <summary>
+    /// Dự phòng của bác sĩ: đưa người bệnh về hàng đợi trước khi KTV trả đủ kết quả (ví dụ người bệnh quay lại phòng khám
+    /// hỏi). Bình thường hệ thống tự đưa về khi chỉ định cuối cùng có kết quả (<see cref="ClsLabService"/>).
+    /// </summary>
+    public async Task<Visit> ReturnFromCls(Visit v)
+    {
+        await MarkReturnedFromCls(v);
+        await db.SaveChangesAsync();
+        await AfterReturnedFromCls(v);
         return v;
     }
 

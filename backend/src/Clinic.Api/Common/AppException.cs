@@ -38,9 +38,14 @@ public static class ErrorCode
     public const string InvalidState = "INVALID_STATE";
     public const string ConclusionRequired = "CONCLUSION_REQUIRED";
     public const string ExamLocked = "EXAM_LOCKED";
-    public const string AttachExpired = "ATTACH_EXPIRED";
     public const string FileType = "FILE_TYPE";
     public const string FileTooLarge = "FILE_TOO_LARGE";
+
+    // Cận lâm sàng (KTV)
+    public const string NoClsOrder = "NO_CLS_ORDER";           // người bệnh không có chỉ định thuộc phòng của KTV
+    public const string ClsNotReceived = "CLS_NOT_RECEIVED";   // chưa tiếp nhận người bệnh (chưa quét mã) mà tải / trả kết quả
+    public const string ClsResultRequired = "CLS_RESULT_REQUIRED";
+    public const string ClsResultLocked = "CLS_RESULT_LOCKED"; // kết quả đã trả: không sửa / xóa, chỉ bổ sung file
 
     // Quản trị
     public const string ShiftConflict = "SHIFT_CONFLICT";

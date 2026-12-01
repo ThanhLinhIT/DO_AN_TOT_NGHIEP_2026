@@ -33,10 +33,6 @@ public class PatientController(PatientService patient, NotificationService notif
     [HttpGet("visits/{id:int}")]
     public Task<VisitDetailDto> Detail(int id) => patient.Detail(me.RequirePatientId(), id);
 
-    /// <summary>"Tôi đã có kết quả CLS" → quay lại hàng đợi.</summary>
-    [HttpPost("visits/{id:int}/cls-returned")]
-    public Task<PatientVisitDto> ClsReturned(int id) => patient.ClsReturned(me.RequirePatientId(), id);
-
     [HttpGet("notifications")]
     public Task<List<NotificationDto>> Notifications([FromQuery] int take = 50) => notify.List(me.RequirePatientId(), take);
 

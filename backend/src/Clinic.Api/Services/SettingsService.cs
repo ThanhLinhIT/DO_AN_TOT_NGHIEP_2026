@@ -23,7 +23,6 @@ public class SettingsService(ClinicDbContext db)
 
     public Task<int> NearTurnThreshold() => GetInt(SettingKeys.NearTurnThreshold);
     public Task<int> AbsentLimit() => GetInt(SettingKeys.AbsentLimit);
-    public Task<int> ClsAttachDays() => GetInt(SettingKeys.ClsAttachDays);
     public Task<int> MaxFileMb() => GetInt(SettingKeys.MaxFileMb);
     public Task<int> RecheckReminderDays() => GetInt(SettingKeys.RecheckReminderDays);
     /// <summary>Thời gian khám trung bình (phút), tối thiểu 1 để giờ dự kiến luôn tăng theo số.</summary>

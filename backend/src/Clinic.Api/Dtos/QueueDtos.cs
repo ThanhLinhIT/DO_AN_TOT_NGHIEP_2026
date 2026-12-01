@@ -52,7 +52,13 @@ public record VisitItemDto(
     bool AssignedAtCounter, string? SymptomNote,
     bool IsPriority, string? PriorityReason);
 
-public record ClsOrderDto(int Id, int ClsServiceId, string Code, string Name, string Group, string? Place, string? Note);
+/// <summary>
+/// Một chỉ định CLS kèm tình trạng thực hiện: <c>Status</c>, giờ KTV tiếp nhận / trả kết quả, kết quả tóm tắt
+/// (hoặc lý do không thực hiện), tên KTV. Các trường thêm có giá trị mặc định để client cũ vẫn đọc được.
+/// </summary>
+public record ClsOrderDto(int Id, int ClsServiceId, string Code, string Name, string Group, string? Place, string? Note,
+    ClsOrderStatus Status = ClsOrderStatus.Pending, DateTime? OrderedAt = null, DateTime? StartedAt = null, DateTime? CompletedAt = null,
+    string? ResultNote = null, string? PerformedByName = null);
 
 /// <summary>Snapshot toàn bộ hàng đợi của một bác sĩ trong buổi (client vẽ lại toàn bộ khi nhận QueueChanged).</summary>
 public record DoctorQueueDto(

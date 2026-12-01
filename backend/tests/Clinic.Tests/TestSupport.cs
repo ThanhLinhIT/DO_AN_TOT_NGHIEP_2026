@@ -24,10 +24,12 @@ public class FakeNotifier : IRealtimeNotifier
     public List<(int patientId, object payload)> VisitChanges { get; } = [];
     public List<(int patientId, object payload)> Notifications { get; } = [];
     public List<(int patientId, object payload)> BookingQueueChanges { get; } = [];
+    public List<string> ClsQueueChangedGroups { get; } = [];
     public Task QueueChanged(int doctorId) { QueueChangedDoctors.Add(doctorId); return Task.CompletedTask; }
     public Task VisitChanged(int patientId, object payload) { VisitChanges.Add((patientId, payload)); return Task.CompletedTask; }
     public Task NotifyPatient(int patientId, object notification) { Notifications.Add((patientId, notification)); return Task.CompletedTask; }
     public Task BookingQueueChanged(int patientId, object payload) { lock (BookingQueueChanges) BookingQueueChanges.Add((patientId, payload)); return Task.CompletedTask; }
+    public Task ClsQueueChanged(string group) { lock (ClsQueueChangedGroups) ClsQueueChangedGroups.Add(group); return Task.CompletedTask; }
 }
 
 /// <summary>CurrentUser giả lập từ claims (kiểm tra phân quyền trong service không cần HTTP).</summary>
@@ -35,6 +37,7 @@ public static class FakeUser
 {
     public static CurrentUser Patient(int patientId, int userId = 0) => Build(UserRole.Patient, userId, (ClaimNames.PatientId, patientId.ToString()));
     public static CurrentUser Doctor(int doctorId, int userId = 0) => Build(UserRole.Doctor, userId, (ClaimNames.DoctorId, doctorId.ToString()));
+    public static CurrentUser ClsTech(int userId) => Build(UserRole.ClsTech, userId);
 
     private static CurrentUser Build(UserRole role, int userId, params (string type, string value)[] extra)
     {
@@ -123,6 +126,24 @@ public static class T
         db.Users.Add(u);
         await db.SaveChangesAsync();
         return u.Patient;
+    }
+
+    /// <summary>Tài khoản kỹ thuật viên CLS thuộc nhóm phòng <paramref name="group"/> (null = chưa gán nhóm).</summary>
+    public static async Task<User> ClsTech(ClinicDbContext db, string? group)
+    {
+        var u = new User { Phone = NextPhone(), FullName = "KTV Test", Role = UserRole.ClsTech, ClsGroup = group, PasswordHash = AuthService.HashPassword("x") };
+        db.Users.Add(u);
+        await db.SaveChangesAsync();
+        return u;
+    }
+
+    /// <summary>Dịch vụ CLS với mã ngẫu nhiên trong nhóm <paramref name="group"/>.</summary>
+    public static async Task<ClsService> ClsService(ClinicDbContext db, string group, string name = "Dịch vụ CLS")
+    {
+        var svc = new ClsService { Code = "T" + Guid.NewGuid().ToString("N")[..6], Name = name, Group = group, Place = "Tầng 1" };
+        db.ClsServices.Add(svc);
+        await db.SaveChangesAsync();
+        return svc;
     }
 
     public static async Task<SessionQuota> Quota(ClinicDbContext db, Specialty spec, DateOnly date, Session session, int max)

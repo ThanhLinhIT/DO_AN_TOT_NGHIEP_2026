@@ -30,7 +30,7 @@ public class DoctorQueueController(QueueService queue, CurrentUser me) : Control
     [HttpPost("visits/{id:int}/cls-orders")]
     public Task<DoctorQueueDto> OrderCls(int id, List<ClsOrderRequest> orders) => queue.OrderCls(me.RequireDoctorId(), id, orders);
 
-    /// <summary>Dự phòng khi bệnh nhân không dùng được app: bác sĩ đưa bệnh nhân đã có KQ CLS về hàng đợi.</summary>
+    /// <summary>Dự phòng: bác sĩ đưa người bệnh về hàng đợi trước khi KTV trả đủ kết quả (bình thường hệ thống tự đưa về).</summary>
     [HttpPost("visits/{id:int}/return-to-queue")]
     public Task<DoctorQueueDto> ReturnToQueue(int id) => queue.ReturnFromClsByDoctor(me.RequireDoctorId(), id);
 }

@@ -123,6 +123,9 @@ namespace Clinic.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("ClsOrderId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -150,6 +153,8 @@ namespace Clinic.Api.Data.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClsOrderId");
 
                     b.HasIndex("UploadedByUserId");
 
@@ -184,6 +189,9 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<int>("ClsServiceId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Note")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
@@ -191,12 +199,30 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<DateTime>("OrderedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("PerformedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResultNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.Property<int>("VisitId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ClsServiceId");
+
+                    b.HasIndex("PerformedByUserId");
+
+                    b.HasIndex("Status", "OrderedAt")
+                        .HasDatabaseName("IX_ClsOrders_Worklist");
 
                     b.HasIndex("VisitId", "ClsServiceId")
                         .IsUnique()
@@ -631,6 +657,10 @@ namespace Clinic.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ClsGroup")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -774,6 +804,11 @@ namespace Clinic.Api.Data.Migrations
 
             modelBuilder.Entity("Clinic.Api.Models.ClsFile", b =>
                 {
+                    b.HasOne("Clinic.Api.Models.ClsOrder", "ClsOrder")
+                        .WithMany("Files")
+                        .HasForeignKey("ClsOrderId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("Clinic.Api.Models.User", null)
                         .WithMany()
                         .HasForeignKey("UploadedByUserId")
@@ -785,6 +820,8 @@ namespace Clinic.Api.Data.Migrations
                         .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("ClsOrder");
 
                     b.Navigation("Visit");
                 });
@@ -808,6 +845,11 @@ namespace Clinic.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Clinic.Api.Models.User", "PerformedBy")
+                        .WithMany()
+                        .HasForeignKey("PerformedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Clinic.Api.Models.Visit", "Visit")
                         .WithMany("ClsOrders")
                         .HasForeignKey("VisitId")
@@ -815,6 +857,8 @@ namespace Clinic.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ClsService");
+
+                    b.Navigation("PerformedBy");
 
                     b.Navigation("Visit");
                 });
@@ -937,6 +981,11 @@ namespace Clinic.Api.Data.Migrations
             modelBuilder.Entity("Clinic.Api.Models.ClsFile", b =>
                 {
                     b.Navigation("Content");
+                });
+
+            modelBuilder.Entity("Clinic.Api.Models.ClsOrder", b =>
+                {
+                    b.Navigation("Files");
                 });
 
             modelBuilder.Entity("Clinic.Api.Models.Doctor", b =>

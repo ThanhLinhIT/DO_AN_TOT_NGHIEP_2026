@@ -33,6 +33,7 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             e.Property(x => x.Phone).HasMaxLength(20).IsRequired();
             e.Property(x => x.PasswordHash).HasMaxLength(200).IsRequired();
             e.Property(x => x.FullName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.ClsGroup).HasMaxLength(60);
             e.HasIndex(x => x.Phone).IsUnique().HasDatabaseName("UX_Users_Phone");
         });
 
@@ -166,7 +167,11 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
         b.Entity<ClsOrder>(e =>
         {
             e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.ResultNote).HasMaxLength(1000);
             e.HasIndex(x => new { x.VisitId, x.ClsServiceId }).IsUnique().HasDatabaseName("UX_ClsOrders_Visit_Service");
+            // Danh sách chờ của phòng CLS: lọc theo trạng thái, xếp theo giờ chỉ định
+            e.HasIndex(x => new { x.Status, x.OrderedAt }).HasDatabaseName("IX_ClsOrders_Worklist");
+            e.HasOne(x => x.PerformedBy).WithMany().HasForeignKey(x => x.PerformedByUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Visit).WithMany(v => v.ClsOrders).HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.ClsService).WithMany().HasForeignKey(x => x.ClsServiceId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -178,6 +183,8 @@ public class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbCont
             e.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
             e.HasIndex(x => x.VisitId).HasDatabaseName("IX_ClsFiles_Visit");
             e.HasOne(x => x.Visit).WithMany(v => v.ClsFiles).HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Cascade);
+            // Xóa theo lượt khám đã cascade qua VisitId; SQL Server không cho hai đường cascade → không cascade ở đây
+            e.HasOne(x => x.ClsOrder).WithMany(o => o.Files).HasForeignKey(x => x.ClsOrderId).OnDelete(DeleteBehavior.NoAction);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 

@@ -28,4 +28,4 @@ public record ChangePasswordRequest(
 
 public record AuthResponse(string Token, DateTime ExpiresAt, MeResponse User);
 
-public record MeResponse(int UserId, string Phone, string FullName, UserRole Role, int? PatientId, int? DoctorId, string? SpecialtyName);
+public record MeResponse(int UserId, string Phone, string FullName, UserRole Role, int? PatientId, int? DoctorId, string? SpecialtyName, string? ClsGroup = null);
