@@ -1,6 +1,6 @@
 // Hiển thị (chỉ đọc) nội dung một lượt khám: sinh hiệu, khám lâm sàng, CLS, kết luận, đơn thuốc.
 import { useState } from 'react';
-import { Alert, Modal, Skeleton, StatusBadge, cn, ErrorNotice } from '../ui/kit.jsx';
+import { Alert, Code, Modal, Skeleton, StatusBadge, cn, ErrorNotice } from '../ui/kit.jsx';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { FileViewer } from './FileViewer.jsx';
@@ -71,6 +71,43 @@ export function FileLink({ f, onRemove }) {
   );
 }
 
+/**
+ * Kết quả cận lâm sàng theo từng chỉ định: trạng thái, nơi thực hiện, kết quả tóm tắt (hoặc lý do không thực hiện),
+ * KTV trả kết quả và file đính kèm của chỉ định đó. File của bản cũ (không gắn chỉ định) hiện ở cuối.
+ */
+export function ClsOrderResults({ orders = [], files = [] }) {
+  const loose = files.filter((f) => !orders.some((o) => o.id === f.clsOrderId));
+  return (
+    <div className="space-y-2">
+      {orders.map((o) => {
+        const mine = files.filter((f) => f.clsOrderId === o.id);
+        return (
+          <div key={o.id} className="rounded-md border border-line">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <Code>{o.code}</Code>
+              <span className="min-w-0 flex-1 text-sm font-medium">{o.name}{o.note && <span className="ml-2 text-xs font-normal text-ink-2">({o.note})</span>}</span>
+              <StatusBadge map="cls" value={o.status} size="sm" />
+            </div>
+            <div className="border-t border-line bg-subtle px-3 py-2 text-[13px]">
+              {o.status === 'Pending' && <span className="text-ink-3">Người bệnh chưa đến {o.place || o.group}.</span>}
+              {o.status === 'InProgress' && <span className="text-ink-2">Đang thực hiện tại {o.place || o.group} từ {fmtTime(o.startedAt)}{o.performedByName && ` · KTV ${o.performedByName}`}.</span>}
+              {o.status === 'NotPerformed' && <span className="text-danger"><b className="font-semibold">Không thực hiện:</b> {o.resultNote}</span>}
+              {o.status === 'Done' && (
+                <>
+                  {o.resultNote && <div className="whitespace-pre-wrap"><b className="font-semibold">Kết quả:</b> {o.resultNote}</div>}
+                  <div className="text-xs text-ink-3">Trả lúc {fmtTime(o.completedAt)} {fmtDate(o.completedAt)}{o.performedByName && ` · KTV ${o.performedByName}`}</div>
+                </>
+              )}
+              {mine.length > 0 && <div className="mt-2 space-y-1.5">{mine.map((f) => <FileLink key={f.id} f={f} />)}</div>}
+            </div>
+          </div>
+        );
+      })}
+      {loose.length > 0 && <div className="space-y-1.5">{loose.map((f) => <FileLink key={f.id} f={f} />)}</div>}
+    </div>
+  );
+}
+
 /** Nội dung đầy đủ một lượt khám (VisitDetailDto). */
 export function VisitDetailView({ v }) {
   const e = v.exam || {};
@@ -87,24 +124,12 @@ export function VisitDetailView({ v }) {
       </section>
       <Block title="Triệu chứng / lý do khám">{e.symptoms}</Block>
       <Block title="Chẩn đoán sơ bộ">{e.diagnosis}</Block>
-      {v.clsOrders.length > 0 && (
+      {(v.clsOrders.length > 0 || v.clsFiles.length > 0) && (
         <section>
-          <h4 className="mb-2 text-sm font-semibold">Chỉ định cận lâm sàng {v.clsSlipNo && <span className="font-mono font-medium text-ink-3">· {v.clsSlipNo}</span>}</h4>
-          <ul className="divide-y divide-line border border-line">
-            {v.clsOrders.map((o) => (
-              <li key={o.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <span className="font-mono text-xs font-semibold text-ink-2">{o.code}</span>
-                <span className="flex-1 font-medium">{o.name}</span>
-                {o.note && <span className="text-xs text-ink-2">{o.note}</span>}
-              </li>
-            ))}
-          </ul>
+          <h4 className="mb-2 text-sm font-semibold">Cận lâm sàng {v.clsSlipNo && <span className="font-mono font-medium text-ink-3">· {v.clsSlipNo}</span>}</h4>
+          <ClsOrderResults orders={v.clsOrders} files={v.clsFiles} />
         </section>
       )}
-      <section>
-        <h4 className="mb-2 text-sm font-semibold">Kết quả cận lâm sàng</h4>
-        {v.clsFiles.length ? <div className="space-y-2">{v.clsFiles.map((f) => <FileLink key={f.id} f={f} />)}</div> : <div className="text-sm text-ink-3">Không có file kết quả</div>}
-      </section>
       <Block title="Kết luận">{e.conclusion && <span className="font-semibold">{e.conclusion}</span>}</Block>
       <Block title="Lời dặn">{e.advice}</Block>
       <Block title="Đơn thuốc">{e.prescription && <span className="rounded-md block border border-line bg-subtle px-3 py-2 font-mono text-[13px]">{e.prescription}</span>}</Block>

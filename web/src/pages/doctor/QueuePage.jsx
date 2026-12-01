@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AllergyTag, Button, CounterTag, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, PriorityTag, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
+import { AllergyTag, Button, CounterTag, DotText, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, PriorityTag, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useHotkey, useLoad, useNow } from '../../lib/hooks.js';
@@ -168,6 +168,11 @@ export default function QueuePage() {
     { key: 'patientName', label: 'Họ tên', width: 190, render: (v) => <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span><AllergyTag note={v.allergyNote} /></span> },
     { key: 'slip', label: 'Mã chỉ định', width: 140, render: (v) => <Code>{v.clsSlipNo || '—'}</Code> },
     { key: 'orders', label: 'Dịch vụ', wrap: true, render: (v) => <span className="text-[13px] text-ink-2">{v.clsOrders.map((o) => o.name).join(', ')}</span> },
+    { key: 'progress', label: 'Kết quả', width: 120, render: (v) => {
+      const done = v.clsOrders.filter((o) => o.status === 'Done' || o.status === 'NotPerformed').length;
+      const doing = v.clsOrders.some((o) => o.status === 'InProgress');
+      return <DotText tone={done === v.clsOrders.length ? 'green' : doing ? 'yellow' : 'gray'}>{done}/{v.clsOrders.length} chỉ định</DotText>;
+    } },
     { key: 'at', label: 'Gửi lúc', width: 110, render: (v) => <span className="num">{fmtTime(v.clsOrderedAt)} <span className="text-ink-3">({minutesSince(v.clsOrderedAt, now)}′)</span></span> },
     { key: 'act', label: '', width: 190, align: 'right', render: (v) => (
       <span className="inline-flex gap-3" onClick={(e) => e.stopPropagation()}>
@@ -241,8 +246,8 @@ export default function QueuePage() {
       </ConfirmDialog>
 
       <ConfirmDialog open={!!returnTarget} onClose={() => setReturnTarget(null)} onConfirm={doReturn} busy={busy === 'return'}
-        title="Đưa bệnh nhân về hàng đợi?" subtitle="Dùng khi bệnh nhân đã có kết quả nhưng không thao tác được trên ứng dụng" confirmLabel="Đưa về hàng đợi">
-        {returnTarget && <>Xác nhận <b className="text-ink">{returnTarget.patientName}</b> (số {queueNo(returnTarget.queueNumber)}) đã có kết quả CLS. Lượt khám xếp <b className="text-ink">cuối hàng đợi</b>, thời gian chờ tính lại từ lúc này.</>}
+        title="Đưa bệnh nhân về hàng đợi trước?" subtitle="Bình thường hệ thống tự đưa về khi kỹ thuật viên trả đủ kết quả" confirmLabel="Đưa về hàng đợi">
+        {returnTarget && <>Dùng khi <b className="text-ink">{returnTarget.patientName}</b> (số {queueNo(returnTarget.queueNumber)}) cần gặp lại bác sĩ trước khi có đủ kết quả. Lượt khám xếp <b className="text-ink">cuối hàng đợi</b>; kết quả còn thiếu vẫn được kỹ thuật viên trả sau.</>}
       </ConfirmDialog>
 
       <CLSSlipModal open={!!slipTarget} onClose={() => setSlipTarget(null)} visit={slipTarget}

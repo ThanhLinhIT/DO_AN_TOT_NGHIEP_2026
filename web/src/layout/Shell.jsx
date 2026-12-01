@@ -20,8 +20,10 @@ export const NAV = {
   ],
   Doctor: [
     { to: '/doctor/queue', label: 'Hàng đợi' },
-    { to: '/doctor/attach', label: 'Bổ sung kết quả CLS' },
     { to: '/patients', label: 'Bệnh nhân' },
+  ],
+  ClsTech: [
+    { to: '/cls/worklist', label: 'Danh sách chờ cận lâm sàng' },
   ],
   Admin: [
     { label: 'Nhân sự', children: [
@@ -39,7 +41,7 @@ export const NAV = {
       { to: '/patients', label: 'Bệnh nhân', desc: 'Tra cứu hồ sơ, lịch sử khám' },
     ] },
     { label: 'Hệ thống', children: [
-      { to: '/admin/config', label: 'Tham số hệ thống', desc: 'Giờ có mặt, đến trễ, vắng mặt, thông báo, tệp đính kèm' },
+      { to: '/admin/config', label: 'Tham số hệ thống', desc: 'Giờ có mặt, đến trễ, vắng mặt, thông báo, dung lượng file' },
     ] },
   ],
 };
@@ -48,6 +50,7 @@ export const NAV = {
 const HINTS = [
   [/^\/reception\/checkin/, [['F2', 'Nhập mã'], ['F4', 'Camera'], ['Ctrl+P', 'In phiếu']]],
   [/^\/doctor\/queue/, [['F9', 'Gọi số tiếp theo']]],
+  [/^\/cls\/worklist/, [['F2', 'Nhập mã'], ['F4', 'Camera']]],
   [/^\/doctor\/visits\//, [['Ctrl+S', 'Lưu nháp'], ['Esc', 'Về hàng đợi']]],
   [/^\/patients/, [['/', 'Tìm bệnh nhân']]],
 ];
@@ -269,7 +272,7 @@ function UserMenu({ user, onLogout }) {
         className={cn('flex h-[34px] items-center gap-2 rounded-md px-2 text-left text-white hover:bg-nav-hover', open && 'bg-nav-hover')}>
         <span className="leading-tight">
           <span className="block text-[13px] font-medium">{name}</span>
-          <span className="block text-[11px] text-white/60">{user.specialtyName || ROLE_LABEL[user.role]}</span>
+          <span className="block text-[11px] text-white/60">{user.specialtyName || (user.clsGroup ? `KTV · ${user.clsGroup}` : ROLE_LABEL[user.role])}</span>
         </span>
         <Icon name="chevronDown" size={13} className="opacity-70" />
       </button>
@@ -316,7 +319,7 @@ function TopNav({ user, onLogout }) {
         <LogoMark inverse />
         <div className="leading-tight">
           <div className="text-[13.5px] font-bold">PK Đa khoa</div>
-          <div className="text-[11px] text-white/60">{user.role === 'Admin' ? 'Quản trị hệ thống' : user.role === 'Doctor' ? 'Phân hệ bác sĩ' : 'Phân hệ tiếp nhận'}</div>
+          <div className="text-[11px] text-white/60">{user.role === 'Admin' ? 'Quản trị hệ thống' : user.role === 'Doctor' ? 'Phân hệ bác sĩ' : user.role === 'ClsTech' ? 'Phân hệ cận lâm sàng' : 'Phân hệ tiếp nhận'}</div>
         </div>
       </div>
       <nav aria-label="Điều hướng chính" className="relative z-25 flex shrink-0 items-stretch whitespace-nowrap px-1">
@@ -353,7 +356,7 @@ function StatusBar({ user, override }) {
   const [dot, label, tip] = HUB[hub] || HUB.disconnected;
   const hints = override || HINTS.find(([re]) => re.test(pathname))?.[1] || [];
   const left = [
-    <span key="who">{user.role === 'Doctor' ? `BS. ${user.fullName}${user.specialtyName ? ` · ${user.specialtyName}` : ''}` : ROLE_LABEL[user.role]}</span>,
+    <span key="who">{user.role === 'Doctor' ? `BS. ${user.fullName}${user.specialtyName ? ` · ${user.specialtyName}` : ''}` : user.role === 'ClsTech' && user.clsGroup ? `${ROLE_LABEL.ClsTech} · ${user.clsGroup}` : ROLE_LABEL[user.role]}</span>,
     <span key="hub" role="status" title={tip} className="inline-flex items-center gap-1.5"><span className={cn('size-[7px] rounded-full', dot)} />{label}</span>,
   ];
   const right = hints.map(([k, t]) => <span key={k} className="inline-flex items-center gap-1.5"><Kbd className="h-4 px-1 text-[10.5px]">{k}</Kbd>{t}</span>);

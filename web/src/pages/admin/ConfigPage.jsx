@@ -26,8 +26,6 @@ const DEFS = [
       desc: 'Trong khoảng này cuối buổi, quầy từ chối bệnh nhân đã quá giờ dự kiến (người đúng giờ vẫn được nhận).' },
   ] },
   { group: 'Kết quả cận lâm sàng', icon: 'cls', items: [
-    { key: 'ClsAttachDays', label: 'Thời hạn đính kèm bổ sung', unit: 'ngày', min: 0, max: 90,
-      desc: 'Bác sĩ được đính kèm thêm file kết quả trong khoảng thời gian này sau khi lượt khám hoàn tất.' },
     { key: 'MaxFileMb', label: 'Dung lượng tối đa mỗi file', unit: 'MB', min: 1, max: 50,
       desc: 'Áp dụng cho mỗi file PDF, JPG hoặc PNG được tải lên.' },
   ] },

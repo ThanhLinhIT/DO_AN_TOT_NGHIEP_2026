@@ -6,11 +6,12 @@ import { DataTable } from '../../ui/DataTable.jsx';
 import { useOpenVisitTab, useStatusHints } from '../../layout/Shell.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useHotkey, useLoad } from '../../lib/hooks.js';
+import { useQueueHub } from '../../lib/useQueueHub.js';
 import { ageGender, fmtDate, fmtTime, queueNo, toDateOnly } from '../../lib/format.js';
 import { clinicName, serverNow } from '../../lib/serverClock.js';
 import { PatientDrawer, PatientSummary } from '../../components/patient.jsx';
-import { FileLink, VisitDetailModal, VisitDetailView, VITALS } from '../../components/visit.jsx';
-import { CLSPickerModal, CLSSlipModal, UploadZone, uploadFiles } from './cls.jsx';
+import { ClsOrderResults, VisitDetailModal, VisitDetailView, VITALS } from '../../components/visit.jsx';
+import { CLSPickerModal, CLSSlipModal } from './cls.jsx';
 
 /* ---------- Chuyển đổi dữ liệu form ⇄ API ---------- */
 const TEXT = ['symptoms', 'diagnosis', 'conclusion', 'advice', 'prescription', 'recheckDate', 'recheckNote'];
@@ -229,14 +230,11 @@ function ExamForm({ v, catalog, reload }) {
   const [savedAt, setSavedAt] = useState(v.exam?.updatedAt || null);
   const [errors, setErrors] = useState({});
   const [orders, setOrders] = useState([]); // chỉ định mới chọn, chưa gửi
-  const [files, setFiles] = useState(v.clsFiles);
-  const [uploading, setUploading] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
   const [patientOpen, setPatientOpen] = useState(false);
   const [historyUrl, setHistoryUrl] = useState(null);
-  const [fileToRemove, setFileToRemove] = useState(null);
   const [busy, run] = useAction();
   const fRef = useRef(f);
   fRef.current = f;
@@ -309,19 +307,6 @@ function ExamForm({ v, catalog, reload }) {
     }
   }
 
-  async function addFiles(list) {
-    setUploading(true);
-    const saved = await uploadFiles(v.id, list);
-    setUploading(false);
-    if (saved.length) { setFiles((fs) => [...fs, ...saved]); showToast({ type: 'success', msg: `Đã đính kèm ${saved.length} file.` }); }
-  }
-  async function removeFile() {
-    const file = fileToRemove;
-    const ok = await run('removeFile', async () => { await api.del(`/doctor/files/${file.id}`); return true; }, { errorTitle: 'Không xóa được file' });
-    setFileToRemove(null);
-    if (ok) setFiles((fs) => fs.filter((x) => x.id !== file.id));
-  }
-
   const liveExam = toRequest(f);
   const bmi = liveExam.weightKg > 0 && liveExam.heightCm > 0 ? Math.round((liveExam.weightKg / (liveExam.heightCm / 100) ** 2) * 10) / 10 : null;
   const warnOf = (key) => {
@@ -337,7 +322,7 @@ function ExamForm({ v, catalog, reload }) {
   const tocItems = [
     { id: 'sec-vitals', label: 'Sinh hiệu', done: ['pulse', 'temperature', 'bpSystolic', 'spO2', 'weightKg'].some((k) => String(f[k]).trim()) },
     { id: 'sec-clinical', label: 'Triệu chứng', done: !!(f.symptoms.trim() || f.diagnosis.trim()) },
-    { id: 'sec-cls', label: 'Cận lâm sàng', done: v.clsOrders.length > 0 || orders.length > 0 || files.length > 0 },
+    { id: 'sec-cls', label: 'Cận lâm sàng', done: v.clsOrders.length > 0 || orders.length > 0 },
     { id: 'sec-conclusion', label: 'Kết luận', required: canComplete, done: hasConclusion },
     { id: 'sec-rx', label: 'Đơn thuốc & dặn', done: !!(f.prescription.trim() || f.advice.trim()) },
     { id: 'sec-recheck', label: 'Hẹn tái khám', done: !!f.recheckDate },
@@ -349,8 +334,8 @@ function ExamForm({ v, catalog, reload }) {
   return (
     <>
       <PatientBanner v={v} onBack={goQueue} onOpenPatient={() => setPatientOpen(true)} />
-      {v.status === 'WaitingCls' && <div className="shrink-0 border-b border-orange/20 bg-orange-tint px-5 py-1.5 text-[13px]"><b className="font-semibold text-orange">Bệnh nhân đang đi làm cận lâm sàng.</b> Vẫn ghi chép và đính kèm được kết quả; khi bệnh nhân quay lại hàng đợi, gọi lại để kết luận.</div>}
-      {isSecond && v.status === 'Examining' && <div className="shrink-0 border-b border-orange/20 bg-orange-tint px-5 py-1.5 text-[13px]"><b className="font-semibold text-orange">Khám lần 2 — đã có kết quả CLS.</b> Đính kèm file kết quả, đọc kết quả rồi nhập kết luận để hoàn tất.</div>}
+      {v.status === 'WaitingCls' && <div className="shrink-0 border-b border-orange/20 bg-orange-tint px-5 py-1.5 text-[13px]"><b className="font-semibold text-orange">Bệnh nhân đang đi làm cận lâm sàng.</b> Kỹ thuật viên trả kết quả cho từng chỉ định; khi đủ kết quả, bệnh nhân tự về cuối hàng đợi — gọi lại để kết luận.</div>}
+      {isSecond && v.status === 'Examining' && <div className="shrink-0 border-b border-orange/20 bg-orange-tint px-5 py-1.5 text-[13px]"><b className="font-semibold text-orange">Khám lần 2.</b> Đọc kết quả cận lâm sàng do kỹ thuật viên trả (mục 3) rồi nhập kết luận để hoàn tất.</div>}
 
       <ExamLayout docRef={docRef}
         toc={<Toc items={tocItems} active={activeSec} onGo={goSec} />}
@@ -407,12 +392,8 @@ function ExamForm({ v, catalog, reload }) {
               : canOrder && <Button size="sm" variant="outline" icon="plus" onClick={() => setPickOpen(true)}>Thêm chỉ định</Button>}>
             {v.clsOrders.length > 0 ? (
               <>
-                <div className="mb-2 text-xs text-ink-2">Đã gửi lúc {fmtTime(v.clsOrderedAt)}{v.clsSlipNo && <> · phiếu <Code>{v.clsSlipNo}</Code></>}</div>
-                <DataTable minWidth={0} rows={v.clsOrders} columns={[
-                  { key: 'code', label: 'Mã', width: 70, render: (o) => <Code>{o.code}</Code> },
-                  { key: 'name', label: 'Dịch vụ', wrap: true, render: (o) => <div><div className="font-medium">{o.name}</div>{o.note && <div className="text-xs text-ink-2">{o.note}</div>}</div> },
-                  { key: 'place', label: 'Nơi thực hiện', wrap: true, render: (o) => <span className="text-[12.5px] text-ink-2">{o.place || o.group}</span> },
-                ]} />
+                <div className="mb-2 text-xs text-ink-2">Đã gửi lúc {fmtTime(v.clsOrderedAt)}{v.clsSlipNo && <> · phiếu <Code>{v.clsSlipNo}</Code></>} · kết quả do kỹ thuật viên trả, tự cập nhật</div>
+                <ClsOrderResults orders={v.clsOrders} files={v.clsFiles} />
               </>
             ) : orders.length > 0 ? (
               <DataTable minWidth={0} rows={orders} columns={[
@@ -427,10 +408,7 @@ function ExamForm({ v, catalog, reload }) {
               ]} />
             ) : canOrder ? (
               <p className="text-[13px] text-ink-3">Chưa có chỉ định. Chọn dịch vụ rồi bấm <b className="font-semibold text-ink-2">Gửi chỉ định CLS</b> — bệnh nhân rời hàng đợi, chưa cần kết luận.</p>
-            ) : null}
-            <div className="mb-1.5 mt-4 text-[12.5px] font-medium text-ink-2">File kết quả</div>
-            {files.length > 0 && <div className="mb-2 space-y-1.5">{files.map((file) => <FileLink key={file.id} f={file} onRemove={<IconButton icon="trash" tip="Xóa file" danger size={28} onClick={() => setFileToRemove(file)} />} />)}</div>}
-            <UploadZone onFiles={addFiles} uploading={uploading} />
+            ) : <p className="text-[13px] text-ink-3">Không có chỉ định cận lâm sàng.</p>}
           </Section>
 
           <Section id="sec-conclusion" n={4} title={<>Kết luận / chẩn đoán xác định{canComplete && <span className="text-danger"> *</span>}</>}>
@@ -474,13 +452,9 @@ function ExamForm({ v, catalog, reload }) {
 
       <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} onConfirm={finish} busy={busy === 'complete'}
         tone="success" title="Hoàn tất lượt khám?" subtitle={`Số ${queueNo(v.queueNumber)} · ${v.patientName}`} confirmLabel="Hoàn tất">
-        Bệnh nhân sẽ xem được kết luận, lời dặn, đơn thuốc{files.length > 0 && <> và {files.length} file kết quả</>} trên ứng dụng.
-        Sau khi hoàn tất, <b className="text-ink">phiếu khám bị khóa</b>; bạn vẫn đính kèm bổ sung file CLS được trong thời hạn cấu hình.
-      </ConfirmDialog>
-
-      <ConfirmDialog open={!!fileToRemove} onClose={() => setFileToRemove(null)} onConfirm={removeFile} busy={busy === 'removeFile'}
-        tone="danger" title="Xóa file kết quả?" subtitle={fileToRemove?.fileName} confirmLabel="Xóa file">
-        File bị xóa khỏi lượt khám, bệnh nhân không còn xem được trên ứng dụng.
+        Bệnh nhân sẽ xem được kết luận, lời dặn, đơn thuốc{v.clsFiles.length > 0 && <> và {v.clsFiles.length} file kết quả</>} trên ứng dụng.
+        Sau khi hoàn tất, <b className="text-ink">phiếu khám bị khóa</b>.
+        {v.clsOrders.some((o) => o.status === 'Pending' || o.status === 'InProgress') && <> Chỉ định chưa có kết quả vẫn được kỹ thuật viên trả sau và bệnh nhân được báo.</>}
       </ConfirmDialog>
 
       <ConfirmDialog open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} tone="warning" title="Rời phiếu khám?"
@@ -515,10 +489,9 @@ function VisitHistoryListExcluding({ patientId, excludeId, onOpen }) {
   );
 }
 
-/* ---------- Lượt đã hoàn tất: phiếu chỉ đọc + đính kèm bổ sung ---------- */
-function DoneView({ v, reload }) {
+/* ---------- Lượt đã hoàn tất: phiếu chỉ đọc (kết quả CLS trả muộn tự hiện) ---------- */
+function DoneView({ v }) {
   const navigate = useNavigate();
-  const [uploading, setUploading] = useState(false);
   const [patientOpen, setPatientOpen] = useState(false);
   const [historyUrl, setHistoryUrl] = useState(null);
   const goQueue = () => navigate('/doctor/queue');
@@ -526,29 +499,16 @@ function DoneView({ v, reload }) {
   // Phiếu đã khóa: không còn lưu nháp (Ctrl+S)
   useStatusHints([['Esc', 'Về hàng đợi']]);
 
-  async function addFiles(list) {
-    setUploading(true);
-    const saved = await uploadFiles(v.id, list);
-    setUploading(false);
-    if (saved.length) { showToast({ type: 'success', msg: `Đã đính kèm ${saved.length} file — bệnh nhân nhận thông báo.` }); reload(); }
-  }
-
   return (
     <>
       <PatientBanner v={v} onBack={goQueue} onOpenPatient={() => setPatientOpen(true)} />
       <div className="shrink-0 border-b border-success/20 bg-success-tint px-5 py-1.5 text-[13px]">
-        <b className="font-semibold text-success">Hoàn tất lúc {fmtTime(v.completedAt)} {fmtDate(v.completedAt)}.</b> Phiếu khám đã khóa. {v.canAttachFiles ? 'Vẫn có thể đính kèm bổ sung file kết quả CLS.' : 'Đã hết hạn đính kèm bổ sung.'}
+        <b className="font-semibold text-success">Hoàn tất lúc {fmtTime(v.completedAt)} {fmtDate(v.completedAt)}.</b> Phiếu khám đã khóa.{v.clsOrders.some((o) => o.status === 'Pending' || o.status === 'InProgress') && ' Kết quả cận lâm sàng còn thiếu sẽ hiện ở đây khi kỹ thuật viên trả.'}
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="scroll-thin min-h-0 overflow-y-auto">
           <div className="mx-auto max-w-[920px] space-y-3 px-4 py-4">
             <div className="rounded-md border border-line bg-white p-5"><VisitDetailView v={v} /></div>
-            {v.canAttachFiles && (
-              <div className="rounded-md border border-line bg-white p-4">
-                <h3 className="mb-3 text-[14.5px]">Đính kèm bổ sung kết quả CLS</h3>
-                <UploadZone onFiles={addFiles} uploading={uploading} />
-              </div>
-            )}
           </div>
         </div>
         <aside className="scroll-thin hidden min-h-0 overflow-y-auto border-l border-line bg-white xl:block">
@@ -597,6 +557,14 @@ export default function ExamPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const detail = useLoad(() => api.get(`/doctor/visits/${id}`), [id]);
+  // KTV trả kết quả → máy chủ báo QueueChanged: chỉ cập nhật phần cận lâm sàng, không dựng lại phiếu (giữ nội dung đang gõ)
+  const refreshCls = async () => {
+    try {
+      const fresh = await api.get(`/doctor/visits/${id}`);
+      detail.setData((old) => (old && old.id === fresh.id ? { ...old, clsOrders: fresh.clsOrders, clsFiles: fresh.clsFiles } : old));
+    } catch { /* lần sau sẽ cập nhật */ }
+  };
+  useQueueHub({ QueueChanged: refreshCls }, refreshCls);
   const catalog = useLoad(() => api.get('/doctor/cls-services'));
   // Bệnh nhân đang mở hiện thành tab trên thanh điều hướng
   useOpenVisitTab(detail.data);
@@ -612,6 +580,6 @@ export default function ExamPage() {
   }
   const v = detail.data;
   if (!v) return <div className="space-y-3 p-5"><Skeleton h={48} /><Skeleton h={180} /><Skeleton h={220} /></div>;
-  if (v.status === 'Done' || v.status === 'Skipped') return <DoneView v={v} reload={detail.reload} />;
+  if (v.status === 'Done' || v.status === 'Skipped') return <DoneView v={v} />;
   return <ExamForm key={`${v.id}-${v.status}`} v={v} catalog={catalog.data || []} reload={detail.reload} />;
 }

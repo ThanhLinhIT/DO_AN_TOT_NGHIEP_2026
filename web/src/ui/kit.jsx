@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { Icon } from './Icon.jsx';
-import { APPT_STATUS, VISIT_STATUS, fmtTime } from '../lib/format.js';
+import { APPT_STATUS, CLS_ORDER_STATUS, VISIT_STATUS, fmtTime } from '../lib/format.js';
 import { describeError } from '../lib/api.js';
 
 export const cn = (...a) => twMerge(clsx(a));
@@ -47,7 +47,7 @@ export function Badge({ children, variant = 'gray', icon, dot, className, size =
   );
 }
 export function StatusBadge({ map, value, size }) {
-  const m = (map === 'appt' ? APPT_STATUS : VISIT_STATUS)[value];
+  const m = (map === 'appt' ? APPT_STATUS : map === 'cls' ? CLS_ORDER_STATUS : VISIT_STATUS)[value];
   if (!m) return <Badge size={size}>{value}</Badge>;
   return <Badge size={size} variant={m.variant} icon={m.icon} dot={!m.icon}>{m.label}</Badge>;
 }
