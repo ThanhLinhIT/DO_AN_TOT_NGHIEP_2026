@@ -308,7 +308,7 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
   return (
     <Drawer open={!!patientId} onClose={onClose} width={680}
       title={p ? p.fullName : 'Hồ sơ bệnh nhân'}
-      subtitle={p && <span><span className="font-mono text-ink">{p.code}</span>{p.age != null || p.gender ? ` · ${ageGender(p.age, p.gender)}` : ''} · {fmtPhone(p.phone)}</span>}
+      subtitle={p && <span><span className="font-mono text-ink">{p.code}</span>{p.age != null || p.gender ? ` · ${ageGender(p.age, p.gender)}` : ''}{p.phone ? ` · ${fmtPhone(p.phone)}` : ' · không có SĐT'}</span>}
       headerExtra={p && (canEdit || canReset) && (
         <span className="inline-flex gap-2">
           {canReset && p.phone && <Button size="sm" variant="secondary" icon="lock" onClick={() => setResetting(true)}>Đặt lại mật khẩu</Button>}
