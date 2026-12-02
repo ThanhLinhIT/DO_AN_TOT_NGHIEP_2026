@@ -58,14 +58,17 @@ public static class SecuritySetup
         if (!active) ctx.Fail("Tài khoản đã bị khóa");
     }
 
-    /// <summary>Tối đa 20 lần đăng nhập/đăng ký mỗi phút cho mỗi địa chỉ IP — chống dò mật khẩu.</summary>
-    public static IServiceCollection AddAuthRateLimit(this IServiceCollection services)
+    /// <summary>
+    /// Tối đa 20 lần đăng nhập/đăng ký mỗi phút cho mỗi địa chỉ IP — chống dò mật khẩu.
+    /// Chỉnh được bằng Clinic:AuthRateLimitPerMinute (môi trường kiểm thử tự động đăng nhập nhiều tài khoản từ một máy).
+    /// </summary>
+    public static IServiceCollection AddAuthRateLimit(this IServiceCollection services, int permitPerMinute = 20)
         => services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy(AuthRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = permitPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.OnRejected = (ctx, token) =>
             {
                 ctx.HttpContext.Response.ContentType = "application/json; charset=utf-8";

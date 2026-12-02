@@ -19,7 +19,8 @@ export class PatientApp {
     await app.type(inputs.nth(0), phone);
     await app.type(inputs.nth(1), PATIENT_PASSWORD);
     await app.tap('Đăng nhập');
-    await expect(app.screen).toContainText('Đặt lịch khám');
+    // Trang chủ: thanh điều hướng dưới luôn có "Hành trình" (thẻ đặt lịch chỉ hiện khi chưa có lịch hôm nay)
+    await expect(app.screen).toContainText('Hành trình');
     return app;
   }
 

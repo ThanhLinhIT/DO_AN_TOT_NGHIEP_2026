@@ -15,6 +15,7 @@ const env = {
   ConnectionStrings__Default: `Server=${SQL_SERVER};Database=${DB_NAME};Trusted_Connection=True;TrustServerCertificate=True`,
   Clinic__DemoNow: demoNow(),
   Clinic__SeedDemoData: 'true',
+  Clinic__AuthRateLimitPerMinute: '200', // bộ kiểm thử đăng nhập nhiều tài khoản từ cùng một máy
   Firebase__CredentialsPath: 'App_Data/__khong_dung_trong_e2e.json', // tắt thông báo đẩy thật
   Clinic__Cors__0: `http://localhost:${WEB_PORT}`,
   Clinic__Cors__1: `http://localhost:${APP_PORT}`,

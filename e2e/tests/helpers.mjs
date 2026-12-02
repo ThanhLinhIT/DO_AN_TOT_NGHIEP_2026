@@ -15,7 +15,10 @@ export const ACCOUNTS = {
   labTech: '0903333111',     // KTV phòng Xét nghiệm
   imagingTech: '0903333222', // KTV phòng Chẩn đoán hình ảnh
 };
-export const DOCTOR_PHONE = { BS01: '0902222111', BS02: '0902222222', BS03: '0902222333', BS04: '0902222444', BS05: '0902222555' };
+export const DOCTOR_PHONE = {
+  BS01: '0902222111', BS02: '0902222222', BS03: '0902222333', BS04: '0902222444', BS05: '0902222555',
+  BS06: '0902222666', BS08: '0902222888', BS10: '0902223000', // BS07 Vũ Thị Thoa chưa có tài khoản đăng nhập
+};
 
 /** Mở một tab web nghiệp vụ trong ngữ cảnh trình duyệt riêng (mỗi vai trò một phiên đăng nhập). */
 export async function staffPage(browser, phone) {
