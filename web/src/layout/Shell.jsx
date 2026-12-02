@@ -16,6 +16,7 @@ import { fmtDate, fmtPhone, queueNo, ROLE_LABEL, SESSION_LABEL, SESSION_TIME, se
 export const NAV = {
   Reception: [
     { to: '/reception/checkin', label: 'Check-in & cấp số' },
+    { to: '/reception/register', label: 'Đăng ký khám tại quầy' },
     { to: '/patients', label: 'Bệnh nhân' },
     { to: '/display', label: 'Màn hình gọi số' },
   ],
@@ -39,6 +40,7 @@ export const NAV = {
       { to: '/admin/shifts', label: 'Lịch trực & ngưỡng', desc: 'Xếp bác sĩ trực, ngưỡng lượt đặt mỗi buổi' },
       { to: '/admin/transfer', label: 'Chuyển hàng đợi', desc: 'Xử lý bác sĩ nghỉ đột xuất giữa buổi' },
       { to: '/reception/checkin', label: 'Check-in & cấp số', desc: 'Thao tác thay quầy tiếp nhận' },
+      { to: '/reception/register', label: 'Đăng ký khám tại quầy', desc: 'Người bệnh không đặt lịch trước' },
       { to: '/patients', label: 'Bệnh nhân', desc: 'Tra cứu hồ sơ, lịch sử khám' },
       { to: '/display', label: 'Màn hình gọi số', desc: 'Mở trên TV sảnh chờ: hiện số, đọc loa' },
     ] },

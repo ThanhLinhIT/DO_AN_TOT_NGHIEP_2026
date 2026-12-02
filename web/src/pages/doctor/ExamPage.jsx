@@ -522,7 +522,7 @@ function DoneView({ v }) {
       <PatientDrawer patientId={patientOpen ? v.patientId : null} onClose={() => setPatientOpen(false)}
         onOpenVisit={(id) => setHistoryUrl(`/patients/${v.patientId}/visits/${id}`)} />
       <VisitDetailModal url={historyUrl} onClose={() => setHistoryUrl(null)} />
-      <PrintExam v={v} />
+      {!slipOpen && <PrintExam v={v} />}
     </>
   );
 }
@@ -543,7 +543,16 @@ function PrintExam({ v }) {
       {row('Sinh hiệu', vit)}
       {row('Triệu chứng', e.symptoms)}
       {row('Chẩn đoán sơ bộ', e.diagnosis)}
-      {v.clsOrders.length > 0 && row('Cận lâm sàng', v.clsOrders.map((o) => o.name).join(', '))}
+      {v.clsOrders.length > 0 && (
+        <div style={{ margin: '4px 0' }}>
+          <b>Cận lâm sàng:</b>
+          {v.clsOrders.map((o) => (
+            <div key={o.id} style={{ marginLeft: 12, whiteSpace: 'pre-wrap' }}>
+              – {o.name}: {o.status === 'NotPerformed' ? `không thực hiện${o.resultNote ? ` (${o.resultNote})` : ''}` : o.resultNote || (o.status === 'Done' ? 'đã có kết quả (xem file đính kèm)' : 'chưa có kết quả')}{o.performedByName ? ` (KTV ${o.performedByName})` : ''}
+            </div>
+          ))}
+        </div>
+      )}
       {row('Kết luận', e.conclusion)}
       {row('Đơn thuốc', e.prescription)}
       {row('Lời dặn', e.advice)}
