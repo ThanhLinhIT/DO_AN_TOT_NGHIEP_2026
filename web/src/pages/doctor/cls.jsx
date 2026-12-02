@@ -1,7 +1,7 @@
-// Thành phần dùng chung cho màn bác sĩ: chọn dịch vụ CLS, chi tiết chỉ định, tải file KQ CLS.
+// Thành phần dùng chung về cận lâm sàng: chọn dịch vụ (bác sĩ), chi tiết chỉ định, tải file kết quả (KTV).
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/Icon.jsx';
-import { Button, CheckMark, Code, Modal, SearchInput, Spinner, cn } from '../../ui/kit.jsx';
+import { Button, CheckMark, Code, Modal, SearchInput, Spinner, StatusBadge, cn } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { toastError } from '../../lib/hooks.js';
@@ -61,7 +61,7 @@ export function CLSSlipModal({ open, onClose, visit, orders = [], slipNo, ordere
   if (!open || !visit) return null;
   const sent = !onConfirm;
   return (
-    <Modal open={open} onClose={onClose} width={620}
+    <Modal open={open} onClose={onClose} width={sent ? 720 : 620}
       title={sent ? 'Chi tiết chỉ định cận lâm sàng' : 'Gửi chỉ định và chuyển chờ kết quả?'}
       subtitle={`${slipNo ? `Phiếu ${slipNo} · ` : ''}Số ${queueNo(visit.queueNumber)} · ${visit.patientName}${orderedAt ? ` · lúc ${fmtTime(orderedAt)}` : ''}`}
       footer={<>
@@ -71,14 +71,15 @@ export function CLSSlipModal({ open, onClose, visit, orders = [], slipNo, ordere
       <DataTable minWidth={0} rowKey={(o) => o.id ?? o.clsServiceId} rows={orders} columns={[
         { key: 'code', label: 'Mã', width: 64, render: (o) => <Code>{o.code}</Code> },
         { key: 'name', label: 'Dịch vụ', wrap: true, render: (o) => <div><div className="font-medium">{o.name}</div>{o.note && <div className="text-xs text-ink-2">{o.note}</div>}</div> },
-        { key: 'group', label: 'Nhóm', width: 140, wrap: true, render: (o) => <span className="text-[12.5px] text-ink-2">{o.group}</span> },
+        ...(sent ? [] : [{ key: 'group', label: 'Nhóm', width: 140, wrap: true, render: (o) => <span className="text-[12.5px] text-ink-2">{o.group}</span> }]),
         { key: 'place', label: 'Nơi thực hiện', width: 170, wrap: true, render: (o) => <span className="text-[12.5px] text-ink-2">{o.place || '—'}</span> },
-        ...(sent ? [{ key: 'st', label: '', width: 64, render: () => <span className="text-[12.5px] text-success">Đã gửi</span> }] : []),
+        ...(sent ? [{ key: 'st', label: 'Tình trạng', width: 130, render: (o) => <StatusBadge map="cls" value={o.status} size="sm" /> }] : []),
       ]} />
       {visit.allergyNote && <div className="mt-2.5 text-[13px] text-danger"><b className="font-semibold">Dị ứng:</b> {visit.allergyNote.replace(/^Dị ứng\s*/i, '')} — gửi kèm chỉ định.</div>}
       {!sent && (
         <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">
           Bệnh nhân rời hàng đợi để đi làm cận lâm sàng và nhận thông báo trên ứng dụng kèm nơi thực hiện.
+          Kỹ thuật viên trả kết quả cho từng chỉ định; khi đủ kết quả, bệnh nhân tự về cuối hàng đợi của bạn.
           Nội dung khám đã nhập được lưu lại; bạn có thể gọi bệnh nhân tiếp theo ngay.
         </p>
       )}
@@ -109,12 +110,12 @@ export function UploadZone({ onFiles, uploading, maxMb = 10 }) {
   );
 }
 
-/** Tải lần lượt nhiều file lên một lượt khám; trả danh sách file đã lưu. */
-export async function uploadFiles(visitId, files) {
+/** Tải lần lượt nhiều file lên một địa chỉ (VD: /cls/orders/{id}/files); trả danh sách file đã lưu. */
+export async function uploadFiles(url, files) {
   const saved = [];
   for (const f of files) {
     try {
-      saved.push(await api.upload(`/doctor/visits/${visitId}/files`, f));
+      saved.push(await api.upload(url, f));
     } catch (e) {
       toastError(e, `Không tải lên được “${f.name}”`);
     }

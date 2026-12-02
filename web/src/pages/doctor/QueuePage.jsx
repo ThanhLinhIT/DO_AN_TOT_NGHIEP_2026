@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AllergyTag, Button, CounterTag, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, PriorityTag, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
+import { AllergyTag, Button, CounterTag, DotText, LateTag, Code, ConfirmDialog, EmptyState, ErrorNotice, PageHeader, PriorityTag, Skeleton, StatusBadge, Tabs, showToast, cn } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { useAction, useHotkey, useLoad, useNow } from '../../lib/hooks.js';
@@ -11,7 +11,7 @@ import { CLSSlipModal } from './cls.jsx';
 const who = (v) => ageGender(v.patientAge, v.patientGender);
 
 /** Thanh "đang phục vụ": người đang khám / đã gọi, thao tác tương ứng và nút gọi số tiếp theo. */
-function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCall, onOpen, onArrived, onAbsent, onLeave }) {
+function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCall, onOpen, onArrived, onAbsent, onRecall, onLeave }) {
   const v = examining || called;
   const tone = examining
     ? ['bg-[#f1f9fb] shadow-[inset_3px_0_0_var(--color-accent)]', 'text-accent', 'ĐANG KHÁM']
@@ -42,6 +42,8 @@ function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCal
               ? <Button onClick={() => onOpen(examining)}>Mở bệnh án</Button>
               : <div className="flex gap-2">
                   <Button variant="success" icon="check" loading={busy === 'confirm'} disabled={!!busy} onClick={onArrived}>Có mặt — vào khám</Button>
+                  <Button variant="secondary" icon="bell" loading={busy === 'recall'} disabled={!!busy} onClick={onRecall}
+                    title="Màn hình sảnh chờ đọc loa lại, ứng dụng người bệnh nhận lại thông báo">Gọi lại</Button>
                   <Button variant="dangerOutline" disabled={!!busy} onClick={onAbsent}>Vắng mặt</Button>
                 </div>}
           </>
@@ -112,9 +114,11 @@ export default function QueuePage() {
   function callNext() {
     act('call', () => api.post('/doctor/queue/call-next'), (res) => {
       const v = res.called;
-      if (v) showToast({ type: 'info', title: `Đã gọi số ${queueNo(v.queueNumber)}`, msg: `${v.patientName} — ứng dụng bệnh nhân hiện "Đến lượt bạn".` });
+      if (v) showToast({ type: 'info', title: `Đã gọi số ${queueNo(v.queueNumber)}`, msg: `${v.patientName} — màn hình sảnh chờ và ứng dụng bệnh nhân đã báo.` });
     });
   }
+  const recall = () => act('recall', () => api.post(`/doctor/visits/${called.id}/recall`), () =>
+    showToast({ type: 'info', title: `Đã gọi lại số ${queueNo(called.queueNumber)}`, msg: 'Màn hình sảnh chờ đọc loa lại.' }));
   const confirmArrived = () => act('confirm', () => api.post(`/doctor/visits/${called.id}/confirm`), () => openExam(called));
   const markAbsent = () => {
     const v = absentTarget;
@@ -168,6 +172,11 @@ export default function QueuePage() {
     { key: 'patientName', label: 'Họ tên', width: 190, render: (v) => <span className="inline-flex items-center gap-2"><span className="font-medium">{v.patientName}</span><AllergyTag note={v.allergyNote} /></span> },
     { key: 'slip', label: 'Mã chỉ định', width: 140, render: (v) => <Code>{v.clsSlipNo || '—'}</Code> },
     { key: 'orders', label: 'Dịch vụ', wrap: true, render: (v) => <span className="text-[13px] text-ink-2">{v.clsOrders.map((o) => o.name).join(', ')}</span> },
+    { key: 'progress', label: 'Kết quả', width: 120, render: (v) => {
+      const done = v.clsOrders.filter((o) => o.status === 'Done' || o.status === 'NotPerformed').length;
+      const doing = v.clsOrders.some((o) => o.status === 'InProgress');
+      return <DotText tone={done === v.clsOrders.length ? 'green' : doing ? 'yellow' : 'gray'}>{done}/{v.clsOrders.length} chỉ định</DotText>;
+    } },
     { key: 'at', label: 'Gửi lúc', width: 110, render: (v) => <span className="num">{fmtTime(v.clsOrderedAt)} <span className="text-ink-3">({minutesSince(v.clsOrderedAt, now)}′)</span></span> },
     { key: 'act', label: '', width: 190, align: 'right', render: (v) => (
       <span className="inline-flex gap-3" onClick={(e) => e.stopPropagation()}>
@@ -205,7 +214,7 @@ export default function QueuePage() {
       )}
 
       <ServingBar examining={examining} called={called} next={waiting[0]} absentLimit={absentLimit} canCall={canCall} busy={busy} onLeave={q.isOnLeave}
-        onCall={callNext} onOpen={openExam} onArrived={confirmArrived} onAbsent={() => setAbsentTarget(called)} />
+        onCall={callNext} onOpen={openExam} onArrived={confirmArrived} onAbsent={() => setAbsentTarget(called)} onRecall={recall} />
 
       <section className="rounded-md border border-line bg-white">
         <div className="flex h-10 items-center border-b border-line px-3.5">
@@ -241,8 +250,8 @@ export default function QueuePage() {
       </ConfirmDialog>
 
       <ConfirmDialog open={!!returnTarget} onClose={() => setReturnTarget(null)} onConfirm={doReturn} busy={busy === 'return'}
-        title="Đưa bệnh nhân về hàng đợi?" subtitle="Dùng khi bệnh nhân đã có kết quả nhưng không thao tác được trên ứng dụng" confirmLabel="Đưa về hàng đợi">
-        {returnTarget && <>Xác nhận <b className="text-ink">{returnTarget.patientName}</b> (số {queueNo(returnTarget.queueNumber)}) đã có kết quả CLS. Lượt khám xếp <b className="text-ink">cuối hàng đợi</b>, thời gian chờ tính lại từ lúc này.</>}
+        title="Đưa bệnh nhân về hàng đợi trước?" subtitle="Bình thường hệ thống tự đưa về khi kỹ thuật viên trả đủ kết quả" confirmLabel="Đưa về hàng đợi">
+        {returnTarget && <>Dùng khi <b className="text-ink">{returnTarget.patientName}</b> (số {queueNo(returnTarget.queueNumber)}) cần gặp lại bác sĩ trước khi có đủ kết quả. Lượt khám xếp <b className="text-ink">cuối hàng đợi</b>; kết quả còn thiếu vẫn được kỹ thuật viên trả sau.</>}
       </ConfirmDialog>
 
       <CLSSlipModal open={!!slipTarget} onClose={() => setSlipTarget(null)} visit={slipTarget}

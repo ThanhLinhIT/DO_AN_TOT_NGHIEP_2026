@@ -9,6 +9,7 @@ export const HOME_BY_ROLE = {
   Reception: '/reception/checkin',
   Doctor: '/doctor/queue',
   Admin: '/admin/accounts',
+  ClsTech: '/cls/worklist',
 };
 
 export function AuthProvider({ children }) {

@@ -29,13 +29,15 @@ export default function TransferPage() {
   const docs = (queues.data || []).filter((d) => d.onDuty);
   const receivers = (from) => docs.filter((d) => d.doctorId !== from.doctorId && !d.isOnLeave);
   const totalWaiting = docs.reduce((s, d) => s + d.waiting.length, 0);
+  // Lượt được chuyển khi bác sĩ nghỉ: đang chờ + đang làm cận lâm sàng
+  const movable = (d) => d.waiting.length + d.clsCount;
 
   const post = (url, body) => run('act', async () => { await api.post(url, body); return true; });
 
   async function markLeave() {
     const d = leaveTarget;
     setLeaveTarget(null);
-    if (d.waiting.length) { setTransferTarget(d); return; }
+    if (movable(d)) { setTransferTarget(d); return; }
     if (await post(`/admin/doctors/${d.doctorId}/leave`, { date, session, onLeave: true })) {
       showToast({ type: 'warning', msg: `Đã đánh dấu BS. ${d.doctorName} nghỉ — không có lượt chờ cần chuyển.` });
       queues.reload();
@@ -50,7 +52,7 @@ export default function TransferPage() {
   async function leaveOnly(d) {
     setTransferTarget(null);
     if (await post(`/admin/doctors/${d.doctorId}/leave`, { date, session, onLeave: true })) {
-      showToast({ type: 'warning', msg: `Đã đánh dấu BS. ${d.doctorName} nghỉ — ${d.waiting.length} lượt chờ chưa được chuyển.` });
+      showToast({ type: 'warning', msg: `Đã đánh dấu BS. ${d.doctorName} nghỉ — ${movable(d)} lượt chưa được chuyển.` });
       queues.reload();
     }
   }
@@ -69,12 +71,13 @@ export default function TransferPage() {
     { key: 'st', label: 'Trạng thái', width: 110, render: (d) => (d.isOnLeave ? <DotText tone="yellow">Nghỉ</DotText> : <DotText tone="green">Đang khám</DotText>) },
     { key: 'w', label: 'Chờ', width: 56, align: 'right', render: (d) => <span className="num font-semibold">{d.waiting.length}</span> },
     { key: 'e', label: 'Đang khám', width: 84, align: 'right', render: (d) => <span className="num">{d.examiningCount}</span> },
+    { key: 'c', label: 'Làm CLS', width: 72, align: 'right', render: (d) => <span className="num">{d.clsCount}</span> },
     { key: 'x', label: 'Xong', width: 56, align: 'right', render: (d) => <span className="num">{d.doneCount}</span> },
     { key: 'act', label: '', width: 170, align: 'right', render: (d) => (
       <span className="inline-flex gap-3" onClick={(e) => e.stopPropagation()}>
         {d.isOnLeave ? (
           <>
-            {d.waiting.length > 0 && <Button size="sm" variant="link" disabled={!!busy} onClick={() => setTransferTarget(d)}>Chuyển {d.waiting.length} lượt</Button>}
+            {movable(d) > 0 && <Button size="sm" variant="link" disabled={!!busy} onClick={() => setTransferTarget(d)}>Chuyển {movable(d)} lượt</Button>}
             <Button size="sm" variant="link" disabled={!!busy} onClick={() => setUndoTarget(d)}>Trở lại nhận khám</Button>
           </>
         ) : <Button size="sm" variant="dangerLink" disabled={!!busy} onClick={() => setLeaveTarget(d)}>Đánh dấu nghỉ…</Button>}
@@ -107,7 +110,7 @@ export default function TransferPage() {
             <DataTable bare minWidth={600} columns={docCols} rows={docs} rowKey={(d) => d.doctorId} selected={sel?.doctorId}
               onRowClick={(d) => setSelId(d.doctorId)} rowClassName={(d) => d.isOnLeave && 'bg-warning-tint/50'} />
             <div className="border-t border-line px-3 py-1.5 text-xs text-ink-3">
-              Khi chuyển, các lượt được trộn vào hàng đợi bác sĩ nhận theo giờ check-in gốc — bệnh nhân đến sớm vẫn đứng trước. Mỗi lượt nhận số thứ tự mới của bác sĩ nhận và bệnh nhân được thông báo.
+              Khi chuyển, các lượt được trộn vào hàng đợi bác sĩ nhận theo giờ check-in gốc — bệnh nhân đến sớm vẫn đứng trước. Bệnh nhân giữ nguyên số thứ tự và được thông báo. Người đang làm cận lâm sàng cũng chuyển theo, có kết quả thì khám lần 2 với bác sĩ nhận.
             </div>
           </section>
           <section className="rounded-md border border-line bg-white">
@@ -133,7 +136,7 @@ export default function TransferPage() {
 
       <Modal open={!!transferTarget} onClose={() => setTransferTarget(null)} width={500}
         title={noReceiver ? 'Không thể tự chuyển' : 'Chuyển hàng đợi?'}
-        subtitle={transferTarget ? `${transferTarget.waiting.length} lượt đang chờ của BS. ${transferTarget.doctorName}` : ''}
+        subtitle={transferTarget ? `${transferTarget.waiting.length} lượt đang chờ${transferTarget.clsCount ? `, ${transferTarget.clsCount} lượt đang làm CLS` : ''} của BS. ${transferTarget.doctorName}` : ''}
         footer={noReceiver
           ? <><Button variant="secondary" onClick={() => setTransferTarget(null)}>Đóng</Button>{!transferTarget?.isOnLeave && <Button onClick={() => leaveOnly(transferTarget)}>Vẫn đánh dấu nghỉ</Button>}</>
           : <><Button variant="secondary" onClick={() => (transferTarget?.isOnLeave ? setTransferTarget(null) : leaveOnly(transferTarget))}>{transferTarget?.isOnLeave ? 'Hủy bỏ' : 'Chỉ đánh dấu nghỉ'}</Button>

@@ -6,7 +6,7 @@ import LoginPage from './pages/LoginPage.jsx';
 const CheckinPage = lazy(() => import('./pages/reception/CheckinPage.jsx'));
 const QueuePage = lazy(() => import('./pages/doctor/QueuePage.jsx'));
 const ExamPage = lazy(() => import('./pages/doctor/ExamPage.jsx'));
-const AttachPage = lazy(() => import('./pages/doctor/AttachPage.jsx'));
+const ClsWorklistPage = lazy(() => import('./pages/cls/WorklistPage.jsx'));
 const AccountsPage = lazy(() => import('./pages/admin/AccountsPage.jsx'));
 const SpecialtiesPage = lazy(() => import('./pages/admin/MasterDataPages.jsx').then((m) => ({ default: m.SpecialtiesPage })));
 const DoctorsPage = lazy(() => import('./pages/admin/MasterDataPages.jsx').then((m) => ({ default: m.DoctorsPage })));
@@ -15,6 +15,7 @@ const ShiftsPage = lazy(() => import('./pages/admin/ShiftsPage.jsx'));
 const TransferPage = lazy(() => import('./pages/admin/TransferPage.jsx'));
 const PatientsPage = lazy(() => import('./pages/patients/PatientsPage.jsx'));
 const ConfigPage = lazy(() => import('./pages/admin/ConfigPage.jsx'));
+const DisplayPage = lazy(() => import('./pages/display/DisplayPage.jsx'));
 
 function Splash() {
   return (
@@ -46,6 +47,8 @@ export default function App() {
   const staff = ['Reception', 'Admin'];
   return (
     <Routes>
+      {/* Màn hình gọi số ở sảnh: toàn màn hình, không có thanh điều hướng */}
+      <Route path="/display" element={<RequireRole roles={staff}><DisplayPage /></RequireRole>} />
       <Route element={<Shell />}>
         <Route path="/reception/checkin" element={<RequireRole roles={staff}><CheckinPage /></RequireRole>} />
 
@@ -53,7 +56,8 @@ export default function App() {
 
         <Route path="/doctor/queue" element={<RequireRole roles={['Doctor']}><QueuePage /></RequireRole>} />
         <Route path="/doctor/visits/:id" element={<RequireRole roles={['Doctor']}><ExamPage /></RequireRole>} />
-        <Route path="/doctor/attach" element={<RequireRole roles={['Doctor']}><AttachPage /></RequireRole>} />
+
+        <Route path="/cls/worklist" element={<RequireRole roles={['ClsTech']}><ClsWorklistPage /></RequireRole>} />
 
         <Route path="/admin/accounts" element={<RequireRole roles={['Admin']}><AccountsPage /></RequireRole>} />
         <Route path="/admin/specialties" element={<RequireRole roles={['Admin']}><SpecialtiesPage /></RequireRole>} />

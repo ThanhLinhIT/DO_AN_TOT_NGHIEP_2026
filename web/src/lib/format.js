@@ -23,7 +23,16 @@ export const ROLE_LABEL = {
   Admin: 'Quản trị viên',
   Reception: 'Nhân viên tiếp nhận',
   Doctor: 'Bác sĩ',
+  ClsTech: 'Kỹ thuật viên CLS',
   Patient: 'Bệnh nhân',
+};
+
+/** Trạng thái từng chỉ định cận lâm sàng (KTV thực hiện). */
+export const CLS_ORDER_STATUS = {
+  Pending: { label: 'Chờ thực hiện', variant: 'gray' },
+  InProgress: { label: 'Đang thực hiện', variant: 'yellow' },
+  Done: { label: 'Đã có kết quả', variant: 'green' },
+  NotPerformed: { label: 'Không thực hiện', variant: 'red' },
 };
 
 export const SESSION_LABEL = { Morning: 'Sáng', Afternoon: 'Chiều' };

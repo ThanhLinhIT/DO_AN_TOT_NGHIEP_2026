@@ -16,7 +16,7 @@ function randomPassword(length = 10) {
   return Array.from(bytes, (b) => PASSWORD_CHARS[b % PASSWORD_CHARS.length]).join('');
 }
 
-function AccountModal({ open, onClose, edit, doctors, onSaved }) {
+function AccountModal({ open, onClose, edit, doctors, clsGroups, onSaved }) {
   const [f, setF] = useState({});
   const [err, setErr] = useState({});
   const [serverErr, setServerErr] = useState(null);
@@ -24,8 +24,8 @@ function AccountModal({ open, onClose, edit, doctors, onSaved }) {
   useEffect(() => {
     if (open) {
       setF(edit
-        ? { fullName: edit.fullName, phone: edit.phone, role: edit.role, doctorId: edit.doctorId ? String(edit.doctorId) : '', password: '' }
-        : { fullName: '', phone: '', role: 'Reception', doctorId: '', password: randomPassword() });
+        ? { fullName: edit.fullName, phone: edit.phone, role: edit.role, doctorId: edit.doctorId ? String(edit.doctorId) : '', clsGroup: edit.clsGroup || '', password: '' }
+        : { fullName: '', phone: '', role: 'Reception', doctorId: '', clsGroup: '', password: randomPassword() });
       setErr({}); setServerErr(null);
     }
   }, [open, edit]);
@@ -40,6 +40,7 @@ function AccountModal({ open, onClose, edit, doctors, onSaved }) {
     if (!f.fullName.trim()) e.fullName = 'Nhập họ tên';
     if (!/^0\d{9}$/.test(phone)) e.phone = 'Gồm 10 chữ số, bắt đầu bằng 0';
     if (f.role === 'Doctor' && !f.doctorId) e.doctorId = 'Chọn hồ sơ bác sĩ tương ứng';
+    if (f.role === 'ClsTech' && !f.clsGroup) e.clsGroup = 'Chọn nhóm phòng cận lâm sàng';
     if (!edit && !f.password) e.password = 'Nhập mật khẩu ban đầu';
     else if (f.password && f.password.length < MIN_PASSWORD) e.password = `Tối thiểu ${MIN_PASSWORD} ký tự`;
     setErr(e);
@@ -47,10 +48,11 @@ function AccountModal({ open, onClose, edit, doctors, onSaved }) {
     setServerErr(null);
     setSaving(true);
     const doctorId = f.role === 'Doctor' ? Number(f.doctorId) : null;
+    const clsGroup = f.role === 'ClsTech' ? f.clsGroup : null;
     try {
       const res = await (edit
-        ? api.put(`/admin/accounts/${edit.id}`, { phone, fullName: f.fullName.trim(), doctorId, newPassword: f.password || null })
-        : api.post('/admin/accounts', { phone, fullName: f.fullName.trim(), role: f.role, doctorId, password: f.password }));
+        ? api.put(`/admin/accounts/${edit.id}`, { phone, fullName: f.fullName.trim(), doctorId, newPassword: f.password || null, clsGroup })
+        : api.post('/admin/accounts', { phone, fullName: f.fullName.trim(), role: f.role, doctorId, password: f.password, clsGroup }));
       showToast({ type: 'success', msg: edit ? `Đã cập nhật tài khoản ${res.fullName}.` : `Đã tạo tài khoản ${res.fullName}.` });
       onSaved();
       onClose();
@@ -68,13 +70,19 @@ function AccountModal({ open, onClose, edit, doctors, onSaved }) {
         <Field label="Vai trò" required hint={edit ? 'Không đổi được vai trò sau khi tạo.' : undefined}>
           {edit
             ? <Input value={ROLE_LABEL[f.role] || ''} disabled />
-            : <Select value={f.role} onChange={(e) => setF((s) => ({ ...s, role: e.target.value, doctorId: '' }))}
-                options={[{ value: 'Reception', label: 'Nhân viên tiếp nhận' }, { value: 'Doctor', label: 'Bác sĩ' }]} />}
+            : <Select value={f.role} onChange={(e) => setF((s) => ({ ...s, role: e.target.value, doctorId: '', clsGroup: '' }))}
+                options={[{ value: 'Reception', label: 'Nhân viên tiếp nhận' }, { value: 'Doctor', label: 'Bác sĩ' }, { value: 'ClsTech', label: 'Kỹ thuật viên cận lâm sàng' }]} />}
         </Field>
         {f.role === 'Doctor' && (
           <Field label="Hồ sơ bác sĩ" required error={err.doctorId} hint={freeDoctors.length ? 'Tài khoản sẽ thấy hàng đợi của bác sĩ này.' : 'Tất cả bác sĩ đã có tài khoản — tạo hồ sơ bác sĩ mới ở mục Bác sĩ.'}>
             <Select value={f.doctorId} onChange={set('doctorId')} placeholder="Chọn bác sĩ"
               options={freeDoctors.map((d) => ({ value: String(d.id), label: `${d.code} · BS. ${d.fullName} — ${d.specialtyName}` }))} />
+          </Field>
+        )}
+        {f.role === 'ClsTech' && (
+          <Field label="Nhóm phòng cận lâm sàng" required error={err.clsGroup} hint="Kỹ thuật viên chỉ thấy và trả kết quả các chỉ định thuộc nhóm này. Nhóm lấy từ danh mục Dịch vụ CLS.">
+            <Select value={f.clsGroup} onChange={set('clsGroup')} placeholder="Chọn nhóm phòng"
+              options={clsGroups.map((g) => ({ value: g, label: g }))} />
           </Field>
         )}
         <Field label={edit ? 'Đặt lại mật khẩu' : 'Mật khẩu ban đầu'} required={!edit} error={err.password}
@@ -94,6 +102,8 @@ export default function AccountsPage() {
   const { user } = useAuth();
   const accounts = useLoad(() => api.get('/admin/accounts'));
   const doctors = useLoad(() => api.get('/admin/doctors'));
+  const clsServices = useLoad(() => api.get('/admin/cls-services'));
+  const clsGroups = [...new Set((clsServices.data || []).filter((c) => c.isActive).map((c) => c.group))];
   const [q, setQ] = useState('');
   const [tab, setTab] = useState('all');
   const [modal, setModal] = useState(false);
@@ -106,6 +116,7 @@ export default function AccountsPage() {
     { id: 'all', label: 'Tất cả', count: rows.length },
     { id: 'Reception', label: 'Tiếp nhận', count: rows.filter((r) => r.role === 'Reception').length },
     { id: 'Doctor', label: 'Bác sĩ', count: rows.filter((r) => r.role === 'Doctor').length },
+    { id: 'ClsTech', label: 'Kỹ thuật viên CLS', count: rows.filter((r) => r.role === 'ClsTech').length },
     { id: 'locked', label: 'Đã khóa', count: rows.filter((r) => !r.isActive).length },
   ];
   const kw = q.trim().toLowerCase();
@@ -127,8 +138,9 @@ export default function AccountsPage() {
     { key: 'fullName', label: 'Họ tên', sortable: true, render: (r) => <span className="font-medium">{r.role === 'Doctor' ? 'BS. ' : ''}{r.fullName}</span> },
     { key: 'phone', label: 'Số điện thoại', width: 130, render: (r) => <span className="num">{fmtPhone(r.phone)}</span> },
     { key: 'role', label: 'Vai trò', width: 160, sortable: true, render: (r) => ROLE_LABEL[r.role] },
-    { key: 'specialtyName', label: 'Hồ sơ bác sĩ', render: (r) => (r.role === 'Doctor'
+    { key: 'specialtyName', label: 'Hồ sơ bác sĩ / phòng CLS', render: (r) => (r.role === 'Doctor'
       ? <span><Code>{r.doctorCode}</Code> {r.specialtyName}</span>
+      : r.role === 'ClsTech' ? <span>{r.clsGroup}</span>
       : <span className="text-ink-3">—</span>) },
     { key: 'createdAt', label: 'Ngày tạo', width: 100, sortable: true, render: (r) => <span className="num">{fmtDate(r.createdAt)}</span> },
     { key: 'isActive', label: 'Trạng thái', width: 110, render: (r) => <ActiveCell active={r.isActive} /> },
@@ -156,7 +168,7 @@ export default function AccountsPage() {
             empty={<EmptyState title="Không tìm thấy tài khoản" desc="thử thay đổi từ khóa hoặc bộ lọc." />} />}
       </section>
 
-      <AccountModal open={modal} onClose={() => setModal(false)} edit={edit} doctors={doctors.data || []} onSaved={reloadAll} />
+      <AccountModal open={modal} onClose={() => setModal(false)} edit={edit} doctors={doctors.data || []} clsGroups={clsGroups} onSaved={reloadAll} />
       <ConfirmDialog open={!!lockTarget} onClose={() => setLockTarget(null)} onConfirm={confirmLock} busy={busy === 'lock'}
         tone={lockTarget?.isActive ? 'danger' : 'success'}
         title={lockTarget?.isActive ? 'Khóa tài khoản?' : 'Mở khóa tài khoản?'} confirmLabel={lockTarget?.isActive ? 'Khóa tài khoản' : 'Mở khóa'}>
