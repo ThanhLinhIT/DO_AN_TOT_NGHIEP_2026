@@ -18,7 +18,7 @@ class AppConfig {
 
   /// Phiên bản hiển thị ở màn Đăng nhập và Tài khoản — phải khớp `version` trong pubspec.yaml
   /// (test/core/app_config_test.dart kiểm tra).
-  static const appVersion = '1.2.2';
+  static const appVersion = '1.2.3';
   static const founder = 'THANHLINHIT';
 
   /// Tên thương hiệu: đầy đủ (tiêu đề, giới thiệu) và ngắn (dưới icon trên màn hình chính).
