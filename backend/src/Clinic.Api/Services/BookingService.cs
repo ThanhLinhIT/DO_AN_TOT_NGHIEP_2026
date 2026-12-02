@@ -61,11 +61,29 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
     /// Tạo lịch hẹn "Đã đặt lịch" + mã QR. Kiểm tra BR-01 và BR-02 trong một transaction Serializable
     /// (SRS 11.1: nhiều người đặt cùng lúc khi buổi gần đầy vẫn không vượt ngưỡng).
     /// Không chọn khoa (<c>SpecialtyId = null</c>): bắt buộc mô tả triệu chứng, số riêng từ 501, tối đa <see cref="UndeterminedMax"/> lịch/buổi.
+    /// <para>
+    /// Đăng ký khám tại quầy (<paramref name="source"/> = Counter): cùng hạn mức, cùng dãy số (số liền sau người đăng ký cuối cùng),
+    /// cùng công thức giờ dự kiến như đặt trên ứng dụng — chỉ khác mã TQ… và thêm hai điều kiện: phải chọn khoa;
+    /// buổi đang diễn ra thì không nhận trong N phút cuối buổi và giờ dự kiến phải còn trong buổi (khoa còn khám kịp).
+    /// </para>
     /// </summary>
-    public Task<AppointmentDto> Book(int patientId, BookRequest req) => Tx.Serializable(db, async () =>
+    public Task<AppointmentDto> Book(int patientId, BookRequest req, AppointmentSource source = AppointmentSource.App) => Tx.Serializable(db, async () =>
     {
         if (sessionTime.HasEnded(req.Date, req.Session))
             throw new AppException(ErrorCode.PastSession, "Buổi khám này đã kết thúc, vui lòng chọn buổi khác");
+
+        var counter = source == AppointmentSource.Counter;
+        var who = counter ? "Người bệnh" : "Bạn";
+        if (counter && req.SpecialtyId == null)
+            throw new AppException(ErrorCode.Validation, "Chọn chuyên khoa khám cho người bệnh");
+        if (counter && sessionTime.CurrentSession() == req.Session && req.Date == clock.Today)
+        {
+            var cutoff = await settings.LateCheckinCutoffMinutes();
+            var end = sessionTime.EndOf(req.Date, req.Session);
+            if (clock.Now >= end.AddMinutes(-cutoff))
+                throw new AppException(ErrorCode.QuotaFull,
+                    $"Còn dưới {cutoff} phút là hết buổi {sessionTime.Label(req.Session).ToLower()} ({end:HH:mm}) — không nhận thêm, vui lòng đăng ký buổi khác");
+        }
 
         var undetermined = req.SpecialtyId == null;
         var note = string.IsNullOrWhiteSpace(req.SymptomNote) ? null : req.SymptomNote.Trim();
@@ -81,15 +99,15 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
         // BR-01: mỗi bệnh nhân giữ tối đa 1 lịch hẹn "Đã đặt lịch" cho mỗi chuyên khoa (và 1 lịch chưa xác định khoa)
         if (await db.Appointments.AnyAsync(a => a.PatientId == patientId && a.SpecialtyId == req.SpecialtyId && a.Status == AppointmentStatus.Booked))
             throw new AppException(ErrorCode.DuplicateBooking, undetermined
-                ? "Bạn đang có một lịch hẹn chưa xác định khoa chưa check-in"
-                : "Bạn đang có một lịch hẹn chưa check-in ở chuyên khoa này");
+                ? $"{who} đang có một lịch hẹn chưa xác định khoa chưa check-in"
+                : $"{who} đang có một lịch hẹn chưa check-in ở chuyên khoa này");
 
         // E6: mỗi buổi chỉ một lịch còn hiệu lực — hai khoa cùng buổi thì bệnh nhân nằm hai hàng, có thể bị gọi hai phòng cùng lúc
         var sameSession = await ShiftService.Occupying(db.Appointments).Include(a => a.Specialty)
             .FirstOrDefaultAsync(a => a.PatientId == patientId && a.Date == req.Date && a.Session == req.Session);
         if (sameSession != null)
             throw new AppException(ErrorCode.DuplicateBooking,
-                $"Bạn đã có lịch khám {SpecialtyNameOf(sameSession)} buổi {sessionTime.Label(req.Session).ToLower()} {req.Date:dd/MM}. " +
+                $"{who} đã có lịch khám {SpecialtyNameOf(sameSession)} buổi {sessionTime.Label(req.Session).ToLower()} {req.Date:dd/MM}. " +
                 "Mỗi buổi chỉ đặt được một khoa, vui lòng chọn buổi khác");
 
         // BR-02: không vượt ngưỡng ước lượng — đếm và ghi trong cùng transaction
@@ -100,11 +118,17 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
 
         var seq = await db.Appointments.CountAsync(a => a.Date == req.Date) + 1;
         var bookingNo = await NextBookingNo(req.SpecialtyId, req.Date, req.Session);
+        var expectedAt = await ExpectedAtFor(req.SpecialtyId, req.Date, req.Session, bookingNo);
+        // Quầy: giờ dự kiến rơi ra ngoài buổi = các bác sĩ trực không khám kịp số này trong buổi → đăng ký buổi khác
+        if (counter && expectedAt >= sessionTime.EndOf(req.Date, req.Session))
+            throw new AppException(ErrorCode.QuotaFull,
+                $"Khoa không còn khám kịp trong buổi này (số {bookingNo:D2} dự kiến {expectedAt:HH:mm}, buổi kết thúc {sessionTime.EndOf(req.Date, req.Session):HH:mm}) — vui lòng đăng ký buổi khác");
         var appt = new Appointment
         {
-            Code = $"LH{req.Date:yyMMdd}{seq:D4}",
+            Code = $"{(counter ? "TQ" : "LH")}{req.Date:yyMMdd}{seq:D4}",
+            Source = source,
             BookingNo = bookingNo,
-            ExpectedAt = await ExpectedAtFor(req.SpecialtyId, req.Date, req.Session, bookingNo),
+            ExpectedAt = expectedAt,
             SymptomNote = note,
             PatientId = patientId, SpecialtyId = req.SpecialtyId, Date = req.Date, Session = req.Session,
             Status = AppointmentStatus.Booked,
@@ -251,5 +275,5 @@ public class BookingService(ClinicDbContext db, IClock clock, SessionTime sessio
         a.Id, a.Code, a.SpecialtyId, SpecialtyNameOf(a), a.Date, a.Session, sessionTime.LabelWithTime(a.Session),
         a.Status, a.Status == AppointmentStatus.Booked ? a.QrToken : null, a.CreatedAt, a.CheckedInAt,
         a.Visit?.Id, a.Visit?.QueueNumber, a.Visit?.Doctor.FullName, a.Visit?.Status,
-        a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(-times.Before), a.ExpectedAt.AddMinutes(times.Grace), a.SymptomNote);
+        a.BookingNo, a.ExpectedAt, a.ExpectedAt.AddMinutes(-times.Before), a.ExpectedAt.AddMinutes(times.Grace), a.SymptomNote, a.Source);
 }

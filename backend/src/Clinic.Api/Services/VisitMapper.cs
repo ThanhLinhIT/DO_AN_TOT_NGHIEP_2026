@@ -58,7 +58,7 @@ public static class VisitMapper
     /// <summary>Lượt khám đầy đủ (cần query qua <see cref="WithDetails"/>).</summary>
     public static VisitDetailDto ToDetail(Visit v, DateOnly today) => new(
         v.Id, v.QueueNumber, v.Status, v.Date, v.Session,
-        v.PatientId, PatientRecordService.CodeOf(v.PatientId), v.Patient.FullName, Age(v.Patient, today), v.Patient.Gender, v.Patient.AllergyNote, v.Patient.User?.Phone,
+        v.PatientId, PatientRecordService.CodeOf(v.PatientId), v.Patient.FullName, Age(v.Patient, today), v.Patient.Gender, v.Patient.AllergyNote, PatientRecordService.PhoneOf(v.Patient.User?.Phone),
         v.DoctorId, v.Doctor.Code, v.Doctor.FullName, v.Doctor.Title, v.Doctor.Specialty.Name,
         v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt,
         v.AbsentCount, v.ReturnedFromCls, v.ClsSlipNo, v.ClsOrderedAt,

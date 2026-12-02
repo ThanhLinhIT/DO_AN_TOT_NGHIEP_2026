@@ -6,7 +6,7 @@ namespace Clinic.Api.Dtos;
 // ---------- Hồ sơ bệnh nhân (mini-HIS) ----------
 /// <summary>Hồ sơ đầy đủ: hành chính + liên hệ khẩn cấp + tiền sử. Mã bệnh nhân dạng BN000123. BHYT/viện phí ngoài phạm vi (PRD 5.2).</summary>
 public record PatientRecordDto(
-    int Id, string Code, string Phone, string FullName, DateOnly? DateOfBirth, int? Age, Gender? Gender,
+    int Id, string Code, string? Phone, string FullName, DateOnly? DateOfBirth, int? Age, Gender? Gender,
     string? Address, string? IdentityNumber,
     string? Occupation, string? BloodType,
     string? EmergencyContactName, string? EmergencyContactPhone, string? EmergencyContactRelation,
@@ -22,8 +22,24 @@ public record BodyMeasurementDto(decimal? HeightCm, decimal? WeightKg, decimal? 
 
 /// <summary>Dòng kết quả tra cứu bệnh nhân.</summary>
 public record PatientSearchItemDto(
-    int Id, string Code, string FullName, DateOnly? DateOfBirth, int? Age, Gender? Gender, string Phone,
+    int Id, string Code, string FullName, DateOnly? DateOfBirth, int? Age, Gender? Gender, string? Phone,
     string? IdentityNumber, string? AllergyNote, DateOnly? LastVisitDate, int VisitCount);
+
+/// <summary>
+/// Tạo hồ sơ khi đăng ký khám tại quầy. <c>Phone</c> để trống = người bệnh không có SĐT.
+/// <c>ConfirmNew</c> = nhân viên đã xem các hồ sơ trùng họ tên + ngày sinh và xác nhận đây là người khác.
+/// </summary>
+public record CounterPatientRequest(
+    [Required(ErrorMessage = "Nhập họ tên"), MaxLength(120)] string FullName,
+    [Required(ErrorMessage = "Nhập ngày sinh")] DateOnly? DateOfBirth,
+    [Required(ErrorMessage = "Chọn giới tính")] Gender? Gender,
+    [RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0")] string? Phone = null,
+    [RegularExpression(@"^\d{12}$", ErrorMessage = "Số CCCD phải gồm đúng 12 chữ số")] string? IdentityNumber = null,
+    [MaxLength(250)] string? Address = null,
+    bool ConfirmNew = false);
+
+/// <summary>Đăng ký khám tại quầy cho một hồ sơ đã có / vừa tạo: khoa + ngày + buổi (buổi hiện tại hoặc buổi sau).</summary>
+public record CounterBookRequest([Required] int PatientId, [Required] int SpecialtyId, [Required] DateOnly Date, [Required] Session Session);
 
 /// <summary>Cập nhật hồ sơ — dùng chung cho bệnh nhân tự sửa (app) và nhân viên sửa tại quầy.</summary>
 public record SavePatientRequest(

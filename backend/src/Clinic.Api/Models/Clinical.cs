@@ -18,6 +18,8 @@ public class Appointment
     public string? SymptomNote { get; set; }
     /// <summary>Khoa do lễ tân chọn / đổi tại quầy (hiện nhãn "Phân khoa tại quầy" ở màn bác sĩ).</summary>
     public bool AssignedAtCounter { get; set; }
+    /// <summary>Đặt trên ứng dụng (mã LH…) hay đăng ký khám tại quầy (mã TQ…). Cùng hạn mức, cùng dãy số, cùng hàng đợi.</summary>
+    public AppointmentSource Source { get; set; } = AppointmentSource.App;
     public DateOnly Date { get; set; }
     public Session Session { get; set; }
     /// <summary>Số đặt lịch: tăng dần trong (chuyên khoa, ngày, buổi), không dùng lại số của lịch đã hủy. Thành số thứ tự khi khám.</summary>

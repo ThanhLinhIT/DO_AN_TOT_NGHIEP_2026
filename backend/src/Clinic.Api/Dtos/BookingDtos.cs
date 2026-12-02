@@ -22,7 +22,9 @@ public record AppointmentDto(
     /// Số đặt lịch (giữ đến khi khám); giờ dự kiến (nội bộ, app không hiện trước check-in); giờ nên có mặt tại quầy
     /// (= giờ dự kiến − ArriveBeforeMinutes); check-in sau <c>KeepSlotUntil</c> (= giờ dự kiến + LateGraceMinutes) thì xếp theo giờ check-in.
     /// </summary>
-    int BookingNo, DateTime ExpectedAt, DateTime ArriveAt, DateTime KeepSlotUntil, string? SymptomNote);
+    int BookingNo, DateTime ExpectedAt, DateTime ArriveAt, DateTime KeepSlotUntil, string? SymptomNote,
+    /// <summary>Đặt trên ứng dụng hay đăng ký khám tại quầy.</summary>
+    AppointmentSource Source = AppointmentSource.App);
 
 /// <summary>
 /// Theo dõi hàng đợi đặt lịch (giai đoạn 1) của một lịch hẹn: số của tôi so với tiến độ chuyên khoa trong buổi.

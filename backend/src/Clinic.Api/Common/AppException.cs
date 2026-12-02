@@ -31,6 +31,10 @@ public static class ErrorCode
     public const string NoDoctorOnDuty = "NO_DOCTOR_ON_DUTY";
     public const string LateCheckinClosed = "LATE_CHECKIN_CLOSED";
     public const string SpecialtyRequired = "SPECIALTY_REQUIRED";
+
+    // Đăng ký khám tại quầy
+    public const string PatientExists = "PATIENT_EXISTS";         // CCCD đã có hồ sơ (data.patientId)
+    public const string PossibleDuplicate = "POSSIBLE_DUPLICATE"; // trùng họ tên + ngày sinh, cần nhân viên xác nhận (data.matches)
     public const string PriorityInvalid = "PRIORITY_INVALID";
 
     // Hàng đợi / khám
