@@ -1,6 +1,26 @@
 import '../../../shared/models/enums.dart';
 
-/// Chỉ định cận lâm sàng — `ClsOrderDto`.
+/// Tình trạng một chỉ định CLS (API: "Pending"... hoặc 1..4).
+enum ClsOrderStatus {
+  pending('Pending', 'Chờ thực hiện'),
+  inProgress('InProgress', 'Đang thực hiện'),
+  done('Done', 'Đã có kết quả'),
+  notPerformed('NotPerformed', 'Không thực hiện');
+
+  const ClsOrderStatus(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+
+  bool get isFinal => this == done || this == notPerformed;
+
+  static ClsOrderStatus fromApi(Object? v) {
+    if (v is int && v >= 1 && v <= values.length) return values[v - 1];
+    return values.firstWhere((e) => e.apiValue == v, orElse: () => pending);
+  }
+}
+
+/// Chỉ định cận lâm sàng — `ClsOrderDto`. Kỹ thuật viên trả kết quả cho từng chỉ định.
 class ClsOrder {
   const ClsOrder({
     required this.id,
@@ -9,6 +29,10 @@ class ClsOrder {
     required this.group,
     this.place,
     this.note,
+    this.status = ClsOrderStatus.pending,
+    this.resultNote,
+    this.completedAt,
+    this.performedByName,
   });
 
   final int id;
@@ -17,6 +41,12 @@ class ClsOrder {
   final String group;
   final String? place;
   final String? note;
+  final ClsOrderStatus status;
+
+  /// Kết quả tóm tắt (Đã có kết quả) hoặc lý do (Không thực hiện).
+  final String? resultNote;
+  final DateTime? completedAt;
+  final String? performedByName;
 
   factory ClsOrder.fromJson(Map<String, dynamic> j) => ClsOrder(
     id: j['id'] as int,
@@ -25,6 +55,10 @@ class ClsOrder {
     group: (j['group'] as String?) ?? '',
     place: j['place'] as String?,
     note: j['note'] as String?,
+    status: ClsOrderStatus.fromApi(j['status']),
+    resultNote: j['resultNote'] as String?,
+    completedAt: parseDateOrNull(j['completedAt']),
+    performedByName: j['performedByName'] as String?,
   );
 }
 
@@ -59,6 +93,8 @@ class CurrentVisit {
     this.estimatedExamAt,
     this.room,
     this.diagnosis,
+    this.appointmentCode,
+    this.clsQrToken,
   });
 
   final int id;
@@ -95,6 +131,14 @@ class CurrentVisit {
   /// Chẩn đoán khi lượt đã hoàn tất.
   final String? diagnosis;
 
+  /// Mã lịch hẹn — đọc cho kỹ thuật viên khi không quét được QR.
+  final String? appointmentCode;
+
+  /// Mã QR đưa kỹ thuật viên cận lâm sàng quét; chỉ có khi còn chỉ định chưa có kết quả.
+  final String? clsQrToken;
+
+  int get clsFinishedCount => clsOrders.where((o) => o.status.isFinal).length;
+
   /// Đang chờ và đã tới ngưỡng sắp đến lượt.
   bool get isNearTurn => status == VisitStatus.waiting && peopleAhead != null && peopleAhead! <= nearTurnThreshold;
 
@@ -126,6 +170,8 @@ class CurrentVisit {
     estimatedExamAt: parseDateOrNull(j['estimatedExamAt']),
     room: j['room'] as String?,
     diagnosis: j['diagnosis'] as String?,
+    appointmentCode: j['appointmentCode'] as String?,
+    clsQrToken: j['clsQrToken'] as String?,
   );
 }
 

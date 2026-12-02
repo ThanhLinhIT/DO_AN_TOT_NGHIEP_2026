@@ -11,6 +11,7 @@ import '../../booking/ui/booking_flow_screen.dart';
 import '../data/visit_repository.dart';
 import '../models/prescription.dart';
 import '../models/visit_models.dart';
+import 'cls_order_tile.dart';
 
 /// Kết quả một lượt khám (FR-BN-16). Đầu trang là chẩn đoán; bên dưới chia 3 tab, mỗi thông tin chỉ hiện một lần:
 /// Tổng quan (sinh hiệu có đánh giá, triệu chứng, kết luận + lời dặn, hai dòng dẫn tới đơn thuốc và tái khám),
@@ -188,43 +189,14 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
         child: Column(
           children: [
             for (var i = 0; i < v.clsOrders.length; i++)
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  border: i == 0 ? null : const Border(top: BorderSide(color: AppColors.border)),
-                ),
-                child: Row(
-                  children: [
-                    IconTile(icon: clsIcon(v.clsOrders[i].group), color: AppColors.violet, size: 40),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            v.clsOrders[i].name,
-                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
-                          ),
-                          Text(
-                            [
-                              if (v.clsOrders[i].group.isNotEmpty) v.clsOrders[i].group,
-                              if ((v.clsOrders[i].place ?? '').isNotEmpty) v.clsOrders[i].place!,
-                            ].join(' · '),
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ClsOrderTile(order: v.clsOrders[i], first: i == 0, showPlace: false),
           ],
         ),
       ),
     ],
     const SectionHeader('Tệp kết quả', top: 18),
     if (v.clsFiles.isEmpty)
-      const NoteBox('Bác sĩ chưa đính kèm tệp kết quả. Bản giấy được trả tại phòng thực hiện.', tone: NoteTone.info)
+      const NoteBox('Chưa có tệp kết quả. Bản giấy được trả tại phòng thực hiện.', tone: NoteTone.info)
     else ...[
       for (final f in v.clsFiles) ...[
         _FileTile(

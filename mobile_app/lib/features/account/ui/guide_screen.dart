@@ -28,7 +28,8 @@ class GuideScreen extends StatelessWidget {
     (
       Icons.biotech_outlined,
       'Làm cận lâm sàng (nếu có)',
-      'Đến nơi thực hiện ghi trên ứng dụng. Có kết quả thì bấm "Tôi đã có kết quả" để quay lại hàng đợi của bác sĩ.',
+      'Đến nơi thực hiện ghi trên ứng dụng và đưa mã QR ở tab Hành trình cho kỹ thuật viên quét. Khi đủ kết quả, '
+          'bạn tự được xếp lại hàng đợi của bác sĩ để nghe kết luận.',
     ),
     (
       Icons.description_outlined,

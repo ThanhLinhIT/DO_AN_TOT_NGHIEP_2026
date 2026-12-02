@@ -17,7 +17,8 @@ enum NotificationKind {
   completed('Completed', Icons.task_alt_rounded, AppColors.success),
   arrivalReminder('ArrivalReminder', Icons.alarm_rounded, AppColors.primary),
   specialtyChanged('SpecialtyChanged', Icons.swap_horiz_rounded, AppColors.primary),
-  appointmentCancelled('AppointmentCancelled', Icons.event_busy_outlined, AppColors.danger);
+  appointmentCancelled('AppointmentCancelled', Icons.event_busy_outlined, AppColors.danger),
+  clsResultsReady('ClsResultsReady', Icons.fact_check_outlined, AppColors.success);
 
   const NotificationKind(this.apiValue, this.icon, this.color);
 

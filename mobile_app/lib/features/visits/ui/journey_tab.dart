@@ -17,6 +17,7 @@ import '../../home/ui/today_hero_card.dart';
 import '../../shell/main_shell.dart';
 import '../data/visit_repository.dart';
 import '../models/visit_models.dart';
+import 'cls_order_tile.dart';
 import 'history_screen.dart';
 import 'visit_detail_screen.dart';
 import 'your_turn_screen.dart';
@@ -37,7 +38,6 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
   BookingProgress? _progress;
   bool _loaded = false;
   Object? _error;
-  bool _sending = false;
   Timer? _poll;
 
   /// Lần gọi đã hiện màn "Đến lượt bạn" (lượt khám + số lần vắng) để mỗi lần gọi chỉ hiện một lần.
@@ -115,32 +115,6 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
   Future<void> _push(Widget screen) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     if (mounted) _load();
-  }
-
-  Future<void> _clsDone() async {
-    final ok = await showConfirmSheet(
-      context,
-      title: 'Bạn đã có kết quả cận lâm sàng?',
-      confirmLabel: 'Quay lại hàng đợi',
-      cancelLabel: 'Chưa, tôi đang làm',
-      content: NoteBox(
-        'Bạn sẽ được xếp vào cuối hàng đợi của BS. ${_visit!.doctorName}, tính thứ tự từ lúc bấm. '
-        'Mang theo kết quả (bản giấy / phim) khi vào phòng khám.',
-        tone: NoteTone.info,
-      ),
-    );
-    if (!ok || !mounted) return;
-    setState(() => _sending = true);
-    try {
-      final v = await context.read<VisitRepository>().clsReturned(_visit!.id);
-      if (!mounted) return;
-      setState(() => _visit = v);
-      showToast(context, 'Đã quay lại hàng đợi, vui lòng chờ bác sĩ gọi');
-    } catch (e) {
-      if (mounted) showApiError(context, e);
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
   }
 
   String get _subtitle {
@@ -360,24 +334,39 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
           ],
         ),
         const SizedBox(height: 12),
-        const NoteBox('Bạn đã quay lại hàng đợi. Mang theo kết quả khi vào phòng khám.', tone: NoteTone.info),
+        const NoteBox(
+          'Đã đủ kết quả cận lâm sàng, bạn được xếp lại hàng đợi của bác sĩ. Mang theo kết quả bản giấy (nếu có) khi vào phòng khám.',
+          tone: NoteTone.info,
+        ),
+        const SectionHeader('Kết quả cận lâm sàng', top: 18),
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          child: Column(
+            children: [
+              for (var i = 0; i < v.clsOrders.length; i++)
+                ClsOrderTile(order: v.clsOrders[i], first: i == 0, showPlace: false),
+            ],
+          ),
+        ),
       ];
     }
     return [
       _ClsBanner(visit: v),
-      const SectionHeader('Chỉ định của bác sĩ', top: 18),
+      if (v.clsQrToken != null) ...[
+        const SizedBox(height: 14),
+        ClsQrCard(token: v.clsQrToken!, code: v.appointmentCode),
+      ],
+      SectionHeader('Chỉ định của bác sĩ · đã xong ${v.clsFinishedCount}/${v.clsOrders.length}', top: 18),
       AppCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         child: Column(
-          children: [for (var i = 0; i < v.clsOrders.length; i++) _ClsOrderTile(order: v.clsOrders[i], first: i == 0)],
+          children: [for (var i = 0; i < v.clsOrders.length; i++) ClsOrderTile(order: v.clsOrders[i], first: i == 0)],
         ),
       ),
-      const SizedBox(height: 14),
-      AppButton(label: 'Tôi đã có kết quả', icon: Icons.check_rounded, loading: _sending, onPressed: _clsDone),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       const NoteBox(
-        'Nếu không dùng được ứng dụng, nhờ quầy tiếp đón báo giúp để quay lại hàng đợi.',
-        tone: NoteTone.warning,
+        'Kỹ thuật viên trả kết quả lên hệ thống. Khi đủ kết quả, bạn tự được xếp lại hàng đợi của bác sĩ và nhận thông báo.',
+        tone: NoteTone.info,
         icon: Icons.info_outline,
       ),
     ];
@@ -818,61 +807,9 @@ class _ClsBanner extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            'BS. ${v.doctorName} đã chỉ định ${v.clsOrders.length} dịch vụ. Làm xong tất cả rồi bấm '
-            '"Tôi đã có kết quả" để quay lại hàng đợi nghe kết luận.',
+            'BS. ${v.doctorName} đã chỉ định ${v.clsOrders.length} dịch vụ. Đến từng nơi thực hiện, '
+            'đưa mã QR bên dưới cho kỹ thuật viên quét.',
             style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.92), height: 1.5),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ClsOrderTile extends StatelessWidget {
-  const _ClsOrderTile({required this.order, required this.first});
-
-  final ClsOrder order;
-  final bool first;
-
-  @override
-  Widget build(BuildContext context) {
-    final o = order;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(border: first ? null : const Border(top: BorderSide(color: AppColors.border))),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          IconTile(icon: clsIcon(order.group), color: AppColors.violet, size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  o.name,
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
-                ),
-                if ((o.note ?? '').isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(o.note!, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-                  ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.place_outlined, size: 14, color: AppColors.textSecondary),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        (o.place ?? '').isNotEmpty ? o.place! : '${o.group}, hỏi quầy tiếp đón',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
           ),
         ],
       ),
