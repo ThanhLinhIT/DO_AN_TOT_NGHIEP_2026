@@ -11,7 +11,7 @@ import { CLSSlipModal } from './cls.jsx';
 const who = (v) => ageGender(v.patientAge, v.patientGender);
 
 /** Thanh "đang phục vụ": người đang khám / đã gọi, thao tác tương ứng và nút gọi số tiếp theo. */
-function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCall, onOpen, onArrived, onAbsent, onLeave }) {
+function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCall, onOpen, onArrived, onAbsent, onRecall, onLeave }) {
   const v = examining || called;
   const tone = examining
     ? ['bg-[#f1f9fb] shadow-[inset_3px_0_0_var(--color-accent)]', 'text-accent', 'ĐANG KHÁM']
@@ -42,6 +42,8 @@ function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCal
               ? <Button onClick={() => onOpen(examining)}>Mở bệnh án</Button>
               : <div className="flex gap-2">
                   <Button variant="success" icon="check" loading={busy === 'confirm'} disabled={!!busy} onClick={onArrived}>Có mặt — vào khám</Button>
+                  <Button variant="secondary" icon="bell" loading={busy === 'recall'} disabled={!!busy} onClick={onRecall}
+                    title="Màn hình sảnh chờ đọc loa lại, ứng dụng người bệnh nhận lại thông báo">Gọi lại</Button>
                   <Button variant="dangerOutline" disabled={!!busy} onClick={onAbsent}>Vắng mặt</Button>
                 </div>}
           </>
@@ -112,9 +114,11 @@ export default function QueuePage() {
   function callNext() {
     act('call', () => api.post('/doctor/queue/call-next'), (res) => {
       const v = res.called;
-      if (v) showToast({ type: 'info', title: `Đã gọi số ${queueNo(v.queueNumber)}`, msg: `${v.patientName} — ứng dụng bệnh nhân hiện "Đến lượt bạn".` });
+      if (v) showToast({ type: 'info', title: `Đã gọi số ${queueNo(v.queueNumber)}`, msg: `${v.patientName} — màn hình sảnh chờ và ứng dụng bệnh nhân đã báo.` });
     });
   }
+  const recall = () => act('recall', () => api.post(`/doctor/visits/${called.id}/recall`), () =>
+    showToast({ type: 'info', title: `Đã gọi lại số ${queueNo(called.queueNumber)}`, msg: 'Màn hình sảnh chờ đọc loa lại.' }));
   const confirmArrived = () => act('confirm', () => api.post(`/doctor/visits/${called.id}/confirm`), () => openExam(called));
   const markAbsent = () => {
     const v = absentTarget;
@@ -210,7 +214,7 @@ export default function QueuePage() {
       )}
 
       <ServingBar examining={examining} called={called} next={waiting[0]} absentLimit={absentLimit} canCall={canCall} busy={busy} onLeave={q.isOnLeave}
-        onCall={callNext} onOpen={openExam} onArrived={confirmArrived} onAbsent={() => setAbsentTarget(called)} />
+        onCall={callNext} onOpen={openExam} onArrived={confirmArrived} onAbsent={() => setAbsentTarget(called)} onRecall={recall} />
 
       <section className="rounded-md border border-line bg-white">
         <div className="flex h-10 items-center border-b border-line px-3.5">

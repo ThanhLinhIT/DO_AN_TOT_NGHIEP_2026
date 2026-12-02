@@ -48,6 +48,8 @@ function ensureConnection() {
     .withAutomaticReconnect([0, 2000, 5000, 10000, 15000, 30000])
     .configureLogging(LogLevel.Warning)
     .build();
+  // Nhóm nhân viên nhận cả sự kiện của màn hình gọi số; trang khác không xử lý → đăng ký sẵn để SignalR không cảnh báo
+  c.on('CallAnnounced', () => {});
   c.onreconnecting(() => setStatus('reconnecting'));
   // Sự kiện có thể bị lỡ khi mất kết nối → luôn gọi lại REST để đồng bộ
   c.onreconnected(() => { setStatus('connected'); resyncListeners.forEach((fn) => fn()); });

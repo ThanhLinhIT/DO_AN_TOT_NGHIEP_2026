@@ -17,6 +17,7 @@ export const NAV = {
   Reception: [
     { to: '/reception/checkin', label: 'Check-in & cấp số' },
     { to: '/patients', label: 'Bệnh nhân' },
+    { to: '/display', label: 'Màn hình gọi số' },
   ],
   Doctor: [
     { to: '/doctor/queue', label: 'Hàng đợi' },
@@ -39,6 +40,7 @@ export const NAV = {
       { to: '/admin/transfer', label: 'Chuyển hàng đợi', desc: 'Xử lý bác sĩ nghỉ đột xuất giữa buổi' },
       { to: '/reception/checkin', label: 'Check-in & cấp số', desc: 'Thao tác thay quầy tiếp nhận' },
       { to: '/patients', label: 'Bệnh nhân', desc: 'Tra cứu hồ sơ, lịch sử khám' },
+      { to: '/display', label: 'Màn hình gọi số', desc: 'Mở trên TV sảnh chờ: hiện số, đọc loa' },
     ] },
     { label: 'Hệ thống', children: [
       { to: '/admin/config', label: 'Tham số hệ thống', desc: 'Giờ có mặt, đến trễ, vắng mặt, thông báo, dung lượng file' },

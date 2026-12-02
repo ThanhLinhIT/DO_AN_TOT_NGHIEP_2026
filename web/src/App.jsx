@@ -15,6 +15,7 @@ const ShiftsPage = lazy(() => import('./pages/admin/ShiftsPage.jsx'));
 const TransferPage = lazy(() => import('./pages/admin/TransferPage.jsx'));
 const PatientsPage = lazy(() => import('./pages/patients/PatientsPage.jsx'));
 const ConfigPage = lazy(() => import('./pages/admin/ConfigPage.jsx'));
+const DisplayPage = lazy(() => import('./pages/display/DisplayPage.jsx'));
 
 function Splash() {
   return (
@@ -46,6 +47,8 @@ export default function App() {
   const staff = ['Reception', 'Admin'];
   return (
     <Routes>
+      {/* Màn hình gọi số ở sảnh: toàn màn hình, không có thanh điều hướng */}
+      <Route path="/display" element={<RequireRole roles={staff}><DisplayPage /></RequireRole>} />
       <Route element={<Shell />}>
         <Route path="/reception/checkin" element={<RequireRole roles={staff}><CheckinPage /></RequireRole>} />
 
