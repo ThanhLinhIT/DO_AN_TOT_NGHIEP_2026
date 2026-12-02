@@ -9,6 +9,7 @@ const TODAY = demoNow().slice(0, 10);
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 
 test('ảnh đăng ký khám tại quầy', async ({ browser, request }) => {
+  test.setTimeout(300_000);
   const reception = await login(request, ACCOUNTS.reception);
   const { body: specs } = await api(request, 'GET', '/reception/booking-specialties', { token: reception });
   let spec;
@@ -62,6 +63,7 @@ test('ảnh đăng ký khám tại quầy', async ({ browser, request }) => {
   await page.getByRole('row').filter({ hasText: p.code }).first().click();
   await page.getByRole('tab', { name: 'Lịch hẹn' }).click();
   await expect(page.getByTestId('patient-appointments')).toContainText('Chờ check-in');
+  await expect(page.getByRole('button', { name: 'Đóng thông báo' })).toHaveCount(0, { timeout: 60_000 }); // chờ thông báo tự ẩn
   await shot(page, 'w35-ho-so-lich-hen');
   await page.context().close();
 
