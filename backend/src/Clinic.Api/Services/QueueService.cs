@@ -136,7 +136,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             if (await db.Visits.AnyAsync(x => x.DoctorId == doctorId && x.Date == date && x.Session == session
                     && (x.Status == VisitStatus.Called || x.Status == VisitStatus.Examining)))
                 throw new AppException(ErrorCode.AlreadyCalling, "Đang có bệnh nhân đã gọi hoặc đang khám — hãy xử lý xong trước khi gọi tiếp");
-            var next = await db.Visits.Include(x => x.Doctor)
+            var next = await db.Visits.Include(x => x.Doctor).ThenInclude(d => d.Specialty)
                 .Where(x => x.DoctorId == doctorId && x.Date == date && x.Session == session && x.Status == VisitStatus.Waiting)
                 .InQueueOrder().FirstOrDefaultAsync()
                 ?? throw new AppException(ErrorCode.InvalidState, "Hàng đợi trống, không có bệnh nhân để gọi");
@@ -149,8 +149,76 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         await notify.Send(v.PatientId, NotificationType.Called, "Đến lượt bạn, mời vào phòng khám",
             $"Số {VisitMapper.No(v.QueueNumber)} · BS. {v.Doctor.FullName}{(v.Doctor.Room is { } r ? " · " + r : "")}. Vui lòng vào phòng khám ngay.", v.Id);
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
+        await notify.PushCallAnnounced(v, recall: false);
         await AfterQueueChanged(doctorId, date, session);
         return await Snapshot(doctorId, date, session);
+    }
+
+    /// <summary>
+    /// Gọi lại người đã gọi mà chưa vào phòng: màn hình sảnh chờ đọc loa lần nữa, app nhận lại thông báo "Đến lượt".
+    /// Không đổi trạng thái / thứ tự; chưa tính vắng mặt (bác sĩ bấm "Vắng mặt" riêng).
+    /// </summary>
+    public async Task<DoctorQueueDto> Recall(int doctorId, int visitId)
+    {
+        var v = await LoadOwn(doctorId, visitId);
+        Require(v, VisitStatus.Called, "Chỉ gọi lại được bệnh nhân đang ở trạng thái Đã gọi");
+        await notify.Send(v.PatientId, NotificationType.Called, "Mời bạn vào phòng khám",
+            $"Số {VisitMapper.No(v.QueueNumber)} được gọi lại · BS. {v.Doctor.FullName}{(v.Doctor.Room is { } r ? " · " + r : "")}. Vui lòng vào phòng khám ngay.", v.Id);
+        await notify.PushCallAnnounced(v, recall: true);
+        return await Snapshot(doctorId, v.Date, v.Session);
+    }
+
+    // =====================================================================
+    // Màn hình gọi số ở sảnh chờ
+    // =====================================================================
+
+    /// <summary>
+    /// Bảng gọi số của buổi hiện tại: mỗi bác sĩ đang trực một ô (số đang gọi / đang khám, vài số tiếp theo, số người chờ)
+    /// và các lần gọi gần nhất; kèm danh sách chờ cho màn hình cửa phòng. Họ tên người bệnh chỉ hiện dạng rút gọn (MaskName).
+    /// </summary>
+    public async Task<DisplayBoardDto> DisplayBoard(int nextCount = 3, int recentCount = 6, int queueCount = 10)
+    {
+        var day = clock.Today;
+        var ses = sessionTime.CurrentSession() ?? await db.Visits.Where(v => v.Date == day
+                && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.Called || v.Status == VisitStatus.Examining))
+            .OrderByDescending(v => v.Session).Select(v => (Session?)v.Session).FirstOrDefaultAsync();
+        if (ses is not { } session) return new DisplayBoardDto(day, null, [], []);
+
+        var doctors = await db.Doctors.Include(d => d.Specialty)
+            .Where(d => d.IsActive && d.Shifts.Any(s => s.Date == day && s.Session == session && !s.IsOnLeave))
+            .OrderBy(d => d.Specialty.Name).ThenBy(d => d.Room).ThenBy(d => d.Id).ToListAsync();
+        var visits = await db.Visits.Include(v => v.Patient).Where(v => v.Date == day && v.Session == session
+                && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.Called || v.Status == VisitStatus.Examining))
+            .InQueueOrder().ToListAsync();
+
+        var rooms = doctors.Select(d =>
+        {
+            var mine = visits.Where(v => v.DoctorId == d.Id).ToList();
+            var current = mine.FirstOrDefault(v => v.Status == VisitStatus.Called) ?? mine.FirstOrDefault(v => v.Status == VisitStatus.Examining);
+            var waiting = mine.Where(v => v.Status == VisitStatus.Waiting).ToList();
+            return new DisplayRoomDto(d.Id, d.FullName, d.Specialty.Name, d.Room,
+                current?.QueueNumber, current?.Status, current?.CalledAt,
+                waiting.Take(nextCount).Select(v => v.QueueNumber).ToList(), waiting.Count,
+                current is null ? null : MaskName(current.Patient.FullName),
+                waiting.Take(queueCount).Select(v => new DisplayQueueItemDto(v.QueueNumber, MaskName(v.Patient.FullName))).ToList());
+        }).ToList();
+
+        var recent = await db.Visits.Where(v => v.Date == day && v.Session == session && v.CalledAt != null)
+            .OrderByDescending(v => v.CalledAt).Take(recentCount)
+            .Select(v => new DisplayCallDto(v.Id, v.QueueNumber, v.DoctorId, v.Doctor.FullName, v.Doctor.Room, v.CalledAt!.Value))
+            .ToListAsync();
+        return new DisplayBoardDto(day, session, rooms, recent);
+    }
+
+    /// <summary>
+    /// Rút gọn họ tên cho màn hình công khai: giữ họ và tên gọi, tên đệm viết tắt.
+    /// "Nguyễn Thị Thanh Thủy" → "Nguyễn T. T. Thủy"; "Trần Văn Hải" → "Trần V. Hải"; tên hai chữ giữ nguyên.
+    /// </summary>
+    public static string MaskName(string fullName)
+    {
+        var w = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length <= 2) return string.Join(' ', w);
+        return string.Join(' ', new[] { w[0] }.Concat(w[1..^1].Select(x => x[..1].ToUpperInvariant() + ".")).Append(w[^1]));
     }
 
     /// <summary>BR-07: xác nhận bệnh nhân có mặt trong phòng: Đã gọi → Đang khám.</summary>
@@ -221,29 +289,76 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 
         var names = string.Join(", ", services.Select(s => s.Name));
         await notify.Send(v.PatientId, NotificationType.ClsOrdered, "Bạn có chỉ định cận lâm sàng",
-            $"{names}. Xem nơi thực hiện trên app; làm xong bấm “Tôi đã có kết quả” để quay lại hàng đợi.", v.Id);
+            $"{names}. Đến nơi thực hiện ghi trên app và đưa mã QR cho kỹ thuật viên. Khi đủ kết quả, hệ thống tự đưa bạn về hàng đợi của bác sĩ.", v.Id);
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
+        foreach (var group in services.Select(s => s.Group).Distinct()) await notify.PushClsQueueChanged(group);
         await AfterQueueChanged(doctorId, v.Date, v.Session);
         return await Snapshot(doctorId, v.Date, v.Session);
     }
 
-    /// <summary>Chờ KQ CLS → Đang chờ (cuối hàng đợi, khám lần 2). Bệnh nhân tự bấm trên app hoặc bác sĩ/tiếp nhận làm thay.</summary>
-    public async Task<Visit> ReturnFromCls(Visit v)
+    /// <summary>
+    /// Đủ kết quả CLS → đưa người bệnh vào hàng đợi khám lần 2 (cuối hàng). Chỉ đổi trạng thái, chưa lưu, để gộp vào
+    /// transaction của nơi gọi (KTV trả kết quả cuối cùng); sau khi lưu gọi <see cref="AfterReturnedFromCls"/>.
+    /// Trả về null khi hôm nay không còn bác sĩ nào của chuyên khoa trực để khám lần 2 — lượt khám giữ "Chờ KQ CLS"
+    /// và được đóng cuối ngày (<see cref="ClsLabService.CloseUnfinishedVisits"/>).
+    /// </summary>
+    public async Task<ClsReturn?> MarkReturnedFromCls(Visit v)
     {
         Require(v, VisitStatus.WaitingCls, "Lượt khám không ở trạng thái Chờ kết quả CLS");
+        var target = await ReturnTarget(v);
+        if (target is not { } t) return null;
+        return await PutBackInQueue(v, t.Doctor, t.Session);
+    }
+
+    /// <summary>
+    /// Hàng đợi khám lần 2: buổi đang diễn ra hôm nay (kết quả về khi đã sang buổi sau thì sang hàng đợi buổi sau;
+    /// giờ nghỉ / sau giờ thì giữ buổi chỉ định để bác sĩ khám nốt). Ưu tiên bác sĩ chỉ định nếu đang trực buổi đó,
+    /// không thì bác sĩ cùng chuyên khoa ít người chờ nhất (BR-05). Ngày đã qua → không còn hàng đợi để quay lại.
+    /// </summary>
+    private async Task<(Doctor Doctor, Session Session)?> ReturnTarget(Visit v)
+    {
+        if (v.Date != clock.Today) return null;
+        var session = sessionTime.CurrentSession() is { } now && now > v.Session ? now : v.Session;
+        if (await IsOnDuty(v.DoctorId, v.Date, session)) return (v.Doctor, session);
+        var other = await PickLeastLoadedDoctor(v.Doctor.SpecialtyId, v.Date, session, excludeDoctorId: v.DoctorId);
+        return other is { } o ? (o.doctor, session) : null;
+    }
+
+    private Task<bool> IsOnDuty(int doctorId, DateOnly date, Session session)
+        => db.Shifts.AnyAsync(s => s.DoctorId == doctorId && s.Date == date && s.Session == session && !s.IsOnLeave);
+
+    private async Task<ClsReturn> PutBackInQueue(Visit v, Doctor doctor, Session session)
+    {
+        var from = new ClsReturn(v.DoctorId);
+        v.Doctor = doctor;
+        v.Session = session;
         v.Status = VisitStatus.Waiting;
         v.ReturnedFromCls = true;
         v.QueuedAt = await EndOfQueue(v);
         v.NearTurnNotified = false;
-        await db.SaveChangesAsync();
-        await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
-        await AfterQueueChanged(v.DoctorId, v.Date, v.Session);
-        return v;
+        return from;
     }
 
+    /// <summary>Sau khi lượt khám đã quay lại hàng đợi: báo app bệnh nhân + cập nhật hàng đợi bác sĩ (cả bác sĩ chỉ định nếu đã đổi).</summary>
+    public async Task AfterReturnedFromCls(Visit v, ClsReturn ret)
+    {
+        await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
+        await AfterQueueChanged(v.DoctorId, v.Date, v.Session);
+        if (ret.FromDoctorId != v.DoctorId) await notify.PushQueueChanged(ret.FromDoctorId);
+    }
+
+    /// <summary>
+    /// Dự phòng của bác sĩ: đưa người bệnh về hàng đợi của mình (buổi đang khám) trước khi KTV trả đủ kết quả, ví dụ người bệnh
+    /// quay lại phòng khám hỏi. Bình thường hệ thống tự đưa về khi chỉ định cuối cùng có kết quả (<see cref="ClsLabService"/>).
+    /// </summary>
     public async Task<DoctorQueueDto> ReturnFromClsByDoctor(int doctorId, int visitId)
     {
-        var v = await ReturnFromCls(await LoadOwn(doctorId, visitId));
+        var v = await LoadOwn(doctorId, visitId);
+        Require(v, VisitStatus.WaitingCls, "Lượt khám không ở trạng thái Chờ kết quả CLS");
+        var (_, session) = await ServingSlot(doctorId);
+        var ret = await PutBackInQueue(v, v.Doctor, session);
+        await db.SaveChangesAsync();
+        await AfterReturnedFromCls(v, ret);
         return await Snapshot(doctorId, v.Date, v.Session);
     }
 
@@ -264,9 +379,10 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             var mine = visits.Where(v => v.DoctorId == d.Id).ToList();
             return new AdminQueueDto(d.Id, d.Code, d.FullName, shift?.IsOnLeave ?? false, shift != null,
                 mine.Where(v => v.Status == VisitStatus.Waiting).Select(v => VisitMapper.ToItem(v, today)).ToList(),
-                mine.Count(v => v.Status is VisitStatus.Called or VisitStatus.Examining or VisitStatus.WaitingCls),
+                mine.Count(v => v.Status is VisitStatus.Called or VisitStatus.Examining),
+                mine.Count(v => v.Status == VisitStatus.WaitingCls),
                 mine.Count(v => v.Status == VisitStatus.Done));
-        }).Where(q => q.OnDuty || q.Waiting.Count > 0).ToList();
+        }).Where(q => q.OnDuty || q.Waiting.Count > 0 || q.ClsCount > 0).ToList();
     }
 
     /// <summary>Đánh dấu bác sĩ nghỉ (hoặc trở lại) trong phần còn lại của buổi. Nghỉ = không nhận thêm bệnh nhân khi check-in.</summary>
@@ -280,7 +396,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
     }
 
     /// <summary>
-    /// BR-12: chuyển toàn bộ lượt "Đang chờ" của bác sĩ nghỉ sang các bác sĩ cùng chuyên khoa còn trực, theo cân bằng tải (BR-05),
+    /// BR-12: chuyển toàn bộ lượt "Đang chờ" và "Chờ KQ CLS" của bác sĩ nghỉ sang các bác sĩ cùng chuyên khoa còn trực, theo cân bằng tải (BR-05),
     /// giữ nguyên QueuedAt (mốc ưu tiên gốc) nên tự trộn đúng thứ tự. Toàn bộ trong một transaction: lỗi giữa chừng → rollback hết.
     /// Bệnh nhân giữ nguyên số đặt lịch (BR-06: số duy nhất trong chuyên khoa-buổi nên không trùng ở bác sĩ nhận).
     /// </summary>
@@ -293,8 +409,10 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
                 ?? throw AppException.NotFound("lịch trực của bác sĩ trong buổi này");
             shift.IsOnLeave = true;
 
+            // Người đang làm CLS cũng chuyển theo: có kết quả thì khám lần 2 với bác sĩ nhận, không quay về bác sĩ đã nghỉ
             var moving = await db.Visits.Include(v => v.Patient)
-                .Where(v => v.DoctorId == fromDoctorId && v.Date == date && v.Session == session && v.Status == VisitStatus.Waiting)
+                .Where(v => v.DoctorId == fromDoctorId && v.Date == date && v.Session == session
+                            && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.WaitingCls))
                 .InQueueOrder().ToListAsync();
             var moves = new List<TransferMove>();
             if (moving.Count > 0)
@@ -396,7 +514,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 
     /// <summary>Lượt khám thuộc đúng bác sĩ đang đăng nhập (FR-BS-02: bác sĩ A không thao tác được hàng đợi bác sĩ B).</summary>
     public async Task<Visit> LoadOwn(int doctorId, int visitId)
-        => await db.Visits.Include(v => v.Doctor).Include(v => v.Patient).FirstOrDefaultAsync(v => v.Id == visitId && v.DoctorId == doctorId)
+        => await db.Visits.Include(v => v.Doctor).ThenInclude(d => d.Specialty).Include(v => v.Patient).FirstOrDefaultAsync(v => v.Id == visitId && v.DoctorId == doctorId)
            ?? throw AppException.NotFound("lượt khám trong hàng đợi của bạn");
 
     private static void Require(Visit v, VisitStatus expected, string message)
@@ -406,3 +524,6 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 }
 
 public record ClsOrderRequest(int ClsServiceId, string? Note);
+
+/// <summary>Người bệnh đã quay lại hàng đợi sau CLS; <paramref name="FromDoctorId"/> là bác sĩ chỉ định (có thể khác bác sĩ khám lần 2).</summary>
+public record ClsReturn(int FromDoctorId);

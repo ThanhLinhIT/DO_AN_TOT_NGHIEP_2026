@@ -54,7 +54,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 builder.Services.AddMemoryCache();
-builder.Services.AddAuthRateLimit();
+builder.Services.AddAuthRateLimit(builder.Configuration.GetValue("Clinic:AuthRateLimitPerMinute", 20));
 
 // ---------- MVC / JSON / Swagger ----------
 builder.Services.AddControllers().AddJsonOptions(o =>
@@ -126,9 +126,11 @@ builder.Services.AddScoped<QueueService>();
 builder.Services.AddScoped<CheckinService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<FileService>();
+builder.Services.AddScoped<ClsLabService>();
 builder.Services.AddScoped<PatientRecordService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddHostedService<ExpireAppointmentsJob>();
+builder.Services.AddHostedService<CloseUnfinishedClsVisitsJob>();
 builder.Services.AddHostedService<RecheckReminderJob>();
 builder.Services.AddHostedService<ArrivalReminderJob>();
 

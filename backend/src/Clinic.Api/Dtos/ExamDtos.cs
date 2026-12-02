@@ -29,7 +29,8 @@ public record ExamDto(
     int? Pulse, decimal? Temperature, int? BpSystolic, int? BpDiastolic, int? RespiratoryRate, int? SpO2,
     decimal? WeightKg, decimal? HeightCm, decimal? Bmi);
 
-public record ClsFileDto(int Id, string FileName, string ContentType, long SizeBytes, DateTime UploadedAt);
+/// <summary>Metadata file kết quả CLS; <c>ClsOrderId</c> = chỉ định mà file là kết quả (null với file bản cũ).</summary>
+public record ClsFileDto(int Id, string FileName, string ContentType, long SizeBytes, DateTime UploadedAt, int? ClsOrderId = null);
 
 /// <summary>Nội dung file để xem trên giao diện: base64 của byte gốc, ContentType đã chuẩn hoá (PDF/JPG/PNG).</summary>
 public record ClsFileContentDto(int Id, string FileName, string ContentType, long SizeBytes, string Base64);
@@ -42,8 +43,6 @@ public record VisitDetailDto(
     DateTime CheckedInAt, DateTime? CalledAt, DateTime? StartedAt, DateTime? CompletedAt,
     int AbsentCount, bool ReturnedFromCls, string? ClsSlipNo, DateTime? ClsOrderedAt,
     List<ClsOrderDto> ClsOrders, List<ClsFileDto> ClsFiles, ExamDto? Exam,
-    /// <summary>Còn trong hạn đính kèm bổ sung file CLS sau Hoàn tất (BR-11).</summary>
-    bool CanAttachFiles,
     /// <summary>Triệu chứng bệnh nhân ghi khi đặt lịch; phòng khám của bác sĩ; đối tượng ưu tiên.</summary>
     string? SymptomNote = null, string? DoctorRoom = null, string? PriorityReason = null);
 
@@ -52,7 +51,5 @@ public record VisitHistoryItemDto(
     int Id, DateOnly Date, Session Session, string DoctorName, string SpecialtyName, VisitStatus Status,
     string? Diagnosis, string? Conclusion, DateOnly? RecheckDate, int ClsOrderCount, int ClsFileCount, DateTime? CompletedAt,
     int QueueNumber, int PatientId, string PatientName,
-    /// <summary>Hạn cuối được đính kèm bổ sung file CLS (BR-11); null nếu không áp dụng.</summary>
-    DateTime? AttachDeadline = null,
     /// <summary>Số dòng thuốc trong đơn (mỗi thuốc một dòng) — app hiện "Đơn thuốc N loại".</summary>
     int MedicineCount = 0);

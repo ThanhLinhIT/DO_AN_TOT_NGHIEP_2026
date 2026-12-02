@@ -10,7 +10,7 @@ namespace Clinic.Api.Services;
 /// BS-03: nhập nội dung khám, hoàn tất lượt khám (BR-10), lịch sử khám.
 /// Lưu nháp được nhiều lần khi Đang khám / Chờ KQ CLS; sau Hoàn tất mọi chỉnh sửa bị từ chối (EXAM_LOCKED).
 /// </summary>
-public class ExamService(ClinicDbContext db, IClock clock, SettingsService settings, QueueService queue, NotificationService notify)
+public class ExamService(ClinicDbContext db, IClock clock, QueueService queue, NotificationService notify)
 {
     /// <summary>Chi tiết lượt khám của bác sĩ đang đăng nhập (FR-BS-02: không xem được lượt của bác sĩ khác).</summary>
     public async Task<VisitDetailDto> Get(int doctorId, int visitId)
@@ -64,17 +64,6 @@ public class ExamService(ClinicDbContext db, IClock clock, SettingsService setti
         return list.Select(VisitMapper.ToHistoryItem).ToList();
     }
 
-    /// <summary>BS-04: các lượt Hoàn tất của bác sĩ còn trong hạn đính kèm bổ sung file KQ CLS (BR-11), mới nhất trước.</summary>
-    public async Task<List<VisitHistoryItemDto>> Attachable(int doctorId)
-    {
-        var days = await settings.ClsAttachDays();
-        var since = clock.Now.AddDays(-days);
-        var list = await db.Visits.WithDetails()
-            .Where(v => v.DoctorId == doctorId && v.Status == VisitStatus.Done && v.CompletedAt >= since)
-            .OrderByDescending(v => v.CompletedAt).ThenByDescending(v => v.Id).ToListAsync();
-        return list.Select(v => VisitMapper.ToHistoryItem(v, v.CompletedAt!.Value.AddDays(days))).ToList();
-    }
-
     /// <summary>Lịch sử các lượt khám Hoàn tất của một bệnh nhân, mới nhất trước (FR-BS-11 bác sĩ xem; FR-BN-15 bệnh nhân xem của mình).</summary>
     public async Task<List<VisitHistoryItemDto>> PatientHistory(int patientId, int? excludeVisitId = null)
     {
@@ -105,15 +94,7 @@ public class ExamService(ClinicDbContext db, IClock clock, SettingsService setti
         return await ToDetail(v);
     }
 
-    /// <summary>BR-11: còn trong hạn bổ sung file CLS sau Hoàn tất. Chưa hoàn tất → luôn được.</summary>
-    public async Task<bool> CanAttach(Visit v)
-    {
-        if (v.Status is VisitStatus.Examining or VisitStatus.WaitingCls) return true;
-        if (v.Status != VisitStatus.Done || v.CompletedAt == null) return false;
-        return v.CompletedAt.Value.AddDays(await settings.ClsAttachDays()) >= clock.Now;
-    }
-
-    public async Task<VisitDetailDto> ToDetail(Visit v) => VisitMapper.ToDetail(v, clock.Today, await CanAttach(v));
+    public Task<VisitDetailDto> ToDetail(Visit v) => Task.FromResult(VisitMapper.ToDetail(v, clock.Today));
 
     // ----- helpers -----
 

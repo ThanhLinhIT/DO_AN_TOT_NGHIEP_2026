@@ -22,6 +22,7 @@ public class Stack
     public SettingsService Settings { get; }
     public ExamService Exam { get; }
     public FileService Files { get; }
+    public ClsLabService Lab { get; }
     public PatientService Patient { get; }
     public PatientRecordService Records { get; }
 
@@ -35,8 +36,9 @@ public class Stack
         Booking = new BookingService(Db, Clock, st, Settings, Notify);
         Queue = new QueueService(Db, Clock, st, Settings, Notify);
         Checkin = new CheckinService(Db, Clock, st, Queue, Notify, Settings, Booking);
-        Exam = new ExamService(Db, Clock, Settings, Queue, Notify);
-        Files = new FileService(Db, Clock, Settings, Exam, Notify);
+        Exam = new ExamService(Db, Clock, Queue, Notify);
+        Files = new FileService(Db, Clock, Settings);
+        Lab = new ClsLabService(Db, Clock, Queue, Files, Notify);
         Records = new PatientRecordService(Db, Clock);
         Patient = new PatientService(Db, Clock, st, Queue, Exam, Records, Settings);
     }

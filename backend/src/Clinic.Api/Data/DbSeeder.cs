@@ -24,6 +24,7 @@ public static class DbSeeder
             await SeedMasterData(db, clock);
         }
         await EnsureSchedule(db, clock.Today);
+        await EnsureClsTechs(db, clock);
         await EnrichDemoPatients(db);
         await db.SaveChangesAsync();
     }
@@ -176,6 +177,26 @@ public static class DbSeeder
             new ClsService { Code = "TD02", Name = "Đo chức năng hô hấp", Group = "Thăm dò chức năng", Place = "Phòng Thăm dò chức năng · Tầng 2" });
 
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Kỹ thuật viên CLS mẫu, mỗi nhóm phòng một người (thêm cả vào CSDL demo đã có từ trước khi có vai trò này).
+    /// Chỉ tạo khi chưa có tài khoản KTV nào và số điện thoại còn trống.
+    /// </summary>
+    private static async Task EnsureClsTechs(ClinicDbContext db, IClock clock)
+    {
+        if (await db.Users.AnyAsync(u => u.Role == UserRole.ClsTech)) return;
+        (string phone, string name, string group)[] techs =
+        [
+            ("0903333111", "Lý Thị Thu", "Xét nghiệm"),
+            ("0903333222", "Trịnh Văn Nam", "Chẩn đoán hình ảnh"),
+            ("0903333333", "Mai Thị Hạnh", "Thăm dò chức năng"),
+        ];
+        var groups = await db.ClsServices.Select(s => s.Group).Distinct().ToListAsync();
+        var hash = AuthService.HashPassword(StaffPassword);
+        foreach (var t in techs)
+            if (groups.Contains(t.group) && !await db.Users.AnyAsync(u => u.Phone == t.phone))
+                db.Users.Add(new User { Phone = t.phone, FullName = t.name, Role = UserRole.ClsTech, ClsGroup = t.group, PasswordHash = hash, CreatedAt = clock.Now });
     }
 
     /// <summary>Đảm bảo 7 ngày tới (trừ Chủ nhật) mỗi chuyên khoa đang hoạt động có lịch trực + ngưỡng cho cả 2 buổi.</summary>

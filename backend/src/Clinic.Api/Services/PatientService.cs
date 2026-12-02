@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Clinic.Api.Services;
 
 /// <summary>
-/// Phía bệnh nhân: hồ sơ (BN-02), hành trình khám hôm nay (BN-05), lịch sử (BN-06), quay lại hàng đợi sau CLS.
+/// Phía bệnh nhân: hồ sơ (BN-02), hành trình khám hôm nay (BN-05), lịch sử (BN-06).
 /// Mọi query đều lọc theo PatientId của người đăng nhập (BR-13) — bệnh nhân A không thấy/không thao tác được lượt của B (TC-SEC-01).
 /// </summary>
 public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessionTime, QueueService queue, ExamService exam, PatientRecordService records, SettingsService settings)
@@ -58,15 +58,9 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
             v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt,
             await settings.NearTurnThreshold(), await settings.AbsentLimit(),
             ahead is { } n ? clock.Now.AddMinutes(n * await settings.AvgExamMinutes()) : null,
-            v.Doctor.Room, v.Status == VisitStatus.Done ? v.Exam?.Diagnosis ?? v.Exam?.Conclusion : null);
-    }
-
-    /// <summary>Bệnh nhân bấm "Tôi đã có kết quả CLS" → quay lại cuối hàng đợi bác sĩ cũ (luồng CLS theo prototype).</summary>
-    public async Task<PatientVisitDto> ClsReturned(int patientId, int visitId)
-    {
-        var v = await LoadOwn(patientId, visitId);
-        await queue.ReturnFromCls(v);
-        return await ToPatientVisit(v);
+            v.Doctor.Room, v.Status == VisitStatus.Done ? v.Exam?.Diagnosis ?? v.Exam?.Conclusion : null,
+            v.Appointment?.Code,
+            v.ClsOrders.Any(o => !o.Status.IsFinal()) ? v.Appointment?.QrToken : null);
     }
 
     // ---------- Lịch sử ----------
@@ -77,9 +71,7 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
     public async Task<VisitDetailDto> Detail(int patientId, int visitId)
     {
         var v = await LoadOwn(patientId, visitId);
-        var dto = await exam.ToDetail(v);
-        // Bệnh nhân không cần biết SĐT của chính mình trong DTO này và không có quyền đính kèm
-        return dto with { CanAttachFiles = false };
+        return await exam.ToDetail(v);
     }
 
     private async Task<Visit> LoadOwn(int patientId, int visitId)

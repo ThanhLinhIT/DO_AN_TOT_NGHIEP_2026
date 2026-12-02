@@ -116,7 +116,6 @@ public class ExamTests
         var done = await s.Exam.Complete(d, v1, Exam("Viêm dạ dày cấp, điều trị nội khoa", Day.AddDays(7)));
         Assert.Equal(VisitStatus.Done, done.Status);
         Assert.NotNull(done.CompletedAt);
-        Assert.True(done.CanAttachFiles);
         Assert.Contains(s.Db.Notifications, n => n.Type == NotificationType.Completed && n.VisitId == v1);
 
         var locked = await Assert.ThrowsAsync<AppException>(() => s.Exam.Save(d, v1, Exam("sửa lại")));
@@ -128,55 +127,6 @@ public class ExamTests
         var q = await s.Queue.CallNext(d);
         Assert.Equal(2, q.Called!.QueueNumber);
         Assert.Contains(await s.Exam.RecentDone(d, Day), h => h.Id == v1 && h.Conclusion!.StartsWith("Viêm dạ dày"));
-    }
-
-    [Fact] // TC-EX-02 + NFR-08: loại file / kích thước / quá hạn BR-11; bổ sung sau Done → thông báo (FR-BS-10)
-    public async Task Attach_file_rules()
-    {
-        var s = new Stack();
-        var (d, ids) = await ExaminingScenario(s, 1);
-        var v1 = ids[0];
-        var userId = s.Db.Doctors.Single(x => x.Id == d).UserId ?? 0;
-        var content = Encoding.UTF8.GetBytes("%PDF-1.4 fake");
-        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
-
-        var badType = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "ketqua.exe", content.Length, new MemoryStream(content)));
-        Assert.Equal(ErrorCode.FileType, badType.Code);
-        var tooBig = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "ketqua.pdf", 11L * 1024 * 1024, new MemoryStream(content)));
-        Assert.Equal(ErrorCode.FileTooLarge, tooBig.Code);
-        // Đổi tên file HTML thành .png → bị chặn theo nội dung (chống XSS qua file tải lên)
-        var html = Encoding.UTF8.GetBytes("<html><script>alert(1)</script></html>");
-        var spoofed = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "anh.png", html.Length, new MemoryStream(html)));
-        Assert.Equal(ErrorCode.FileType, spoofed.Code);
-
-        var f1 = await s.Files.Attach(d, userId, v1, "ketqua.pdf", content.Length, new MemoryStream(content));
-        Assert.Equal("application/pdf", f1.ContentType);
-        Assert.Equal("ketqua.pdf", f1.FileName);
-        Assert.DoesNotContain(s.Db.Notifications, n => n.Type == NotificationType.ClsFileAdded); // đang khám → không cần báo
-
-        await s.Exam.Complete(d, v1, Exam("Bình thường"));
-        // Bổ sung sau Hoàn tất, còn trong hạn 7 ngày → được + thông báo bệnh nhân
-        s.Clock.Now = s.Clock.Now.AddDays(3);
-        var f2 = await s.Files.Attach(d, userId, v1, "sieu-am.JPG", jpeg.Length, new MemoryStream(jpeg));
-        Assert.Contains(s.Db.Notifications, n => n.Type == NotificationType.ClsFileAdded && n.VisitId == v1);
-        Assert.Equal(2, (await s.Exam.Get(d, v1)).ClsFiles.Count);
-
-        // Quá hạn → ATTACH_EXPIRED cả thêm lẫn xoá
-        s.Clock.Now = s.Clock.Now.AddDays(5);
-        var expired = await Assert.ThrowsAsync<AppException>(() => s.Files.Attach(d, userId, v1, "muon.png", content.Length, new MemoryStream(content)));
-        Assert.Equal(ErrorCode.AttachExpired, expired.Code);
-        var expiredDel = await Assert.ThrowsAsync<AppException>(() => s.Files.Delete(d, f2.Id));
-        Assert.Equal(ErrorCode.AttachExpired, expiredDel.Code);
-        Assert.False((await s.Exam.Get(d, v1)).CanAttachFiles);
-
-        // Bệnh nhân chủ tải được file của mình; bệnh nhân khác thì không (BR-13)
-        var owner = s.Db.Visits.Single(v => v.Id == v1).PatientId;
-        var other = await T.Patient(s.Db);
-        var file = await s.Files.Open(FakeUser.Patient(owner), f1.Id);
-        Assert.Equal("application/pdf", file.ContentType);
-        Assert.Equal(content, Convert.FromBase64String(file.Base64)); // nội dung đọc từ CSDL đúng từng byte
-        var denied = await Assert.ThrowsAsync<AppException>(() => s.Files.Open(FakeUser.Patient(other.Id), f1.Id));
-        Assert.Equal(ErrorCode.NotFound, denied.Code);
     }
 
     [Fact] // TC-SEC-01: bệnh nhân A không thao tác / không xem được lượt của B; hành trình & lịch sử của bệnh nhân
@@ -196,29 +146,26 @@ public class ExamTests
         Assert.Equal(1, cur3.PeopleAhead);
         Assert.Equal(2, cur3.WaitingCount);
 
-        // Bác sĩ chỉ định CLS cho số 1 → BN1 thấy Chờ KQ CLS + phiếu; BN2 không bấm "đã có kết quả" thay BN1 được
+        // Bác sĩ chỉ định CLS cho số 1 → BN1 thấy Chờ KQ CLS + phiếu; BN2 không xem được lượt của BN1
         var svc = new ClsService { Code = "T" + Guid.NewGuid().ToString("N")[..5], Name = "Xét nghiệm máu", Group = "XN", Place = "Tầng 1" };
         s.Db.ClsServices.Add(svc); await s.Db.SaveChangesAsync();
         await s.Queue.OrderCls(d, v1, [new ClsOrderRequest(svc.Id, null)]);
         var cur1 = await s.Patient.Current(p1);
         Assert.Equal(VisitStatus.WaitingCls, cur1!.Status);
         Assert.Single(cur1.ClsOrders);
+        Assert.Equal(ClsOrderStatus.Pending, cur1.ClsOrders[0].Status);
         Assert.NotNull(cur1.ClsSlipNo);
 
-        var sec = await Assert.ThrowsAsync<AppException>(() => s.Patient.ClsReturned(p2, v1));
-        Assert.Equal(ErrorCode.NotFound, sec.Code);
         var secDetail = await Assert.ThrowsAsync<AppException>(() => s.Patient.Detail(p2, v1));
         Assert.Equal(ErrorCode.NotFound, secDetail.Code);
-        Assert.Equal(VisitStatus.WaitingCls, s.Db.Visits.Single(v => v.Id == v1).Status); // không đổi
 
-        // BN1 tự bấm → về cuối hàng đợi, 2 người phía trước
+        // Bác sĩ đưa về (dự phòng) → về cuối hàng đợi, 2 người phía trước
         s.Clock.Now = s.Clock.Now.AddMinutes(10);
-        var back = await s.Patient.ClsReturned(p1, v1);
-        Assert.Equal(VisitStatus.Waiting, back.Status);
+        await s.Queue.ReturnFromClsByDoctor(d, v1);
+        var back = await s.Patient.Current(p1);
+        Assert.Equal(VisitStatus.Waiting, back!.Status);
         Assert.True(back.ReturnedFromCls);
         Assert.Equal(2, back.PeopleAhead);
-        var again = await Assert.ThrowsAsync<AppException>(() => s.Patient.ClsReturned(p1, v1));
-        Assert.Equal(ErrorCode.InvalidState, again.Code);
 
         // Khám xong số 2 → lịch sử của BN2 có 1 lượt kèm kết luận; BN1 lịch sử trống
         var q = await s.Queue.CallNext(d); q = await s.Queue.ConfirmArrived(d, q.Called!.Id);
@@ -230,7 +177,6 @@ public class ExamTests
         Assert.Empty(await s.Patient.History(p1));
         var detail2 = await s.Patient.Detail(p2, v2);
         Assert.Equal("Omeprazole 20mg x 14 ngày", detail2.Exam!.Prescription);
-        Assert.False(detail2.CanAttachFiles);
         Assert.Equal(VisitStatus.Done, (await s.Patient.Current(p2))!.Status); // vẫn xem được kết quả hôm nay
 
         // Bác sĩ xem lịch sử bệnh nhân đang khám

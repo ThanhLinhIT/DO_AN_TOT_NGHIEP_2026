@@ -4,7 +4,9 @@ using Clinic.Api.Models;
 namespace Clinic.Api.Dtos;
 
 // ---------- QT-01: Tài khoản nhân viên ----------
-public record StaffAccountDto(int Id, string Phone, string FullName, UserRole Role, bool IsActive, int? DoctorId, string? DoctorCode, string? SpecialtyName, DateTime CreatedAt);
+public record StaffAccountDto(int Id, string Phone, string FullName, UserRole Role, bool IsActive, int? DoctorId, string? DoctorCode, string? SpecialtyName, DateTime CreatedAt,
+    /// <summary>Nhóm phòng CLS của kỹ thuật viên (Role = ClsTech).</summary>
+    string? ClsGroup = null);
 
 public record CreateStaffAccountRequest(
     [Required, RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0")] string Phone,
@@ -13,13 +15,16 @@ public record CreateStaffAccountRequest(
     /// <summary>Bắt buộc khi Role = Doctor: hồ sơ bác sĩ được liên kết.</summary>
     int? DoctorId,
     // Không có mật khẩu mặc định: quản trị viên đặt mật khẩu riêng cho từng tài khoản
-    [Required(ErrorMessage = "Nhập mật khẩu ban đầu"), MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự")] string Password);
+    [Required(ErrorMessage = "Nhập mật khẩu ban đầu"), MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự")] string Password,
+    /// <summary>Bắt buộc khi Role = ClsTech: nhóm phòng CLS phụ trách (trùng nhóm của danh mục dịch vụ CLS).</summary>
+    [MaxLength(60)] string? ClsGroup = null);
 
 public record UpdateStaffAccountRequest(
     [Required, RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0")] string Phone,
     [Required, MaxLength(120)] string FullName,
     int? DoctorId,
-    [MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự")] string? NewPassword);
+    [MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự")] string? NewPassword,
+    [MaxLength(60)] string? ClsGroup = null);
 
 // ---------- QT-02: Chuyên khoa ----------
 public record SpecialtyDto(int Id, string Name, string? Description, bool IsActive, int ActiveDoctorCount);

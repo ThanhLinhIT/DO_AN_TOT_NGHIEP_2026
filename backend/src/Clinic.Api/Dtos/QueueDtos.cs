@@ -52,7 +52,13 @@ public record VisitItemDto(
     bool AssignedAtCounter, string? SymptomNote,
     bool IsPriority, string? PriorityReason);
 
-public record ClsOrderDto(int Id, int ClsServiceId, string Code, string Name, string Group, string? Place, string? Note);
+/// <summary>
+/// Một chỉ định CLS kèm tình trạng thực hiện: <c>Status</c>, giờ KTV tiếp nhận / trả kết quả, kết quả tóm tắt
+/// (hoặc lý do không thực hiện), tên KTV. Các trường thêm có giá trị mặc định để client cũ vẫn đọc được.
+/// </summary>
+public record ClsOrderDto(int Id, int ClsServiceId, string Code, string Name, string Group, string? Place, string? Note,
+    ClsOrderStatus Status = ClsOrderStatus.Pending, DateTime? OrderedAt = null, DateTime? StartedAt = null, DateTime? CompletedAt = null,
+    string? ResultNote = null, string? PerformedByName = null);
 
 /// <summary>Snapshot toàn bộ hàng đợi của một bác sĩ trong buổi (client vẽ lại toàn bộ khi nhận QueueChanged).</summary>
 public record DoctorQueueDto(
@@ -63,6 +69,18 @@ public record DoctorQueueDto(
     bool SessionEnded = false);
 
 // ---------- QT-02: Chuyển hàng đợi ----------
-public record AdminQueueDto(int DoctorId, string DoctorCode, string DoctorName, bool IsOnLeave, bool OnDuty, List<VisitItemDto> Waiting, int ExaminingCount, int DoneCount);
+/// <summary>Hàng đợi một bác sĩ ở màn chuyển hàng đợi; <paramref name="ClsCount"/> = số người đang làm CLS (cũng được chuyển khi bác sĩ nghỉ).</summary>
+public record AdminQueueDto(int DoctorId, string DoctorCode, string DoctorName, bool IsOnLeave, bool OnDuty, List<VisitItemDto> Waiting,
+    int ExaminingCount, int ClsCount, int DoneCount);
 public record TransferResult(int FromDoctorId, int Moved, List<TransferMove> Moves);
 public record TransferMove(int VisitId, int QueueNumber, string PatientName, int ToDoctorId, string ToDoctorName);
+
+// ---------- Màn hình gọi số ở sảnh chờ ----------
+/// <summary>Một ô trên màn hình sảnh: số đang gọi / đang khám của bác sĩ, các số tiếp theo, số người còn chờ.</summary>
+public record DisplayRoomDto(int DoctorId, string DoctorName, string SpecialtyName, string? Room,
+    int? CurrentNumber, VisitStatus? CurrentStatus, DateTime? CalledAt, List<int> Next, int WaitingCount,
+    string? CurrentName, List<DisplayQueueItemDto> Queue);
+/// <summary>Một người trong danh sách chờ trên màn hình cửa phòng — họ tên đã rút gọn (Nguyễn T. T. Thủy).</summary>
+public record DisplayQueueItemDto(int QueueNumber, string Name);
+public record DisplayCallDto(int VisitId, int QueueNumber, int DoctorId, string DoctorName, string? Room, DateTime CalledAt);
+public record DisplayBoardDto(DateOnly Date, Session? Session, List<DisplayRoomDto> Rooms, List<DisplayCallDto> RecentCalls);

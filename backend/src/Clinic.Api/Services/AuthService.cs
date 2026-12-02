@@ -97,5 +97,5 @@ public class AuthService(ClinicDbContext db, IOptions<JwtOptions> jwt, IClock cl
     }
 
     private static MeResponse ToMe(User u, string? specialtyName)
-        => new(u.Id, u.Phone, u.FullName, u.Role, u.Patient?.Id, u.Doctor?.Id, specialtyName);
+        => new(u.Id, u.Phone, u.FullName, u.Role, u.Patient?.Id, u.Doctor?.Id, specialtyName, u.ClsGroup);
 }
