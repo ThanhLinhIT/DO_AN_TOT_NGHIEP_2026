@@ -44,7 +44,9 @@ public record VisitDetailDto(
     int AbsentCount, bool ReturnedFromCls, string? ClsSlipNo, DateTime? ClsOrderedAt,
     List<ClsOrderDto> ClsOrders, List<ClsFileDto> ClsFiles, ExamDto? Exam,
     /// <summary>Triệu chứng bệnh nhân ghi khi đặt lịch; phòng khám của bác sĩ; đối tượng ưu tiên.</summary>
-    string? SymptomNote = null, string? DoctorRoom = null, string? PriorityReason = null);
+    string? SymptomNote = null, string? DoctorRoom = null, string? PriorityReason = null,
+    /// <summary>Mã lịch hẹn (LH… / TQ…) — in trên phiếu chỉ định để kỹ thuật viên nhập khi người bệnh không có ứng dụng.</summary>
+    string? AppointmentCode = null);
 
 /// <summary>Một dòng trong lịch sử khám (bác sĩ xem lịch sử bệnh nhân / bệnh nhân xem của mình).</summary>
 public record VisitHistoryItemDto(

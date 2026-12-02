@@ -31,7 +31,9 @@ public class AuthService(ClinicDbContext db, IOptions<JwtOptions> jwt, IClock cl
     {
         var phone = NormalizePhone(req.Phone);
         if (await db.Users.AnyAsync(u => u.Phone == phone))
-            throw new AppException(ErrorCode.PhoneExists, "Số điện thoại đã được đăng ký, vui lòng đăng nhập");
+            throw new AppException(ErrorCode.PhoneExists,
+                "Số điện thoại đã được đăng ký, vui lòng đăng nhập. Nếu bạn từng đăng ký khám tại quầy và chưa có mật khẩu, " +
+                "vui lòng liên hệ quầy tiếp nhận để được cấp mật khẩu (mang theo CCCD)");
 
         var user = new User { Phone = phone, FullName = req.FullName?.Trim() ?? "", Role = UserRole.Patient, PasswordHash = HashPassword(req.Password), CreatedAt = clock.Now };
         user.Patient = new Patient { FullName = user.FullName };

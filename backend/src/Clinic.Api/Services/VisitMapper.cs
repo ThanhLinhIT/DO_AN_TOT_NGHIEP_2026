@@ -64,7 +64,7 @@ public static class VisitMapper
         v.AbsentCount, v.ReturnedFromCls, v.ClsSlipNo, v.ClsOrderedAt,
         v.ClsOrders.OrderBy(o => o.Id).Select(ToOrder).ToList(),
         v.ClsFiles.OrderBy(f => f.Id).Select(ToFile).ToList(),
-        ToExam(v.Exam), v.Appointment?.SymptomNote, v.Doctor.Room, v.IsPriority ? v.PriorityReason : null);
+        ToExam(v.Exam), v.Appointment?.SymptomNote, v.Doctor.Room, v.IsPriority ? v.PriorityReason : null, v.Appointment?.Code);
 
     public static VisitHistoryItemDto ToHistoryItem(Visit v) => new(
         v.Id, v.Date, v.Session, v.Doctor.FullName, v.Doctor.Specialty.Name, v.Status,
