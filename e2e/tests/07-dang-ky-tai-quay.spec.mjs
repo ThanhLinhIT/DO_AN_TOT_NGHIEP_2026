@@ -147,6 +147,8 @@ test('tình huống tại quầy: trùng hồ sơ, trùng lịch trong buổi, �
   const dup = await api(request, 'POST', '/reception/patients', { token: reception, data: { fullName: plain, dateOfBirth: '1955-07-07', gender: 'Male' } });
   expect(dup.status).toBe(409);
   expect(dup.body.code).toBe('POSSIBLE_DUPLICATE');
+  // Danh sách hồ sơ trùng đọc được ở client (camelCase như mọi DTO) để quầy chọn "Đúng người này"
+  expect(dup.body.data.matches[0]).toMatchObject({ id: first.body.id, fullName: name, gender: 'Male', dateOfBirth: '1955-07-07' });
   const other = await api(request, 'POST', '/reception/patients', { token: reception, data: { fullName: name, dateOfBirth: '1955-07-07', gender: 'Male', confirmNew: true } });
   expect(other.status).toBe(200);
   expect(other.body.id).not.toBe(first.body.id);

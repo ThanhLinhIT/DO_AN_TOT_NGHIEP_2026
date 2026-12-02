@@ -151,7 +151,7 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
         {
             var same = await db.Patients.AsNoTracking().Include(x => x.User)
                 .Where(x => x.DateOfBirth == dob && EF.Functions.Collate(x.FullName, "Latin1_General_CI_AI") == name)
-                .Take(10).ToListAsync();
+                .OrderBy(x => x.Id).Take(10).ToListAsync();
             if (same.Count > 0)
                 throw new AppException(ErrorCode.PossibleDuplicate,
                     $"Đã có {same.Count} hồ sơ trùng họ tên và ngày sinh — kiểm tra lại trước khi tạo hồ sơ mới", 409,
