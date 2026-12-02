@@ -40,8 +40,11 @@ public class DisplayBoardTests
         Assert.Equal(4, room.WaitingCount);
         Assert.Equal("Phòng 105 · Tầng 1", room.Room);
         Assert.Contains(board.RecentCalls, c => c.VisitId == called.Id && c.QueueNumber == 1);
-        // Không lộ họ tên người bệnh ra màn hình công cộng
-        Assert.DoesNotContain("Nguyễn", System.Text.Json.JsonSerializer.Serialize(board));
+        // Màn hình cửa phòng: danh sách chờ đúng thứ tự gọi, họ tên đã rút gọn — không lộ họ tên đầy đủ ra hành lang
+        Assert.Equal(new[] { 2, 3, 4, 5 }, room.Queue.Select(x => x.QueueNumber));
+        Assert.Equal("Nguyễn V. 2", room.Queue[0].Name);
+        Assert.Equal("Nguyễn V. 1", room.CurrentName);
+        Assert.DoesNotContain("Nguyễn Văn", System.Text.Json.JsonSerializer.Serialize(board));
 
         // Gọi lại: đọc loa lần nữa + thông báo app lần nữa, không đổi trạng thái
         var calledNotes = s.Db.Notifications.Count(n => n.VisitId == called.Id && n.Type == NotificationType.Called);
@@ -67,4 +70,12 @@ public class DisplayBoardTests
         Assert.Null(board.Session);
         Assert.Empty(board.Rooms);
     }
+
+    [Theory]
+    [InlineData("Nguyễn Thị Thanh Thủy", "Nguyễn T. T. Thủy")]
+    [InlineData("Trần Văn Hải", "Trần V. Hải")]
+    [InlineData("Lê Na", "Lê Na")]
+    [InlineData("  Đỗ   văn  Sơn ", "Đỗ V. Sơn")]
+    public void MaskName_rut_gon_ten_dem(string full, string expected)
+        => Assert.Equal(expected, Clinic.Api.Services.QueueService.MaskName(full));
 }

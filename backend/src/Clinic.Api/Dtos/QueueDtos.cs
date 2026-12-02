@@ -78,6 +78,9 @@ public record TransferMove(int VisitId, int QueueNumber, string PatientName, int
 // ---------- Màn hình gọi số ở sảnh chờ ----------
 /// <summary>Một ô trên màn hình sảnh: số đang gọi / đang khám của bác sĩ, các số tiếp theo, số người còn chờ.</summary>
 public record DisplayRoomDto(int DoctorId, string DoctorName, string SpecialtyName, string? Room,
-    int? CurrentNumber, VisitStatus? CurrentStatus, DateTime? CalledAt, List<int> Next, int WaitingCount);
+    int? CurrentNumber, VisitStatus? CurrentStatus, DateTime? CalledAt, List<int> Next, int WaitingCount,
+    string? CurrentName, List<DisplayQueueItemDto> Queue);
+/// <summary>Một người trong danh sách chờ trên màn hình cửa phòng — họ tên đã rút gọn (Nguyễn T. T. Thủy).</summary>
+public record DisplayQueueItemDto(int QueueNumber, string Name);
 public record DisplayCallDto(int VisitId, int QueueNumber, int DoctorId, string DoctorName, string? Room, DateTime CalledAt);
 public record DisplayBoardDto(DateOnly Date, Session? Session, List<DisplayRoomDto> Rooms, List<DisplayCallDto> RecentCalls);

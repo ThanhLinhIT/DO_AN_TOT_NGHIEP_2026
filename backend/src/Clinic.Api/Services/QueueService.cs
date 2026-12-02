@@ -174,9 +174,9 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 
     /// <summary>
     /// Bảng gọi số của buổi hiện tại: mỗi bác sĩ đang trực một ô (số đang gọi / đang khám, vài số tiếp theo, số người chờ)
-    /// và các lần gọi gần nhất. Chỉ có số thứ tự, phòng, tên bác sĩ — không có họ tên người bệnh.
+    /// và các lần gọi gần nhất; kèm danh sách chờ cho màn hình cửa phòng. Họ tên người bệnh chỉ hiện dạng rút gọn (MaskName).
     /// </summary>
-    public async Task<DisplayBoardDto> DisplayBoard(int nextCount = 3, int recentCount = 6)
+    public async Task<DisplayBoardDto> DisplayBoard(int nextCount = 3, int recentCount = 6, int queueCount = 10)
     {
         var day = clock.Today;
         var ses = sessionTime.CurrentSession() ?? await db.Visits.Where(v => v.Date == day
@@ -187,7 +187,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         var doctors = await db.Doctors.Include(d => d.Specialty)
             .Where(d => d.IsActive && d.Shifts.Any(s => s.Date == day && s.Session == session && !s.IsOnLeave))
             .OrderBy(d => d.Specialty.Name).ThenBy(d => d.Room).ThenBy(d => d.Id).ToListAsync();
-        var visits = await db.Visits.Where(v => v.Date == day && v.Session == session
+        var visits = await db.Visits.Include(v => v.Patient).Where(v => v.Date == day && v.Session == session
                 && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.Called || v.Status == VisitStatus.Examining))
             .InQueueOrder().ToListAsync();
 
@@ -198,7 +198,9 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             var waiting = mine.Where(v => v.Status == VisitStatus.Waiting).ToList();
             return new DisplayRoomDto(d.Id, d.FullName, d.Specialty.Name, d.Room,
                 current?.QueueNumber, current?.Status, current?.CalledAt,
-                waiting.Take(nextCount).Select(v => v.QueueNumber).ToList(), waiting.Count);
+                waiting.Take(nextCount).Select(v => v.QueueNumber).ToList(), waiting.Count,
+                current is null ? null : MaskName(current.Patient.FullName),
+                waiting.Take(queueCount).Select(v => new DisplayQueueItemDto(v.QueueNumber, MaskName(v.Patient.FullName))).ToList());
         }).ToList();
 
         var recent = await db.Visits.Where(v => v.Date == day && v.Session == session && v.CalledAt != null)
@@ -206,6 +208,17 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             .Select(v => new DisplayCallDto(v.Id, v.QueueNumber, v.DoctorId, v.Doctor.FullName, v.Doctor.Room, v.CalledAt!.Value))
             .ToListAsync();
         return new DisplayBoardDto(day, session, rooms, recent);
+    }
+
+    /// <summary>
+    /// Rút gọn họ tên cho màn hình công khai: giữ họ và tên gọi, tên đệm viết tắt.
+    /// "Nguyễn Thị Thanh Thủy" → "Nguyễn T. T. Thủy"; "Trần Văn Hải" → "Trần V. Hải"; tên hai chữ giữ nguyên.
+    /// </summary>
+    public static string MaskName(string fullName)
+    {
+        var w = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length <= 2) return string.Join(' ', w);
+        return string.Join(' ', new[] { w[0] }.Concat(w[1..^1].Select(x => x[..1].ToUpperInvariant() + ".")).Append(w[^1]));
     }
 
     /// <summary>BR-07: xác nhận bệnh nhân có mặt trong phòng: Đã gọi → Đang khám.</summary>
