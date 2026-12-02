@@ -30,6 +30,8 @@ public class FakeNotifier : IRealtimeNotifier
     public Task NotifyPatient(int patientId, object notification) { Notifications.Add((patientId, notification)); return Task.CompletedTask; }
     public Task BookingQueueChanged(int patientId, object payload) { lock (BookingQueueChanges) BookingQueueChanges.Add((patientId, payload)); return Task.CompletedTask; }
     public Task ClsQueueChanged(string group) { lock (ClsQueueChangedGroups) ClsQueueChangedGroups.Add(group); return Task.CompletedTask; }
+    public List<object> CallAnnouncements { get; } = [];
+    public Task CallAnnounced(object payload) { lock (CallAnnouncements) CallAnnouncements.Add(payload); return Task.CompletedTask; }
 }
 
 /// <summary>CurrentUser giả lập từ claims (kiểm tra phân quyền trong service không cần HTTP).</summary>

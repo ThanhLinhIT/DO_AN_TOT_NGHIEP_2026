@@ -20,6 +20,10 @@ public class DoctorQueueController(QueueService queue, CurrentUser me) : Control
     [HttpPost("queue/call-next")]
     public Task<DoctorQueueDto> CallNext() => queue.CallNext(me.RequireDoctorId());
 
+    /// <summary>Gọi lại người đã gọi chưa vào phòng (màn hình sảnh đọc loa lần nữa).</summary>
+    [HttpPost("visits/{id:int}/recall")]
+    public Task<DoctorQueueDto> Recall(int id) => queue.Recall(me.RequireDoctorId(), id);
+
     [HttpPost("visits/{id:int}/confirm")]
     public Task<DoctorQueueDto> Confirm(int id) => queue.ConfirmArrived(me.RequireDoctorId(), id);
 
@@ -57,4 +61,15 @@ public class AdminQueueController(QueueService queue, SessionTime sessionTime, I
     [HttpPost("doctors/{id:int}/transfer-queue")]
     public Task<TransferResult> Transfer(int id, LeaveRequest req)
         => queue.Transfer(id, req.Date ?? clock.Today, req.Session ?? sessionTime.CurrentSession() ?? Session.Morning);
+}
+
+/// <summary>Màn hình gọi số ở sảnh chờ: mở trên TV bằng tài khoản tiếp nhận (hoặc quản trị), chỉ đọc.</summary>
+[ApiController]
+[Route("api/display")]
+[Authorize(Roles = "Reception,Admin")]
+public class DisplayController(QueueService queue) : ControllerBase
+{
+    /// <summary>Bảng gọi số buổi hiện tại (client tải lại khi nhận QueueChanged / CallAnnounced hoặc kết nối lại).</summary>
+    [HttpGet("board")]
+    public Task<DisplayBoardDto> Board() => queue.DisplayBoard();
 }

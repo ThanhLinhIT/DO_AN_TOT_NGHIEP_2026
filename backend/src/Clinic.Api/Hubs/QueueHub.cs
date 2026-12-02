@@ -61,6 +61,11 @@ public static class HubEvents
     public const string Notification = "Notification";
     /// <summary>Danh sách chờ của một nhóm phòng CLS thay đổi → web KTV gọi lại GET /api/cls/worklist.</summary>
     public const string ClsQueueChanged = "ClsQueueChanged";
+    /// <summary>
+    /// Bác sĩ vừa gọi (hoặc gọi lại) một số → màn hình gọi số ở sảnh chờ hiện số + phòng và đọc loa.
+    /// Gửi cho nhóm nhân viên (tiếp nhận / quản trị) — màn hình sảnh đăng nhập bằng tài khoản tiếp nhận.
+    /// </summary>
+    public const string CallAnnounced = "CallAnnounced";
 }
 
 /// <summary>Lớp mỏng bọc IHubContext để service gọi mà không phụ thuộc SignalR trực tiếp (test dễ mock).</summary>
@@ -71,6 +76,7 @@ public interface IRealtimeNotifier
     Task NotifyPatient(int patientId, object notification);
     Task BookingQueueChanged(int patientId, object payload);
     Task ClsQueueChanged(string group);
+    Task CallAnnounced(object payload);
 }
 
 public class RealtimeNotifier(IHubContext<QueueHub> hub) : IRealtimeNotifier
@@ -92,4 +98,7 @@ public class RealtimeNotifier(IHubContext<QueueHub> hub) : IRealtimeNotifier
 
     public Task ClsQueueChanged(string group)
         => hub.Clients.Group(QueueHub.ClsGroup(group)).SendAsync(HubEvents.ClsQueueChanged, new { group });
+
+    public Task CallAnnounced(object payload)
+        => hub.Clients.Group(QueueHub.StaffGroup).SendAsync(HubEvents.CallAnnounced, payload);
 }

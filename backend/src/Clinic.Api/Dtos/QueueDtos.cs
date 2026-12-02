@@ -74,3 +74,10 @@ public record AdminQueueDto(int DoctorId, string DoctorCode, string DoctorName, 
     int ExaminingCount, int ClsCount, int DoneCount);
 public record TransferResult(int FromDoctorId, int Moved, List<TransferMove> Moves);
 public record TransferMove(int VisitId, int QueueNumber, string PatientName, int ToDoctorId, string ToDoctorName);
+
+// ---------- Màn hình gọi số ở sảnh chờ ----------
+/// <summary>Một ô trên màn hình sảnh: số đang gọi / đang khám của bác sĩ, các số tiếp theo, số người còn chờ.</summary>
+public record DisplayRoomDto(int DoctorId, string DoctorName, string SpecialtyName, string? Room,
+    int? CurrentNumber, VisitStatus? CurrentStatus, DateTime? CalledAt, List<int> Next, int WaitingCount);
+public record DisplayCallDto(int VisitId, int QueueNumber, int DoctorId, string DoctorName, string? Room, DateTime CalledAt);
+public record DisplayBoardDto(DateOnly Date, Session? Session, List<DisplayRoomDto> Rooms, List<DisplayCallDto> RecentCalls);

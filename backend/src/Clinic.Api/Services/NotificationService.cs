@@ -77,6 +77,23 @@ public class NotificationService(ClinicDbContext db, IRealtimeNotifier realtime,
         catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được ClsQueueChanged cho nhóm {Group}", group); }
     }
 
+    /// <summary>
+    /// Màn hình gọi số ở sảnh chờ: chỉ gửi số thứ tự + phòng / bác sĩ, không gửi họ tên người bệnh.
+    /// <paramref name="v"/> phải đã nạp <c>Doctor.Specialty</c>.
+    /// </summary>
+    public async Task PushCallAnnounced(Visit v, bool recall)
+    {
+        try
+        {
+            await realtime.CallAnnounced(new
+            {
+                visitId = v.Id, queueNumber = v.QueueNumber, doctorId = v.DoctorId, doctorName = v.Doctor.FullName,
+                room = v.Doctor.Room, specialtyName = v.Doctor.Specialty.Name, calledAt = v.CalledAt, recall,
+            });
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Không đẩy được CallAnnounced cho lượt khám {VisitId}", v.Id); }
+    }
+
     public async Task PushQueueChanged(int doctorId)
     {
         try { await realtime.QueueChanged(doctorId); }

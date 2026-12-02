@@ -136,7 +136,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             if (await db.Visits.AnyAsync(x => x.DoctorId == doctorId && x.Date == date && x.Session == session
                     && (x.Status == VisitStatus.Called || x.Status == VisitStatus.Examining)))
                 throw new AppException(ErrorCode.AlreadyCalling, "Đang có bệnh nhân đã gọi hoặc đang khám — hãy xử lý xong trước khi gọi tiếp");
-            var next = await db.Visits.Include(x => x.Doctor)
+            var next = await db.Visits.Include(x => x.Doctor).ThenInclude(d => d.Specialty)
                 .Where(x => x.DoctorId == doctorId && x.Date == date && x.Session == session && x.Status == VisitStatus.Waiting)
                 .InQueueOrder().FirstOrDefaultAsync()
                 ?? throw new AppException(ErrorCode.InvalidState, "Hàng đợi trống, không có bệnh nhân để gọi");
@@ -149,8 +149,63 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         await notify.Send(v.PatientId, NotificationType.Called, "Đến lượt bạn, mời vào phòng khám",
             $"Số {VisitMapper.No(v.QueueNumber)} · BS. {v.Doctor.FullName}{(v.Doctor.Room is { } r ? " · " + r : "")}. Vui lòng vào phòng khám ngay.", v.Id);
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
+        await notify.PushCallAnnounced(v, recall: false);
         await AfterQueueChanged(doctorId, date, session);
         return await Snapshot(doctorId, date, session);
+    }
+
+    /// <summary>
+    /// Gọi lại người đã gọi mà chưa vào phòng: màn hình sảnh chờ đọc loa lần nữa, app nhận lại thông báo "Đến lượt".
+    /// Không đổi trạng thái / thứ tự; chưa tính vắng mặt (bác sĩ bấm "Vắng mặt" riêng).
+    /// </summary>
+    public async Task<DoctorQueueDto> Recall(int doctorId, int visitId)
+    {
+        var v = await LoadOwn(doctorId, visitId);
+        Require(v, VisitStatus.Called, "Chỉ gọi lại được bệnh nhân đang ở trạng thái Đã gọi");
+        await notify.Send(v.PatientId, NotificationType.Called, "Mời bạn vào phòng khám",
+            $"Số {VisitMapper.No(v.QueueNumber)} được gọi lại · BS. {v.Doctor.FullName}{(v.Doctor.Room is { } r ? " · " + r : "")}. Vui lòng vào phòng khám ngay.", v.Id);
+        await notify.PushCallAnnounced(v, recall: true);
+        return await Snapshot(doctorId, v.Date, v.Session);
+    }
+
+    // =====================================================================
+    // Màn hình gọi số ở sảnh chờ
+    // =====================================================================
+
+    /// <summary>
+    /// Bảng gọi số của buổi hiện tại: mỗi bác sĩ đang trực một ô (số đang gọi / đang khám, vài số tiếp theo, số người chờ)
+    /// và các lần gọi gần nhất. Chỉ có số thứ tự, phòng, tên bác sĩ — không có họ tên người bệnh.
+    /// </summary>
+    public async Task<DisplayBoardDto> DisplayBoard(int nextCount = 3, int recentCount = 6)
+    {
+        var day = clock.Today;
+        var ses = sessionTime.CurrentSession() ?? await db.Visits.Where(v => v.Date == day
+                && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.Called || v.Status == VisitStatus.Examining))
+            .OrderByDescending(v => v.Session).Select(v => (Session?)v.Session).FirstOrDefaultAsync();
+        if (ses is not { } session) return new DisplayBoardDto(day, null, [], []);
+
+        var doctors = await db.Doctors.Include(d => d.Specialty)
+            .Where(d => d.IsActive && d.Shifts.Any(s => s.Date == day && s.Session == session && !s.IsOnLeave))
+            .OrderBy(d => d.Specialty.Name).ThenBy(d => d.Room).ThenBy(d => d.Id).ToListAsync();
+        var visits = await db.Visits.Where(v => v.Date == day && v.Session == session
+                && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.Called || v.Status == VisitStatus.Examining))
+            .InQueueOrder().ToListAsync();
+
+        var rooms = doctors.Select(d =>
+        {
+            var mine = visits.Where(v => v.DoctorId == d.Id).ToList();
+            var current = mine.FirstOrDefault(v => v.Status == VisitStatus.Called) ?? mine.FirstOrDefault(v => v.Status == VisitStatus.Examining);
+            var waiting = mine.Where(v => v.Status == VisitStatus.Waiting).ToList();
+            return new DisplayRoomDto(d.Id, d.FullName, d.Specialty.Name, d.Room,
+                current?.QueueNumber, current?.Status, current?.CalledAt,
+                waiting.Take(nextCount).Select(v => v.QueueNumber).ToList(), waiting.Count);
+        }).ToList();
+
+        var recent = await db.Visits.Where(v => v.Date == day && v.Session == session && v.CalledAt != null)
+            .OrderByDescending(v => v.CalledAt).Take(recentCount)
+            .Select(v => new DisplayCallDto(v.Id, v.QueueNumber, v.DoctorId, v.Doctor.FullName, v.Doctor.Room, v.CalledAt!.Value))
+            .ToListAsync();
+        return new DisplayBoardDto(day, session, rooms, recent);
     }
 
     /// <summary>BR-07: xác nhận bệnh nhân có mặt trong phòng: Đã gọi → Đang khám.</summary>
@@ -446,7 +501,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 
     /// <summary>Lượt khám thuộc đúng bác sĩ đang đăng nhập (FR-BS-02: bác sĩ A không thao tác được hàng đợi bác sĩ B).</summary>
     public async Task<Visit> LoadOwn(int doctorId, int visitId)
-        => await db.Visits.Include(v => v.Doctor).Include(v => v.Patient).FirstOrDefaultAsync(v => v.Id == visitId && v.DoctorId == doctorId)
+        => await db.Visits.Include(v => v.Doctor).ThenInclude(d => d.Specialty).Include(v => v.Patient).FirstOrDefaultAsync(v => v.Id == visitId && v.DoctorId == doctorId)
            ?? throw AppException.NotFound("lượt khám trong hàng đợi của bạn");
 
     private static void Require(Visit v, VisitStatus expected, string message)
