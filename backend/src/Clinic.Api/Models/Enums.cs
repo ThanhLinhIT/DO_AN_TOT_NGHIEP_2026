@@ -9,6 +9,9 @@ public enum Session { Morning = 1, Afternoon = 2 }
 /// <summary>Trạng thái lịch hẹn (PRD 5.1): Đã đặt lịch → Đã check-in / Đã hủy / Hết hạn chưa đến.</summary>
 public enum AppointmentStatus { Booked = 1, CheckedIn = 2, Cancelled = 3, Expired = 4 }
 
+/// <summary>Nguồn đăng ký lịch hẹn: bệnh nhân tự đặt trên ứng dụng, hoặc nhân viên đăng ký khám tại quầy (mã TQ…).</summary>
+public enum AppointmentSource { App = 0, Counter = 1 }
+
 /// <summary>
 /// Trạng thái lượt khám (PRD 5.1 + luồng CLS của prototype):
 /// Đang chờ → Đã gọi → Đang khám → (Chờ KQ CLS → Đang chờ) → Hoàn tất; Bỏ lượt khi vắng mặt đủ số lần.

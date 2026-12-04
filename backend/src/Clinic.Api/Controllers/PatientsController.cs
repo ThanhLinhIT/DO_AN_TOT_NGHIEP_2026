@@ -9,7 +9,7 @@ namespace Clinic.Api.Controllers;
 [ApiController]
 [Route("api/patients")]
 [Authorize(Roles = "Reception,Doctor,Admin")]
-public class PatientsController(PatientRecordService records, ExamService exam) : ControllerBase
+public class PatientsController(PatientRecordService records, ExamService exam, BookingService booking) : ControllerBase
 {
     /// <summary>Tra cứu theo họ tên (có/không dấu), SĐT, mã BN hoặc số CCCD.</summary>
     [HttpGet]
@@ -35,6 +35,14 @@ public class PatientsController(PatientRecordService records, ExamService exam) 
     [HttpPost("{id:int}/reset-password")]
     [Authorize(Roles = "Reception,Admin")]
     public Task<ResetPasswordResult> ResetPassword(int id) => records.ResetPassword(id);
+
+    /// <summary>
+    /// Lịch hẹn của bệnh nhân (mới nhất trước) — quầy xem, in lại phiếu hẹn, hủy hộ lịch chưa check-in
+    /// (người bệnh không dùng ứng dụng gọi điện báo không đến, làm mất phiếu hẹn).
+    /// </summary>
+    [HttpGet("{id:int}/appointments")]
+    [Authorize(Roles = "Reception,Admin")]
+    public Task<List<AppointmentDto>> Appointments(int id) => booking.List(id);
 
     /// <summary>
     /// Các lượt khám đã hoàn tất, mới nhất trước. Bảo mật thông tin y tế: chỉ bác sĩ thấy chẩn đoán/kết luận;

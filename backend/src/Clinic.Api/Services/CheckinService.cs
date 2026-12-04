@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Clinic.Api.Services;
 
 /// <summary>
-/// TN-02: check-in bằng mã QR (token) hoặc nhập tay (mã LH…). Kiểm tra BR-03, phân bác sĩ BR-05, chuyển bệnh nhân từ
+/// TN-02: check-in bằng mã QR (token) hoặc nhập tay (mã LH… / TQ…). Kiểm tra BR-03, phân bác sĩ BR-05, chuyển bệnh nhân từ
 /// hàng đợi đặt lịch sang hàng đợi bác sĩ (giữ số đặt lịch, gán mốc ưu tiên) — tất cả trong một transaction Serializable
 /// (SRS 11.1: check-in đồng thời không lệch tải, một mã không dùng được hai lần).
 /// Lễ tân có thể chọn khoa (lịch chưa xác định khoa) hoặc đổi khoa (bệnh nhân chọn nhầm) ngay trong lần check-in đó.
@@ -140,7 +140,7 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, a.Specialty!.Name,
             p.FullName, VisitMapper.Age(p, clock.Today), p.Gender, p.AllergyNote, a.Code, reason,
             p.Id, PatientRecordService.CodeOf(p.Id), a.ExpectedAt, visit.QueuedAt, visit.ArrivedLate, a.AssignedAtCounter, warning,
-            d.Room, visit.Status, visit.CheckedInAt, ahead, estimated, visit.IsPriority, visit.PriorityReason);
+            d.Room, visit.Status, visit.CheckedInAt, ahead, estimated, visit.IsPriority, visit.PriorityReason, a.Source);
     }
 
     /// <summary>
@@ -236,8 +236,8 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         var grace = await settings.LateGraceMinutes();
         // Cùng quy tắc với Admit: trễ và đã vào N phút cuối buổi → quầy không nhận
         var closeFrom = sessionTime.EndOf(d, s.Value).AddMinutes(-await settings.LateCheckinCutoffMinutes());
-        return rows.Select(a => new PendingAppointmentDto(a.Id, a.Code, a.Patient.FullName, a.Patient.User.Phone, a.SpecialtyId, BookingService.SpecialtyNameOf(a), a.Date, a.Session,
+        return rows.Select(a => new PendingAppointmentDto(a.Id, a.Code, a.Patient.FullName, PatientRecordService.PhoneOf(a.Patient.User.Phone), a.SpecialtyId, BookingService.SpecialtyNameOf(a), a.Date, a.Session,
             a.PatientId, PatientRecordService.CodeOf(a.PatientId), VisitMapper.Age(a.Patient, today), a.Patient.Gender, a.BookingNo, a.ExpectedAt,
-            a.SymptomNote, now > a.ExpectedAt.AddMinutes(grace) && now >= closeFrom)).ToList();
+            a.SymptomNote, now > a.ExpectedAt.AddMinutes(grace) && now >= closeFrom, a.Source)).ToList();
     }
 }

@@ -15,6 +15,22 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
     /// <summary>Mã bệnh nhân hiển thị, suy ra từ Id (không cần cột riêng): BN000123.</summary>
     public static string CodeOf(int patientId) => $"BN{patientId:D6}";
 
+    /// <summary>
+    /// Người bệnh không có số điện thoại (đăng ký tại quầy): tài khoản ẩn mang khóa thay thế "~" + chữ cái ngẫu nhiên thay cho SĐT.
+    /// Không chứa chữ số → không trùng SĐT thật, không đăng nhập được (đăng nhập chỉ giữ lại chữ số), không khớp khi tra cứu theo số.
+    /// </summary>
+    public const char NoPhonePrefix = '~';
+
+    /// <summary>SĐT để hiển thị: khóa thay thế của người không có SĐT → null ("—").</summary>
+    public static string? PhoneOf(string? phone) => string.IsNullOrEmpty(phone) || phone[0] == NoPhonePrefix ? null : phone;
+
+    private static string NoPhoneKey()
+    {
+        const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        return NoPhonePrefix + new string(Enumerable.Range(0, 12)
+            .Select(_ => letters[System.Security.Cryptography.RandomNumberGenerator.GetInt32(letters.Length)]).ToArray());
+    }
+
     private static readonly HashSet<string> BloodTypes = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
     public async Task<PatientRecordDto> Get(int patientId)
@@ -68,7 +84,7 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
 
         var today = clock.Today;
         return list.Select(x => new PatientSearchItemDto(
-            x.P.Id, CodeOf(x.P.Id), x.P.FullName, x.P.DateOfBirth, VisitMapper.Age(x.P, today), x.P.Gender, x.Phone,
+            x.P.Id, CodeOf(x.P.Id), x.P.FullName, x.P.DateOfBirth, VisitMapper.Age(x.P, today), x.P.Gender, PhoneOf(x.Phone),
             x.P.IdentityNumber, x.P.AllergyNote, x.Last, x.Count)).ToList();
     }
 
@@ -105,6 +121,64 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
     }
 
     /// <summary>
+    /// Tạo hồ sơ cho người bệnh đăng ký khám tại quầy. Hồ sơ gắn một tài khoản ẩn (vai trò bệnh nhân, mật khẩu ngẫu nhiên
+    /// không đưa cho ai): người bệnh không cần ứng dụng; có SĐT thì sau này quầy "cấp lại mật khẩu" là dùng được app, không tách hồ sơ.
+    /// Chống trùng hồ sơ: SĐT hoặc CCCD đã có → trả hồ sơ cũ (409 kèm patientId); trùng họ tên + ngày sinh → hỏi lại
+    /// (409 POSSIBLE_DUPLICATE kèm danh sách) trừ khi nhân viên đã xác nhận <c>ConfirmNew</c>.
+    /// </summary>
+    public async Task<PatientRecordDto> CreateAtCounter(CounterPatientRequest req)
+    {
+        var name = req.FullName.Trim();
+        var dob = req.DateOfBirth!.Value;
+        if (dob > clock.Today || dob < clock.Today.AddYears(-130))
+            throw new AppException(ErrorCode.Validation, "Ngày sinh không hợp lệ");
+        var phone = string.IsNullOrWhiteSpace(req.Phone) ? null : AuthService.NormalizePhone(req.Phone);
+        var cccd = Clean(req.IdentityNumber);
+
+        if (phone != null)
+        {
+            var owner = await db.Users.AsNoTracking().Include(u => u.Patient).FirstOrDefaultAsync(u => u.Phone == phone);
+            if (owner?.Patient is { } op)
+                throw new AppException(ErrorCode.PhoneExists, $"Số điện thoại đã có hồ sơ {CodeOf(op.Id)} — {op.FullName}. Dùng hồ sơ này", 409,
+                    new { patientId = op.Id });
+            if (owner != null)
+                throw new AppException(ErrorCode.PhoneExists, "Số điện thoại đã dùng cho tài khoản nhân viên — nhập số khác hoặc để trống", 409);
+        }
+        if (cccd != null && await db.Patients.AsNoTracking().FirstOrDefaultAsync(x => x.IdentityNumber == cccd) is { } byId)
+            throw new AppException(ErrorCode.PatientExists, $"Số CCCD đã có hồ sơ {CodeOf(byId.Id)} — {byId.FullName}. Dùng hồ sơ này", 409,
+                new { patientId = byId.Id });
+        if (!req.ConfirmNew)
+        {
+            var same = await db.Patients.AsNoTracking().Include(x => x.User)
+                .Where(x => x.DateOfBirth == dob && EF.Functions.Collate(x.FullName, "Latin1_General_CI_AI") == name)
+                .OrderBy(x => x.Id).Take(10).ToListAsync();
+            if (same.Count > 0)
+                throw new AppException(ErrorCode.PossibleDuplicate,
+                    $"Đã có {same.Count} hồ sơ trùng họ tên và ngày sinh — kiểm tra lại trước khi tạo hồ sơ mới", 409,
+                    new { matches = same.Select(x => new PatientSearchItemDto(x.Id, CodeOf(x.Id), x.FullName, x.DateOfBirth, VisitMapper.Age(x, clock.Today),
+                        x.Gender, PhoneOf(x.User.Phone), x.IdentityNumber, x.AllergyNote, null, 0)).ToList() });
+        }
+
+        var user = new User
+        {
+            Phone = phone ?? NoPhoneKey(), FullName = name, Role = UserRole.Patient, CreatedAt = clock.Now,
+            PasswordHash = AuthService.HashPassword(System.Security.Cryptography.RandomNumberGenerator.GetHexString(32)),
+        };
+        user.Patient = new Patient
+        {
+            FullName = name, DateOfBirth = dob, Gender = req.Gender, IdentityNumber = cccd, Address = Clean(req.Address), UpdatedAt = clock.Now,
+        };
+        db.Users.Add(user);
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException)
+        {
+            // Hai quầy tạo cùng lúc một SĐT / CCCD: unique index chặn bản thứ hai
+            throw new AppException(ErrorCode.PhoneExists, "Số điện thoại hoặc CCCD vừa được tạo hồ sơ ở quầy khác — tra cứu lại", 409);
+        }
+        return await Get(user.Patient.Id);
+    }
+
+    /// <summary>
     /// Bệnh nhân quên mật khẩu, đến quầy (đã đối chiếu giấy tờ): đặt mật khẩu tạm ngẫu nhiên theo quy tắc mật khẩu bệnh nhân,
     /// trả về một lần để nhân viên đọc cho bệnh nhân; bệnh nhân đăng nhập rồi đổi lại trên app.
     /// </summary>
@@ -112,6 +186,8 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
     {
         var p = await db.Patients.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == patientId)
                 ?? throw AppException.NotFound("hồ sơ bệnh nhân");
+        if (PhoneOf(p.User.Phone) == null)
+            throw new AppException(ErrorCode.Validation, "Hồ sơ chưa có số điện thoại nên chưa có tài khoản đăng nhập ứng dụng");
         var password = TempPassword();
         p.User.PasswordHash = AuthService.HashPassword(password);
         await db.SaveChangesAsync();
@@ -127,7 +203,7 @@ public class PatientRecordService(ClinicDbContext db, IClock clock)
     }
 
     public PatientRecordDto ToRecord(Patient p, int visitCount, DateOnly? lastVisit) => new(
-        p.Id, CodeOf(p.Id), p.User.Phone, p.FullName, p.DateOfBirth, VisitMapper.Age(p, clock.Today), p.Gender,
+        p.Id, CodeOf(p.Id), PhoneOf(p.User.Phone), p.FullName, p.DateOfBirth, VisitMapper.Age(p, clock.Today), p.Gender,
         p.Address, p.IdentityNumber, p.Occupation, p.BloodType, p.EmergencyContactName, p.EmergencyContactPhone, p.EmergencyContactRelation,
         p.AllergyNote, p.MedicalHistory, p.FamilyHistory, p.User.CreatedAt, p.UpdatedAt, visitCount, lastVisit);
 

@@ -77,6 +77,9 @@ namespace Clinic.Api.Data.Migrations
                     b.Property<int>("Session")
                         .HasColumnType("int");
 
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
                     b.Property<int?>("SpecialtyId")
                         .HasColumnType("int");
 

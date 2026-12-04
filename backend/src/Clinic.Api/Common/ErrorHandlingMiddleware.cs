@@ -7,7 +7,15 @@ namespace Clinic.Api.Common;
 /// <summary>Đổi mọi exception thành JSON { code, message } để frontend xử lý thống nhất.</summary>
 public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandlingMiddleware> logger)
 {
-    private static readonly JsonSerializerOptions JsonOpts = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // Cùng quy ước với phản hồi thành công (Program.cs): camelCase, enum dạng chữ, bỏ trường null —
+    // để "data" kèm lỗi (ví dụ danh sách hồ sơ trùng) đọc được như mọi DTO khác ở client
+    internal static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
 
     public async Task Invoke(HttpContext ctx)
     {

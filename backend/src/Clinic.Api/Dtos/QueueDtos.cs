@@ -27,14 +27,17 @@ public record CheckinResult(
     string? DoctorRoom, VisitStatus Status, DateTime CheckedInAt,
     /// <summary>Lúc đang chờ: số người phía trước trong hàng bác sĩ và giờ khám ước tính (= bây giờ + phía trước × thời gian khám TB).</summary>
     int? Ahead, DateTime? EstimatedAt,
-    bool IsPriority, string? PriorityReason);
+    bool IsPriority, string? PriorityReason,
+    /// <summary>Lịch đăng ký khám tại quầy: phiếu in hướng dẫn theo dõi bằng màn hình / loa thay cho ứng dụng.</summary>
+    AppointmentSource Source = AppointmentSource.App);
 
 /// <summary>Lịch hẹn "Đã đặt lịch" của buổi hiện tại — tiện bấm nhanh khi demo (UI-04).</summary>
 /// <param name="SpecialtyId">null = chưa xác định khoa (lễ tân chọn khoa khi check-in, xem <see cref="SymptomNote"/>).</param>
 public record PendingAppointmentDto(int Id, string Code, string PatientName, string? Phone, int? SpecialtyId, string SpecialtyName, DateOnly Date, Session Session,
     int PatientId, string PatientCode, int? PatientAge, Gender? PatientGender, int BookingNo, DateTime ExpectedAt, string? SymptomNote,
     /// <summary>Đã quá giờ hẹn và đã vào khoảng cuối buổi ngừng nhận người đến trễ — check-in sẽ bị từ chối.</summary>
-    bool LateClosed);
+    bool LateClosed,
+    AppointmentSource Source = AppointmentSource.App);
 
 /// <summary>Đánh dấu / bỏ đánh dấu đối tượng ưu tiên. <c>Reason</c> null hoặc rỗng = bỏ ưu tiên.</summary>
 public record SetPriorityRequest([MaxLength(100)] string? Reason);
