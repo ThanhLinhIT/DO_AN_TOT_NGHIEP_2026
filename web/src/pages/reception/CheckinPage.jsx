@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/Icon.jsx';
-import { AllergyTag, Badge, Button, CounterTag, LateTag, Code, EmptyState, INPUT, Input, Kbd, Modal, Panel, PriorityTag, SearchInput, StatusBadge, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
+import { AllergyTag, Badge, Button, CounterTag, WalkInTag, LateTag, Code, EmptyState, INPUT, Input, Kbd, Modal, Panel, PriorityTag, SearchInput, StatusBadge, Tabs, showToast, cn, ErrorNotice } from '../../ui/kit.jsx';
 import { DataTable } from '../../ui/DataTable.jsx';
 import { QrCameraModal } from '../../components/QrCameraModal.jsx';
 import { api, describeError } from '../../lib/api.js';
@@ -137,13 +137,20 @@ function CancelModal({ appt, busy, onClose, onSubmit }) {
 
 /* ---------- Phiếu số thứ tự ---------- */
 /** "Khám dự kiến khoảng 08:50 · 3 người phía trước" — chỉ khi còn đang chờ. */
+/** Câu hướng dẫn cuối phiếu: người đăng ký tại quầy có thể không dùng ứng dụng → theo dõi bằng màn hình và loa gọi số. */
+export function followText(r) {
+  return r.source === 'Counter'
+    ? 'Theo dõi số trên màn hình trước phòng khám và chú ý loa gọi số.'
+    : 'Theo dõi lượt khám trên ứng dụng.';
+}
+
 function estimateText(r) {
   if (r.status !== 'Waiting' || r.estimatedAt == null) return null;
   return `Khám dự kiến khoảng ${fmtTime(r.estimatedAt)} · ${r.ahead ? `${r.ahead} người phía trước` : 'bạn là người tiếp theo'}`;
 }
 
 /** Bản in (máy in nhiệt 80mm). */
-function PrintTicket({ r }) {
+export function PrintTicket({ r }) {
   if (!r) return null;
   const line = { borderTop: '1px dashed #000', margin: '6px 0' };
   const est = estimateText(r);
@@ -165,13 +172,13 @@ function PrintTicket({ r }) {
         <div>Check-in: {fmtDateTime(r.checkedInAt)}</div>
       </div>
       <div style={line} />
-      <div style={{ fontSize: 11 }}>Theo dõi lượt khám trên ứng dụng. Vui lòng có mặt khi được gọi — vắng mặt nhiều lần sẽ bị bỏ lượt.</div>
+      <div style={{ fontSize: 11 }}>{followText(r)} Vui lòng có mặt khi được gọi — vắng mặt nhiều lần sẽ bị bỏ lượt.</div>
     </div>
   );
 }
 
 /** Xem trước phiếu trên màn hình (đúng khổ 80mm). */
-function TicketPreview({ r }) {
+export function TicketPreview({ r }) {
   if (!r) {
     return (
       <div className="mx-auto w-[252px] rounded-[2px] border border-dashed border-line-strong bg-[#fbfcfd] px-4 py-10 text-center text-[13px] text-ink-3">
@@ -200,7 +207,7 @@ function TicketPreview({ r }) {
         <div>Giờ: {fmtDateTime(r.checkedInAt)}</div>
       </div>
       <div className={dash} />
-      <div className="text-[10px] leading-snug">Theo dõi lượt khám trên ứng dụng. Có mặt khi được gọi — vắng mặt nhiều lần sẽ bị bỏ lượt.</div>
+      <div className="text-[10px] leading-snug">{followText(r)} Có mặt khi được gọi — vắng mặt nhiều lần sẽ bị bỏ lượt.</div>
     </div>
   );
 }
@@ -353,7 +360,9 @@ export default function CheckinPage() {
     { key: 'expectedAt', label: 'Giờ hẹn', width: 76, sortable: true, render: (a) => (
       <span className={cn('num', isLate(a) && 'font-semibold text-warning')}>{fmtTime(a.expectedAt)}</span>
     ) },
-    { key: 'code', label: 'Mã lịch hẹn', width: 128, render: (a) => <Code strong>{a.code}</Code> },
+    { key: 'code', label: 'Mã lịch hẹn', width: 128, render: (a) => (
+      <div className="py-0.5"><Code strong>{a.code}</Code>{a.source === 'Counter' && <div className="mt-0.5"><WalkInTag /></div>}</div>
+    ) },
     { key: 'patientName', label: 'Họ tên', sortable: true, render: (a) => <span className="font-medium">{a.patientName}</span> },
     { key: 'age', label: 'Tuổi', width: 52, render: (a) => <span className="num">{a.patientAge ?? '—'}</span> },
     { key: 'gender', label: 'Giới', width: 52, render: (a) => GENDER_LABEL[a.patientGender] || '—' },
@@ -388,7 +397,7 @@ export default function CheckinPage() {
   const doneCols = [
     { key: 'queueNumber', label: 'STT', width: 60, render: (r) => <span className="num font-bold">{queueNo(r.queueNumber)}</span> },
     { key: 'patientName', label: 'Họ tên', render: (r) => (
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5"><span className="font-medium">{r.patientName}</span>{r.isPriority && <PriorityTag reason={r.priorityReason} />}{r.arrivedLate && <LateTag expectedAt={r.expectedAt} />}{r.assignedAtCounter && <CounterTag />}{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5"><span className="font-medium">{r.patientName}</span>{r.isPriority && <PriorityTag reason={r.priorityReason} />}{r.arrivedLate && <LateTag expectedAt={r.expectedAt} />}{r.source === 'Counter' && <WalkInTag />}{r.assignedAtCounter && <CounterTag />}{r.allergyNote && <AllergyTag note={r.allergyNote} />}</span>
     ) },
     { key: 'specialtyName', label: 'Chuyên khoa', width: 120 },
     { key: 'doctor', label: 'Bác sĩ · phòng', width: 210, render: (r) => (

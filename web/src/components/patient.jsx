@@ -5,7 +5,8 @@ import { Alert, Badge, Button, Drawer, Field, Input, Modal, Select, Skeleton, St
 import { api } from '../lib/api.js';
 import { toastError, useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { ageGender, fmtDate, fmtDateTime, fmtPhone, GENDER_LABEL, SESSION_LABEL, toDateOnly } from '../lib/format.js';
+import { ageGender, fmtDate, fmtDateTime, fmtPhone, fmtTime, GENDER_LABEL, queueNo, SESSION_LABEL, toDateOnly } from '../lib/format.js';
+import { AppointmentSlip } from './AppointmentSlip.jsx';
 
 export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const RELATIONS = ['Vợ', 'Chồng', 'Bố', 'Mẹ', 'Con', 'Anh/Chị/Em', 'Người thân khác'];
@@ -44,7 +45,7 @@ export function PatientSummary({ patientId, compact, onOpen, className }) {
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
           <Info label="Ngày sinh">{p.dateOfBirth && fmtDate(p.dateOfBirth)}</Info>
           <Info label="Nhóm máu">{p.bloodType && <Badge variant="red" size="sm">{p.bloodType}</Badge>}</Info>
-          <Info label="Điện thoại">{fmtPhone(p.phone)}</Info>
+          <Info label="Điện thoại">{p.phone ? fmtPhone(p.phone) : 'Không có (không dùng ứng dụng)'}</Info>
           <Info label="Nghề nghiệp">{p.occupation}</Info>
         </dl>
         {!compact && (
@@ -228,6 +229,71 @@ function ResetPasswordModal({ patient, onClose }) {
   );
 }
 
+const APPT_STATUS = { Booked: ['Chờ check-in', 'blue'], CheckedIn: ['Đã check-in', 'green'], Cancelled: ['Đã hủy', 'gray'], Expired: ['Hết hạn', 'gray'] };
+
+/**
+ * Lịch hẹn của người bệnh (quầy / quản trị): in lại phiếu hẹn khi người bệnh làm mất, hủy hộ lịch chưa check-in
+ * khi người bệnh (thường là người không dùng ứng dụng) gọi điện báo không đến.
+ */
+function AppointmentsTab({ patient }) {
+  const list = useLoad(() => api.get(`/patients/${patient.id}/appointments`), [patient.id]);
+  const [printing, setPrinting] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!printing) return;
+    const t = setTimeout(() => window.print(), 50);
+    return () => clearTimeout(t);
+  }, [printing]);
+  async function cancel(a) {
+    setBusy(true);
+    try {
+      await api.post(`/reception/appointments/${a.id}/cancel`, { reason: reason.trim() });
+      showToast({ type: 'success', title: `Đã hủy lịch ${a.code}` });
+      setCancelling(null); setReason(''); list.reload();
+    } catch (e) { toastError(e, 'Không hủy được lịch hẹn'); } finally { setBusy(false); }
+  }
+  if (list.error) return <ErrorNotice error={list.error} onRetry={list.reload} />;
+  if (!list.data) return <Skeleton h={80} />;
+  if (!list.data.length) return <p className="text-[13px] text-ink-3">Chưa có lịch hẹn nào.</p>;
+  return (
+    <div className="divide-y divide-line rounded-md border border-line" data-testid="patient-appointments">
+      {list.data.map((a) => {
+        const [label, tone] = APPT_STATUS[a.status] || [a.status, 'gray'];
+        return (
+          <div key={a.id} className="px-3 py-2 text-[13px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-mono font-semibold">{a.code}</span>
+              <span>{a.specialtyName}</span>
+              <span>Buổi {SESSION_LABEL[a.session].toLowerCase()} {fmtDate(a.date)}</span>
+              <span>Số <b className="num">{queueNo(a.bookingNo)}</b></span>
+              {a.status === 'Booked' && <span className="text-ink-2">có mặt {fmtTime(a.arriveAt)}</span>}
+              <Badge size="sm" variant={tone}>{label}</Badge>
+              {a.source === 'Counter' && <Badge size="sm" variant="violet">Tại quầy</Badge>}
+              <span className="flex-1" />
+              {a.status === 'Booked' && cancelling?.id !== a.id && (
+                <>
+                  <Button size="sm" variant="link" onClick={() => setPrinting(a)}>In phiếu hẹn</Button>
+                  <Button size="sm" variant="dangerLink" onClick={() => { setCancelling(a); setReason(''); }}>Hủy lịch</Button>
+                </>
+              )}
+            </div>
+            {cancelling?.id === a.id && (
+              <div className="mt-2 flex items-center gap-2">
+                <Input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Lý do hủy (VD: người bệnh gọi điện báo không đến)" aria-label="Lý do hủy" />
+                <Button size="sm" variant="danger" loading={busy} disabled={!reason.trim()} onClick={() => cancel(a)}>Xác nhận hủy</Button>
+                <Button size="sm" variant="ghost" onClick={() => setCancelling(null)}>Thôi</Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {printing && <AppointmentSlip appt={printing} patient={patient} print />}
+    </div>
+  );
+}
+
 /** Bảng trượt hồ sơ bệnh nhân đầy đủ: thông tin + lịch sử khám, có nút sửa. */
 export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canEdit = true }) {
   const rec = useLoad(() => (patientId ? api.get(`/patients/${patientId}`) : Promise.resolve(null)), [patientId]);
@@ -242,10 +308,10 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
   return (
     <Drawer open={!!patientId} onClose={onClose} width={680}
       title={p ? p.fullName : 'Hồ sơ bệnh nhân'}
-      subtitle={p && <span><span className="font-mono text-ink">{p.code}</span>{p.age != null || p.gender ? ` · ${ageGender(p.age, p.gender)}` : ''} · {fmtPhone(p.phone)}</span>}
+      subtitle={p && <span><span className="font-mono text-ink">{p.code}</span>{p.age != null || p.gender ? ` · ${ageGender(p.age, p.gender)}` : ''}{p.phone ? ` · ${fmtPhone(p.phone)}` : ' · không có SĐT'}</span>}
       headerExtra={p && (canEdit || canReset) && (
         <span className="inline-flex gap-2">
-          {canReset && <Button size="sm" variant="secondary" icon="lock" onClick={() => setResetting(true)}>Đặt lại mật khẩu</Button>}
+          {canReset && p.phone && <Button size="sm" variant="secondary" icon="lock" onClick={() => setResetting(true)}>Đặt lại mật khẩu</Button>}
           {canEdit && <Button size="sm" variant="outline" icon="edit" onClick={() => setEditing(true)}>Sửa hồ sơ</Button>}
         </span>
       )}>
@@ -254,7 +320,8 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
       {p && (
         <>
           <div className="px-5 pt-2">
-            <Tabs tabs={[{ id: 'info', label: 'Thông tin hồ sơ' }, { id: 'visits', label: 'Lịch sử khám', count: p.visitCount }]} active={tab} onChange={setTab} />
+            <Tabs tabs={[{ id: 'info', label: 'Thông tin hồ sơ' }, ...(canReset ? [{ id: 'appts', label: 'Lịch hẹn' }] : []),
+              { id: 'visits', label: 'Lịch sử khám', count: p.visitCount }]} active={tab} onChange={setTab} />
           </div>
           <div className="p-5">
             {tab === 'info' ? (
@@ -293,6 +360,8 @@ export function PatientDrawer({ patientId, onClose, onChanged, onOpenVisit, canE
                   {p.lastVisitDate ? `, gần nhất ${fmtDate(p.lastVisitDate)}` : ''}
                 </p>
               </div>
+            ) : tab === 'appts' ? (
+              <AppointmentsTab patient={p} />
             ) : (
               <VisitHistoryList patientId={p.id} onOpenVisit={onOpenVisit} />
             )}

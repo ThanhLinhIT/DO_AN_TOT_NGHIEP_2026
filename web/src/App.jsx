@@ -4,6 +4,7 @@ import { HOME_BY_ROLE, useAuth } from './lib/auth.jsx';
 import { NotFound, Shell } from './layout/Shell.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 const CheckinPage = lazy(() => import('./pages/reception/CheckinPage.jsx'));
+const RegisterPage = lazy(() => import('./pages/reception/RegisterPage.jsx'));
 const QueuePage = lazy(() => import('./pages/doctor/QueuePage.jsx'));
 const ExamPage = lazy(() => import('./pages/doctor/ExamPage.jsx'));
 const ClsWorklistPage = lazy(() => import('./pages/cls/WorklistPage.jsx'));
@@ -51,6 +52,7 @@ export default function App() {
       <Route path="/display" element={<RequireRole roles={staff}><DisplayPage /></RequireRole>} />
       <Route element={<Shell />}>
         <Route path="/reception/checkin" element={<RequireRole roles={staff}><CheckinPage /></RequireRole>} />
+        <Route path="/reception/register" element={<RequireRole roles={staff}><RegisterPage /></RequireRole>} />
 
         <Route path="/patients" element={<RequireRole roles={['Reception', 'Doctor', 'Admin']}><PatientsPage /></RequireRole>} />
 

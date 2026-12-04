@@ -506,6 +506,12 @@ export function LateTag({ expectedAt }) {
 }
 
 /** Khoa do lễ tân chọn / đổi tại quầy (bệnh nhân chưa xác định khoa hoặc chọn nhầm). */
+/** Lịch hẹn do quầy đăng ký hộ (người bệnh không đặt lịch trước, mã TQ…). */
+export function WalkInTag() {
+  return <span title="Người bệnh không đặt lịch trước — quầy tiếp nhận đăng ký khám hộ (mã TQ…)"
+    className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-primary/40 px-1 text-[11px] font-semibold tracking-wide text-primary-dark">ĐĂNG KÝ TẠI QUẦY</span>;
+}
+
 export function CounterTag({ symptom }) {
   return <span title={symptom ? `Triệu chứng: ${symptom}` : 'Khoa do quầy tiếp nhận chọn'}
     className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-violet/40 px-1 text-[11px] font-semibold tracking-wide text-violet">PHÂN KHOA TẠI QUẦY</span>;

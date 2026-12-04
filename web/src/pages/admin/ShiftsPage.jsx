@@ -4,7 +4,9 @@ import { Alert, Button, CheckMark, Code, ConfirmDialog, Drawer, EmptyState, Fiel
 import { api, qs } from '../../lib/api.js';
 import { useAction, useLoad } from '../../lib/hooks.js';
 import { fmtDate, fmtDow, SESSION_LABEL, SESSION_TIME, toDateOnly } from '../../lib/format.js';
-import { serverNow } from '../../lib/serverClock.js';
+import { serverNow, sessionWindow } from '../../lib/serverClock.js';
+
+const minutesOf = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 
 const SESSIONS = ['Morning', 'Afternoon'];
 const DAYS = 7;
@@ -59,6 +61,7 @@ function ShiftDrawer({ ctx, onClose, doctors, onSaved }) {
   const [serverErr, setServerErr] = useState(null);
   const [confirmDel, setConfirmDel] = useState(false);
   const [busy, run] = useAction();
+  const settings = useLoad(() => api.get('/admin/settings'));
   useEffect(() => {
     if (ctx) { setDocs(ctx.cell?.doctors.map((d) => d.doctorId) || []); setQuota(String(ctx.cell?.maxBookings ?? 30)); setServerErr(null); }
   }, [ctx]);
@@ -70,6 +73,12 @@ function ShiftDrawer({ ctx, onClose, doctors, onSaved }) {
   // Số từ 501 dành cho lịch "Chưa xác định khoa" → ngưỡng một khoa-buổi tối đa 499
   const quotaBad = qNum < 1 || qNum > MAX_QUOTA;
   const exists = !!ctx?.cell && (ctx.cell.doctors.length > 0 || ctx.cell.maxBookings);
+  // Sức khám ước tính của buổi = số bác sĩ trực × số phút của buổi ÷ thời gian khám trung bình.
+  // Ngưỡng vượt sức khám → giờ hẹn của các số cuối rơi ra ngoài giờ buổi (bác sĩ không khám kịp).
+  const avg = Number(settings.data?.AvgExamMinutes) || 0;
+  const win = ctx && sessionWindow(ctx.session);
+  const capacity = avg && win && docs.length ? Math.floor(docs.length * (minutesOf(win.end) - minutesOf(win.start)) / avg) : null;
+  const overCapacity = capacity != null && qNum > capacity;
 
   async function save() {
     setServerErr(null);
@@ -125,6 +134,12 @@ function ShiftDrawer({ ctx, onClose, doctors, onSaved }) {
               <Input type="number" min={1} max={MAX_QUOTA} value={quota} onChange={(e) => setQuota(e.target.value)} className="num w-36" />
             </Field>
             {booked > 0 && <QuotaBar booked={booked} quota={qNum || 1} />}
+            {capacity != null && (
+              <p className={cn('text-xs', overCapacity ? 'font-medium text-warning' : 'text-ink-2')} data-testid="capacity-hint">
+                Sức khám ước tính: {capacity} lượt ({docs.length} bác sĩ × {minutesOf(win.end) - minutesOf(win.start)} phút ÷ {avg} phút/lượt).
+                {overCapacity && ' Ngưỡng lớn hơn sức khám — giờ hẹn của các số cuối sẽ nằm ngoài giờ buổi khám; nên giảm ngưỡng hoặc thêm bác sĩ trực.'}
+              </p>
+            )}
           </div>
         )}
       </Drawer>

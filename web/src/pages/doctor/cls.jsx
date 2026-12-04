@@ -5,7 +5,8 @@ import { Button, CheckMark, Code, Modal, SearchInput, Spinner, StatusBadge, cn }
 import { DataTable } from '../../ui/DataTable.jsx';
 import { api } from '../../lib/api.js';
 import { toastError } from '../../lib/hooks.js';
-import { fmtTime, queueNo } from '../../lib/format.js';
+import { ageGender, fmtDate, fmtTime, queueNo } from '../../lib/format.js';
+import { clinicName } from '../../lib/serverClock.js';
 
 /* Chọn dịch vụ CLS từ danh mục: danh sách dạng bảng theo nhóm, gõ để lọc */
 export function CLSPickerModal({ open, onClose, catalog = [], chosen = [], onAdd }) {
@@ -66,6 +67,7 @@ export function CLSSlipModal({ open, onClose, visit, orders = [], slipNo, ordere
       subtitle={`${slipNo ? `Phiếu ${slipNo} · ` : ''}Số ${queueNo(visit.queueNumber)} · ${visit.patientName}${orderedAt ? ` · lúc ${fmtTime(orderedAt)}` : ''}`}
       footer={<>
         <Button variant="secondary" onClick={onClose}>{sent ? 'Đóng' : 'Xem lại'}</Button>
+        {sent && visit.appointmentCode && <Button variant="outline" icon="invoice" onClick={() => window.print()}>In phiếu chỉ định</Button>}
         {onConfirm && <Button icon="check" loading={busy} onClick={onConfirm}>Gửi chỉ định</Button>}
       </>}>
       <DataTable minWidth={0} rowKey={(o) => o.id ?? o.clsServiceId} rows={orders} columns={[
@@ -83,7 +85,43 @@ export function CLSSlipModal({ open, onClose, visit, orders = [], slipNo, ordere
           Nội dung khám đã nhập được lưu lại; bạn có thể gọi bệnh nhân tiếp theo ngay.
         </p>
       )}
+      {sent && visit.appointmentCode && <PrintClsSlip visit={visit} orders={orders} slipNo={slipNo} orderedAt={orderedAt} />}
     </Modal>
+  );
+}
+
+/**
+ * Phiếu chỉ định cận lâm sàng in cho người bệnh (A5): nơi thực hiện từng chỉ định, mã lịch hẹn để kỹ thuật viên tiếp nhận,
+ * và hướng dẫn quay lại phòng khám — người bệnh không có ứng dụng theo dõi bằng phiếu này, màn hình cửa phòng và loa gọi số.
+ */
+export function PrintClsSlip({ visit, orders, slipNo, orderedAt }) {
+  const cell = { border: '1px solid #000', padding: '4px 6px', textAlign: 'left', verticalAlign: 'top' };
+  return (
+    <div className="print-only" style={{ width: '140mm', fontFamily: 'Arial, sans-serif', fontSize: 12, color: '#000' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>{clinicName().toUpperCase()}</b><span>Số phiếu: {slipNo || '—'}</span></div>
+      <h2 style={{ textAlign: 'center', margin: '8px 0', fontSize: 16 }}>PHIẾU CHỈ ĐỊNH CẬN LÂM SÀNG</h2>
+      <div>Người bệnh: <b>{visit.patientName}</b>{(visit.patientAge != null || visit.patientGender) && ` — ${ageGender(visit.patientAge, visit.patientGender)}`} · Mã BN: {visit.patientCode}</div>
+      <div>Mã lịch hẹn: <b style={{ fontSize: 14 }}>{visit.appointmentCode || '—'}</b> · Số khám: <b>{queueNo(visit.queueNumber)}</b></div>
+      <div>Khoa {visit.specialtyName} · BS. {visit.doctorName}{visit.doctorRoom ? ` · ${visit.doctorRoom}` : ''} · {fmtDate(visit.date)}{orderedAt ? ` ${fmtTime(orderedAt)}` : ''}</div>
+      {visit.allergyNote && <div><b>Dị ứng:</b> {visit.allergyNote}</div>}
+      <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
+        <thead><tr><th style={cell}>STT</th><th style={cell}>Chỉ định</th><th style={cell}>Nơi thực hiện</th></tr></thead>
+        <tbody>
+          {orders.map((o, i) => (
+            <tr key={o.id ?? o.clsServiceId}>
+              <td style={cell}>{i + 1}</td>
+              <td style={cell}>{o.name}{o.note ? ` — ${o.note}` : ''}</td>
+              <td style={cell}>{o.place || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ marginTop: 8 }}>Đưa phiếu này cho kỹ thuật viên tại từng nơi thực hiện (kỹ thuật viên nhập mã lịch hẹn).</div>
+      <div style={{ marginTop: 4, fontWeight: 700 }}>
+        Làm xong, quay lại {visit.doctorRoom || 'phòng khám'} (BS. {visit.doctorName}), ngồi chờ và theo dõi SỐ {queueNo(visit.queueNumber)} trên màn hình trước phòng khám, chú ý loa gọi số.
+      </div>
+      <div style={{ marginTop: 24, textAlign: 'right' }}>Bác sĩ chỉ định<br /><br /><br /><b>{visit.doctorName}</b></div>
+    </div>
   );
 }
 
