@@ -1,6 +1,6 @@
 # TL Health - Y Tế Số — ứng dụng bệnh nhân
 
-Ứng dụng Flutter cho bệnh nhân: đặt lịch khám, nhận mã QR, theo dõi hàng đợi thời gian thực, xem kết quả khám, đơn thuốc và tệp cận lâm sàng. Phiên bản hiện tại **1.2.2** (Android và bản web PWA). Tổng quan toàn hệ thống xem [README gốc](../README.md).
+Ứng dụng Flutter cho bệnh nhân: đặt lịch khám, nhận mã QR, theo dõi hàng đợi thời gian thực, xem kết quả khám, đơn thuốc và tệp cận lâm sàng. Phiên bản hiện tại **1.2.3** (Android và bản web PWA). Tổng quan toàn hệ thống xem [README gốc](../README.md).
 
 ## Chạy
 

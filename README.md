@@ -7,7 +7,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.29-02569B)
 ![SQL Server](https://img.shields.io/badge/SQL_Server-2022-CC2927)
 ![SignalR](https://img.shields.io/badge/Real--time-SignalR-512BD4)
-![Tests](https://img.shields.io/badge/Tests-65%20%2B%2026%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-89%20%2B%2026%20%2B%20E2E%2013%20passed-brightgreen)
 
 > Đồ án tốt nghiệp ngành Công nghệ Thông tin — Trường Đại học Kiến trúc Đà Nẵng, năm 2026
 > Sinh viên thực hiện: **Đỗ Thành Linh** (lớp 22CT1) · Giảng viên hướng dẫn: **TS. Lâm Tùng Giang**
@@ -44,7 +44,7 @@ Hệ thống số hóa quy trình khám bệnh tại phòng khám đa khoa: bệ
 Hệ thống gồm hai phần mềm dùng chung một Web API:
 
 - **Ứng dụng di động TL Health** dành cho bệnh nhân (Android và bản web PWA).
-- **Website nghiệp vụ** dành cho nhân viên tiếp nhận, bác sĩ và quản trị viên.
+- **Website nghiệp vụ** dành cho nhân viên tiếp nhận, bác sĩ, kỹ thuật viên cận lâm sàng và quản trị viên; kèm màn hình cửa phòng khám hiện số được mời và đọc loa.
 
 Trọng tâm của đề tài là **mô hình hàng đợi hai giai đoạn**: tách việc giữ chỗ khi đặt lịch với việc xếp lượt khám khi bệnh nhân thực sự có mặt, để hàng đợi tại phòng khám phản ánh đúng những người đang ở đó.
 
@@ -67,11 +67,13 @@ Video trình diễn trọn quy trình: đặt lịch trên ứng dụng, check-i
 
 | Người dùng | Phần mềm | Chức năng chính |
 |---|---|---|
-| **Bệnh nhân** | Ứng dụng di động | Đăng ký, khai hồ sơ sức khỏe; đặt lịch theo chuyên khoa, ngày, buổi (hoặc chọn "chưa biết khám khoa nào" và mô tả triệu chứng); nhận mã QR, số thứ tự, giờ khám dự kiến và giờ nên có mặt; theo dõi số đang gọi và số người phía trước; nhận thông báo sắp đến lượt, được gọi, được chỉ định cận lâm sàng; xem kết luận, đơn thuốc, tệp cận lâm sàng (kể cả khi mất mạng); xem lịch sử khám và lịch tái khám |
-| **Nhân viên tiếp nhận** | Website nghiệp vụ | Check-in bằng máy quét, webcam hoặc nhập mã; hệ thống tự phân bác sĩ có ít người chờ nhất; in phiếu số; chọn hoặc đổi chuyên khoa cho bệnh nhân chưa rõ khoa; đánh dấu đối tượng ưu tiên; hủy lịch giúp bệnh nhân; tra cứu hồ sơ; cấp lại mật khẩu |
-| **Bác sĩ** | Website nghiệp vụ | Xem hàng đợi thời gian thực; gọi số (phím F9), xác nhận có mặt, xử lý vắng mặt; lập phiếu khám (sinh hiệu, chẩn đoán, kết luận, đơn thuốc, hẹn tái khám) có tự lưu nháp; chỉ định cận lâm sàng; đính kèm kết quả dạng PDF hoặc ảnh; tra cứu lịch sử khám |
-| **Quản trị viên** | Website nghiệp vụ | Quản lý tài khoản nhân viên, chuyên khoa, bác sĩ, phòng khám, dịch vụ cận lâm sàng; xếp lịch trực và số lượt nhận theo buổi; cấu hình tham số vận hành; xử lý bác sĩ nghỉ đột xuất và chuyển hàng đợi sang bác sĩ khác |
-| **Hệ thống** | Tác vụ nền | Hủy lịch quá hạn không đến, nhắc giờ có mặt, nhắc tái khám, gửi thông báo đẩy |
+| **Bệnh nhân** | Ứng dụng di động | Đăng ký, khai hồ sơ sức khỏe; đặt lịch theo chuyên khoa, ngày, buổi (hoặc chọn "chưa biết khám khoa nào" và mô tả triệu chứng); nhận mã QR, số thứ tự, giờ khám dự kiến và giờ nên có mặt; theo dõi số đang gọi và số người phía trước; nhận thông báo sắp đến lượt, được gọi, được chỉ định cận lâm sàng, đã đủ kết quả cận lâm sàng; khi đi làm cận lâm sàng, đưa mã QR cho kỹ thuật viên quét và theo dõi trạng thái từng chỉ định; xem kết luận, đơn thuốc, tệp cận lâm sàng (kể cả khi mất mạng); xem lịch sử khám và lịch tái khám |
+| **Nhân viên tiếp nhận** | Website nghiệp vụ | Quét mã QR để check-in, nhập mã lịch hẹn khi không quét được; hệ thống tự phân bác sĩ có ít người chờ nhất; in phiếu số; đăng ký khám tại quầy cho người chưa đặt lịch (kể cả người không dùng ứng dụng, không có số điện thoại), in phiếu hẹn; chọn hoặc đổi chuyên khoa cho bệnh nhân chưa rõ khoa; đánh dấu đối tượng ưu tiên; hủy lịch giúp bệnh nhân; tra cứu hồ sơ; cấp lại mật khẩu; mở màn hình cửa phòng cho từng phòng khám |
+| **Bác sĩ** | Website nghiệp vụ | Xem hàng đợi thời gian thực; gọi số (phím F9), gọi lại khi người bệnh chưa vào phòng, xác nhận có mặt, xử lý vắng mặt; lập phiếu khám (sinh hiệu, chẩn đoán, kết luận, đơn thuốc, hẹn tái khám) có tự lưu nháp; chỉ định cận lâm sàng; xem kết quả cận lâm sàng theo từng chỉ định, cập nhật trực tiếp; tra cứu lịch sử khám |
+| **Kỹ thuật viên cận lâm sàng** | Website nghiệp vụ | Xem danh sách chờ của nhóm phòng (Xét nghiệm, Chẩn đoán hình ảnh, Thăm dò chức năng); quét mã QR trên ứng dụng người bệnh hoặc nhập mã lịch hẹn để tiếp nhận; tải tệp PDF hoặc ảnh, ghi kết quả tóm tắt và trả kết quả; ghi nhận không thực hiện kèm lý do. Đủ kết quả thì người bệnh tự về hàng đợi khám lần 2 |
+| **Màn hình cửa phòng** | Website (tài khoản quầy) | Mỗi phòng khám một màn hình: danh sách chờ (số và họ tên rút gọn), số đang mời rất to, âm báo và đọc loa tiếng Việt khi bác sĩ gọi hoặc gọi lại |
+| **Quản trị viên** | Website nghiệp vụ | Quản lý tài khoản nhân viên (gồm kỹ thuật viên và nhóm phòng phụ trách), chuyên khoa, bác sĩ, phòng khám, dịch vụ cận lâm sàng; xếp lịch trực và số lượt nhận theo buổi; cấu hình tham số vận hành; xử lý bác sĩ nghỉ đột xuất và chuyển hàng đợi sang bác sĩ khác |
+| **Hệ thống** | Tác vụ nền | Hủy lịch quá hạn không đến, nhắc giờ có mặt, nhắc tái khám, đóng lượt khám còn chờ kết quả cận lâm sàng của ngày trước, gửi thông báo đẩy |
 
 ## 5. Mô hình hàng đợi hai giai đoạn
 
@@ -139,7 +141,7 @@ Hai vấn đề kỹ thuật được giải quyết trong kiến trúc:
 ├── backend/                    Web API ASP.NET Core 9
 │   ├── src/Clinic.Api/
 │   │   ├── Controllers/        Điểm vào REST cho từng vai trò (quản trị nằm trong Admin/)
-│   │   ├── Services/           Nghiệp vụ: đặt lịch, check-in, hàng đợi, phiếu khám, lịch trực…
+│   │   ├── Services/           Nghiệp vụ: đặt lịch, check-in, hàng đợi, phiếu khám, cận lâm sàng, lịch trực…
 │   │   ├── Data/               ClinicDbContext, migration, dữ liệu mẫu
 │   │   ├── Models/, Dtos/      Thực thể CSDL và dữ liệu trao đổi qua API
 │   │   ├── Hubs/               QueueHub (SignalR)
@@ -148,6 +150,7 @@ Hai vấn đề kỹ thuật được giải quyết trong kiến trúc:
 │   └── tests/Clinic.Tests/     Kiểm thử xUnit
 ├── web/                        Website nghiệp vụ React
 ├── mobile_app/                 Ứng dụng bệnh nhân Flutter
+├── e2e/                        Kiểm thử đầu cuối Playwright (cổng 5099/5174/8099, CSDL riêng)
 ├── deploy/                     docker-compose.yml, Caddyfile, các script triển khai và sao lưu
 └── .github/workflows/          ci.yml, deploy.yml, release-apk.yml
 ```
@@ -213,6 +216,9 @@ Chỉ có khi bật nạp dữ liệu mẫu (`Clinic:SeedDemoData = true`, mặc
 | Quản trị viên | `0900000001` | `clinic@2026` |
 | Nhân viên tiếp nhận | `0901111222` | `clinic@2026` |
 | Bác sĩ (BS01, khoa Nội) | `0902222111` | `clinic@2026` |
+| Kỹ thuật viên Xét nghiệm | `0903333111` | `clinic@2026` |
+| Kỹ thuật viên Chẩn đoán hình ảnh | `0903333222` | `clinic@2026` |
+| Kỹ thuật viên Thăm dò chức năng | `0903333333` | `clinic@2026` |
 | Bệnh nhân | `0912345678` | `123456` |
 
 Dữ liệu mẫu gồm 7 chuyên khoa, 10 bác sĩ, 10 bệnh nhân và 10 dịch vụ cận lâm sàng. Lịch trực 7 ngày tới được tự bổ sung mỗi lần API khởi động.
@@ -225,7 +231,12 @@ Kiểm thử tự động tập trung vào các quy tắc nghiệp vụ và nh�
 - 5 người cùng giành 1 suất cuối cùng: chỉ đúng 1 người đặt được.
 - 10 lượt check-in song song; quét trùng một mã QR.
 - Hủy lịch đúng lúc bệnh nhân đang check-in.
-- Phân bác sĩ, gọi số, vắng mặt, cận lâm sàng, chuyển hàng đợi khi bác sĩ nghỉ.
+- Phân bác sĩ, gọi số, gọi lại, vắng mặt, chuyển hàng đợi khi bác sĩ nghỉ.
+- Kỹ thuật viên cận lâm sàng: chỉ thao tác chỉ định của phòng mình, khóa kết quả đã trả, đủ kết quả thì người bệnh tự về hàng đợi; đóng lượt bỏ dở cuối ngày.
+- Màn hình cửa phòng: chỉ hiện số và họ tên rút gọn.
+- Đăng ký khám tại quầy: dùng chung hạn mức và dãy số với lịch đặt trên ứng dụng, phát hiện hồ sơ trùng, không nhận khi buổi còn dưới 30 phút.
+
+Kiểm thử đầu cuối (E2E) bằng Playwright trong thư mục `e2e/`: tự dựng Web API, website, ứng dụng bản web và một CSDL sạch, rồi đi qua giao diện thật của cả ba phần mềm: trọn lượt khám có cận lâm sàng (đặt lịch → check-in → gọi số → kỹ thuật viên trả kết quả → kết luận), phân quyền theo vai trò, vắng mặt hai lần, màn hình cửa phòng, quầy tiếp nhận (chưa rõ khoa, ưu tiên, hủy hộ), đăng ký khám tại quầy cho người không có ứng dụng và không có số điện thoại, chuyển hàng đợi, người bệnh tự hủy lịch.
 
 ```bash
 # Web API: cần SQL Server; dùng CSDL khác thì đặt biến TEST_DB
@@ -236,9 +247,13 @@ cd mobile_app && flutter analyze && flutter test
 
 # Website nghiệp vụ
 cd web && npm run lint && npm run build
+
+# Kiểm thử đầu cuối (cần SQL Server, .NET, Node.js, Flutter, Google Chrome)
+# CSDL ClinicQueue_E2E được tạo lại mỗi lần chạy; đổi máy chủ SQL bằng biến E2E_SQL_SERVER
+cd e2e && npm install && npm test
 ```
 
-Kết quả chạy ngày 29/11/2026: Web API đạt **65/65** ca, ứng dụng bệnh nhân đạt **26/26** ca. GitHub Actions chạy lại các bước trên mỗi khi có commit đẩy lên.
+Kết quả chạy ngày 04/12/2026: Web API đạt **89/89** ca, ứng dụng bệnh nhân đạt **26/26** ca, kiểm thử đầu cuối đạt **13/13** kịch bản. GitHub Actions chạy lại kiểm thử Web API, ứng dụng và website mỗi khi có commit đẩy lên; bộ E2E hiện chạy trên máy cục bộ, chưa đưa vào CI.
 
 ## 12. Triển khai
 
@@ -288,6 +303,7 @@ Tài liệu riêng của từng phần: [web/README.md](web/README.md), [web/DES
 
 - Thử nghiệm tại phòng khám thực tế để đánh giá cách phân bác sĩ và xếp lượt khám.
 - Ước lượng thời gian khám từ dữ liệu lịch sử của từng bác sĩ, từng chuyên khoa.
+- Kết nối máy xét nghiệm và hệ thống LIS/PACS để kết quả cận lâm sàng về tự động thay vì kỹ thuật viên tải tệp.
 - Tích hợp thanh toán trực tuyến và kết nối với hệ thống thông tin bệnh viện (HIS) theo chuẩn HL7 FHIR.
 - Phát hành bản iOS.
 
