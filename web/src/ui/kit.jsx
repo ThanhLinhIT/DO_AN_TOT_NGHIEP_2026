@@ -499,7 +499,7 @@ export function AllergyTag({ note }) {
   if (!note) return null;
   return <span title={`Dị ứng: ${note}`} className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-danger/35 px-1 text-[11px] font-semibold tracking-wide text-danger">DỊ ỨNG</span>;
 }
-/** Nhãn "đến trễ": check-in sau giờ dự kiến + thời gian cho phép trễ → mất chỗ giữ, xếp theo giờ có mặt. */
+/** Nhãn "đến trễ": check-in sau giờ hẹn + số phút cho phép trễ → mất chỗ giữ, xếp theo giờ check-in. */
 export function LateTag({ expectedAt }) {
   return <span title={expectedAt ? `Giờ hẹn ${fmtTime(expectedAt)} — đến trễ nên xếp theo giờ check-in` : 'Đến trễ — xếp theo giờ check-in'}
     className="inline-flex h-[18px] shrink-0 items-center rounded-[3px] border border-warning/40 px-1 text-[11px] font-semibold tracking-wide text-warning">ĐẾN TRỄ</span>;

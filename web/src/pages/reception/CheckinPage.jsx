@@ -347,7 +347,8 @@ export default function CheckinPage() {
   const kwDigits = kw.replace(/\s/g, '');
   const match = (name, c, phone) => !kw || name.toLowerCase().includes(kw) || c.toLowerCase().includes(kw) || (kwDigits && (phone || '').includes(kwDigits));
   // Qua giờ hẹn mà chưa check-in → tab "Check-in muộn" (vẫn nhận, xếp theo giờ check-in; sát cuối buổi thì quầy ngừng nhận)
-  const isLate = (a) => a.lateClosed || parseLocal(a.expectedAt) < now;
+  // Trễ = đã qua hạn giữ chỗ (giờ hẹn + số phút cho phép trễ) do máy chủ tính, cùng quy tắc với check-in
+  const isLate = (a) => a.lateClosed || parseLocal(a.keepSlotUntil ?? a.expectedAt) < now;
   const onTime = list.filter((a) => !isLate(a));
   const late = list.filter(isLate);
   const shown = (tab === 'late' ? late : onTime).filter((a) => match(a.patientName, a.code, a.phone));
@@ -472,7 +473,7 @@ export default function CheckinPage() {
           <div className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-3">
             {tab === 'done'
               ? 'Danh sách chung của mọi quầy trong buổi. Chọn một dòng để xem, in lại phiếu hoặc đánh dấu ưu tiên.'
-              : 'Nhấn một dòng để đưa mã lên ô nhập, Enter để check-in. Đúng giờ xếp theo số; qua giờ hẹn thì xếp theo giờ check-in.'}
+              : 'Nhấn một dòng để đưa mã lên ô nhập, Enter để check-in. Trễ không quá số phút cho phép vẫn xếp theo giờ hẹn; trễ hơn thì xếp theo giờ check-in.'}
           </div>
         </section>
 
