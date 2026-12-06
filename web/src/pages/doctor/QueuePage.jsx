@@ -11,7 +11,7 @@ import { CLSSlipModal } from './cls.jsx';
 const who = (v) => ageGender(v.patientAge, v.patientGender);
 
 /** Thanh "đang phục vụ": người đang khám / đã gọi, thao tác tương ứng và nút gọi số tiếp theo. */
-function ServingBar({ examining, called, next, peersWaiting = 0, absentLimit, canCall, busy, onCall, onOpen, onArrived, onAbsent, onRecall, onLeave }) {
+function ServingBar({ examining, called, next, absentLimit, canCall, busy, onCall, onOpen, onArrived, onAbsent, onRecall, onLeave }) {
   const v = examining || called;
   const tone = examining
     ? ['bg-[#f1f9fb] shadow-[inset_3px_0_0_var(--color-accent)]', 'text-accent', 'ĐANG KHÁM']
@@ -51,7 +51,6 @@ function ServingBar({ examining, called, next, peersWaiting = 0, absentLimit, ca
           <div className="text-[13.5px] text-ink-2">
             Chưa có bệnh nhân trong phòng.
             {next && <> Tiếp theo: <b className="num text-ink">{queueNo(next.queueNumber)}</b> <b className="font-semibold text-ink">{next.patientName}</b></>}
-            {!next && peersWaiting > 0 && <> Hàng của bạn đang trống; bác sĩ cùng khoa còn {peersWaiting} người chờ — bấm Gọi số tiếp theo để nhận người đứng đầu.</>}
           </div>
         )}
       </div>
@@ -90,8 +89,7 @@ export default function QueuePage() {
   useQueueHub({ QueueChanged: () => queue.reload() }, () => queue.reload());
 
   const q = queue.data;
-  // Hàng của mình trống vẫn gọi được: máy chủ nhận người đứng đầu hàng của bác sĩ cùng khoa (BR-05b)
-  const canCall = q && !q.examining && !q.called && (q.waiting.length > 0 || q.peersWaiting > 0) && !q.isOnLeave;
+  const canCall = q && !q.examining && !q.called && q.waiting.length > 0 && !q.isOnLeave;
   useHotkey('F9', () => { if (canCall && !busy) callNext(); }, { allowInInput: true, enabled: !!q });
 
   if (!q) {
@@ -215,7 +213,7 @@ export default function QueuePage() {
         </div>
       )}
 
-      <ServingBar examining={examining} called={called} next={waiting[0]} peersWaiting={q.peersWaiting ?? 0} absentLimit={absentLimit} canCall={canCall} busy={busy} onLeave={q.isOnLeave}
+      <ServingBar examining={examining} called={called} next={waiting[0]} absentLimit={absentLimit} canCall={canCall} busy={busy} onLeave={q.isOnLeave}
         onCall={callNext} onOpen={openExam} onArrived={confirmArrived} onAbsent={() => setAbsentTarget(called)} onRecall={recall} />
 
       <section className="rounded-md border border-line bg-white">
