@@ -108,7 +108,7 @@ class TodayHeroCard extends StatelessWidget {
       ],
       progress: 0.08 + 0.07 * (1 - (p.aheadNotDone.clamp(0, 10) / 10)),
       footIcon: late ? Icons.warning_amber_rounded : Icons.schedule_rounded,
-      footText: late ? 'Đã qua giờ hẹn, xếp theo giờ check-in' : 'Đưa mã QR tại quầy để check-in',
+      footText: late ? 'Đã trễ hẹn, xếp theo giờ check-in' : 'Đưa mã QR tại quầy để check-in',
       actionLabel: 'Mã QR',
       actionIcon: Icons.qr_code_2_rounded,
       live: false,
