@@ -449,7 +449,7 @@ class _WelcomeCard extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            'Đặt lịch trước để có số thứ tự và giờ khám dự kiến, không phải chờ lâu tại phòng khám.',
+            'Đặt lịch trước để có số thứ tự và giờ có mặt, không phải chờ lâu tại phòng khám.',
             style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.92), height: 1.5),
           ),
           const SizedBox(height: 14),

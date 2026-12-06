@@ -24,7 +24,7 @@ import 'your_turn_screen.dart';
 
 /// Tab Hành trình (BN-05): theo dõi lượt khám hôm nay theo thời gian thực.
 /// Mỗi trạng thái (chờ, sắp đến lượt, được gọi, đang khám, cận lâm sàng, vắng mặt, bỏ lượt, xong) có bố cục riêng
-/// để bệnh nhân biết ngay mình cần làm gì. Nhận `VisitChanged` qua SignalR; mất kết nối thì tự tải lại mỗi 30 giây.
+/// để bệnh nhân biết ngay mình cần làm gì. Nhận `VisitChanged` qua SignalR; mất kết nối thì tự tải lại mỗi 30 giây, đang chờ thì tải lại mỗi phút.
 class JourneyTab extends StatefulWidget {
   const JourneyTab({super.key});
 
@@ -47,8 +47,12 @@ class _JourneyTabState extends State<JourneyTab> with HubRefresh {
   void initState() {
     super.initState();
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted && !context.read<PatientHub>().connected) _load();
+    _poll = Timer.periodic(const Duration(seconds: 30), (t) {
+      if (!mounted) return;
+      // Mất kết nối → tải lại mỗi 30 giây. Đang chờ → tải lại mỗi phút để giờ dự kiến vào khám lùi theo thời gian thực
+      // khi bác sĩ khám lâu hơn trung bình (lúc đó hàng đợi không đổi nên không có sự kiện nào được đẩy xuống).
+      final waiting = _visit?.status == VisitStatus.waiting;
+      if (!context.read<PatientHub>().connected || (waiting && t.tick.isEven)) _load();
     });
   }
 
