@@ -237,6 +237,6 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
         var closeFrom = sessionTime.EndOf(d, s.Value).AddMinutes(-await settings.LateCheckinCutoffMinutes());
         return rows.Select(a => new PendingAppointmentDto(a.Id, a.Code, a.Patient.FullName, PatientRecordService.PhoneOf(a.Patient.User.Phone), a.SpecialtyId, BookingService.SpecialtyNameOf(a), a.Date, a.Session,
             a.PatientId, PatientRecordService.CodeOf(a.PatientId), VisitMapper.Age(a.Patient, today), a.Patient.Gender, a.BookingNo, a.ExpectedAt,
-            a.SymptomNote, now > a.ExpectedAt.AddMinutes(grace) && now >= closeFrom, a.Source)).ToList();
+            a.SymptomNote, now > a.ExpectedAt.AddMinutes(grace) && now >= closeFrom, a.ExpectedAt.AddMinutes(grace), a.Source)).ToList();
     }
 }
