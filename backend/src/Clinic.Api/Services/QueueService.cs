@@ -29,8 +29,6 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         var onLeave = ses != null && await db.Shifts.AnyAsync(s => s.DoctorId == doctorId && s.Date == day && s.Session == ses && s.IsOnLeave);
         var today = clock.Today;
         var ended = ses is { } se && sessionTime.HasEnded(day, se);
-        var peersWaiting = ses == null ? 0 : await db.Visits.CountAsync(v => v.Date == day && v.Session == ses && v.Status == VisitStatus.Waiting
-            && v.DoctorId != doctorId && v.Doctor.SpecialtyId == doctor.SpecialtyId && !v.ReturnedFromCls);
 
         return new DoctorQueueDto(
             doctor.Id, doctor.Code, doctor.FullName, doctor.Specialty.Name, day, ses, onLeave,
@@ -39,7 +37,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             visits.Where(v => v.Status == VisitStatus.Waiting).Select(v => VisitMapper.ToItem(v, today)).ToList(),
             visits.Where(v => v.Status == VisitStatus.WaitingCls).OrderBy(v => v.ClsOrderedAt).Select(v => VisitMapper.ToItem(v, today)).ToList(),
             visits.Where(v => v.Status is VisitStatus.Done or VisitStatus.Skipped).OrderByDescending(v => v.CompletedAt ?? v.QueuedAt).Select(v => VisitMapper.ToItem(v, today)).ToList(),
-            await settings.NearTurnThreshold(), await settings.AbsentLimit(), doctor.Room, ended, peersWaiting);
+            await settings.NearTurnThreshold(), await settings.AbsentLimit(), doctor.Room, ended);
     }
 
     private async Task<Session?> LatestSessionWithVisits(int doctorId, DateOnly day)
@@ -113,10 +111,6 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         // Tiến độ chuyên khoa đổi → người đã đặt lịch chưa đến cập nhật "đang gọi tới số", "còn bao nhiêu người"
         var specialtyId = await db.Doctors.Where(d => d.Id == doctorId).Select(d => d.SpecialtyId).FirstAsync();
         await notify.PushBookingQueueChanged(specialtyId, date, session);
-        // Bác sĩ cùng khoa có thể nhận người từ hàng này khi hàng của họ trống (BR-05b) → cập nhật số người chờ của khoa
-        var peers = await db.Shifts.Where(s => s.Date == date && s.Session == session && s.Doctor.SpecialtyId == specialtyId && s.DoctorId != doctorId)
-            .Select(s => s.DoctorId).ToListAsync();
-        foreach (var peer in peers) await notify.PushQueueChanged(peer);
 
         var threshold = await settings.NearTurnThreshold();
         var visits = await db.Visits.Include(v => v.Doctor)
@@ -147,11 +141,18 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
     // BS-02: gọi / xác nhận / vắng mặt
     // =====================================================================
 
-    /// <summary>Gọi bệnh nhân tiếp theo (BR-09: chỉ khi không có lượt Đã gọi/Đang khám).</summary>
+    /// <summary>Gọi bệnh nhân tiếp theo trong hàng của chính bác sĩ (BR-09: chỉ khi không có lượt Đã gọi/Đang khám;
+    /// bác sĩ phải có lịch trực buổi đó và chưa báo nghỉ).</summary>
     public async Task<DoctorQueueDto> CallNext(int doctorId)
     {
         var (date, session) = await ServingSlot(doctorId);
-        var called = await Tx.Serializable(db, async () =>
+        // Bác sĩ chỉ gọi hàng của mình, trong buổi mình có lịch trực và chưa báo nghỉ
+        var onLeave = await db.Shifts.Where(s => s.DoctorId == doctorId && s.Date == date && s.Session == session)
+                .Select(s => (bool?)s.IsOnLeave).FirstOrDefaultAsync()
+            ?? throw new AppException(ErrorCode.InvalidState, "Bạn không có lịch trực trong buổi này nên không gọi số được");
+        if (onLeave)
+            throw new AppException(ErrorCode.InvalidState, "Bạn đã báo nghỉ trong buổi này; hàng đợi đã được chuyển sang bác sĩ khác");
+        var v = await Tx.Serializable(db, async () =>
         {
             // Chỉ xét buổi hiện tại — lượt bỏ dở của buổi trước (không ai đóng) không được chặn hàng đợi hôm nay
             if (await db.Visits.AnyAsync(x => x.DoctorId == doctorId && x.Date == date && x.Session == session
@@ -159,38 +160,19 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
                 throw new AppException(ErrorCode.AlreadyCalling, "Đang có bệnh nhân đã gọi hoặc đang khám — hãy xử lý xong trước khi gọi tiếp");
             var next = await db.Visits.Include(x => x.Doctor).ThenInclude(d => d.Specialty)
                 .Where(x => x.DoctorId == doctorId && x.Date == date && x.Session == session && x.Status == VisitStatus.Waiting)
-                .InQueueOrder().FirstOrDefaultAsync();
-            int? takenFrom = null;
-            if (next == null)
-            {
-                // BR-05b: hàng của mình trống → nhận người đứng đầu (theo cùng thứ tự BR-06) trong hàng của các bác sĩ cùng khoa
-                // đang trực, để không có cảnh bác sĩ ngồi không trong khi bác sĩ bên cạnh còn người chờ.
-                // Không nhận người quay lại sau cận lâm sàng: kết quả phải do bác sĩ đã chỉ định đọc và kết luận.
-                var me = await db.Doctors.FirstAsync(d => d.Id == doctorId);
-                next = await db.Visits.Include(x => x.Doctor).ThenInclude(d => d.Specialty)
-                    .Where(x => x.Date == date && x.Session == session && x.Status == VisitStatus.Waiting && x.DoctorId != doctorId
-                                && x.Doctor.SpecialtyId == me.SpecialtyId && !x.ReturnedFromCls)
-                    .InQueueOrder().FirstOrDefaultAsync()
-                    ?? throw new AppException(ErrorCode.InvalidState, "Hàng đợi trống, không có bệnh nhân để gọi");
-                takenFrom = next.DoctorId;
-                next.DoctorId = doctorId;
-                next.Doctor = me;
-            }
+                .InQueueOrder().FirstOrDefaultAsync()
+                ?? throw new AppException(ErrorCode.InvalidState, "Hàng đợi trống, không có bệnh nhân để gọi");
             next.Status = VisitStatus.Called;
             next.CalledAt = clock.Now;
             await db.SaveChangesAsync();
-            return (Visit: next, TakenFrom: takenFrom);
+            return next;
         });
-        var (v, takenFrom) = called;
-        if (takenFrom is { } fromId) await db.Entry(v).Reference(x => x.Doctor).LoadAsync();
 
         await notify.Send(v.PatientId, NotificationType.Called, "Đến lượt bạn, mời vào phòng khám",
-            (takenFrom != null ? "Bác sĩ khác cùng khoa đang rảnh nên mời bạn khám sớm hơn. " : "")
-            + $"Số {VisitMapper.No(v.QueueNumber)} · BS. {v.Doctor.FullName}{(v.Doctor.Room is { } r ? " · " + r : "")}. Vui lòng vào phòng khám ngay.", v.Id);
+            $"Số {VisitMapper.No(v.QueueNumber)} · BS. {v.Doctor.FullName}{(v.Doctor.Room is { } r ? " · " + r : "")}. Vui lòng vào phòng khám ngay.", v.Id);
         await notify.PushVisitChanged(v.PatientId, v.Id, v.Status);
         await notify.PushCallAnnounced(v, recall: false);
         await AfterQueueChanged(doctorId, date, session);
-        if (takenFrom is { } from) await AfterQueueChanged(from, date, session);
         return await Snapshot(doctorId, date, session);
     }
 

@@ -71,9 +71,7 @@ public record DoctorQueueDto(
     VisitItemDto? Examining, VisitItemDto? Called, List<VisitItemDto> Waiting, List<VisitItemDto> WaitingCls, List<VisitItemDto> Finished,
     int NearTurnThreshold, int AbsentLimit, string? DoctorRoom = null,
     /// <summary>Buổi đã hết giờ nhưng bác sĩ vẫn đang khám nốt hàng đợi của buổi đó.</summary>
-    bool SessionEnded = false,
-    /// <summary>Số người đang chờ ở hàng các bác sĩ cùng khoa: hàng của mình trống thì "Gọi số tiếp theo" nhận người đứng đầu trong số này (BR-05b); không tính người quay lại sau cận lâm sàng.</summary>
-    int PeersWaiting = 0);
+    bool SessionEnded = false);
 
 // ---------- QT-02: Chuyển hàng đợi ----------
 /// <summary>Hàng đợi một bác sĩ ở màn chuyển hàng đợi; <paramref name="ClsCount"/> = số người đang làm CLS (cũng được chuyển khi bác sĩ nghỉ).</summary>

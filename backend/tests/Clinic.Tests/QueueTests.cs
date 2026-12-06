@@ -150,38 +150,46 @@ public class QueueTests
         Assert.Equal((d1, t0.AddMinutes(10)), (r3.DoctorId, r3.EstimatedAt));
     }
 
-    [Fact] // BR-05b: hàng của bác sĩ trống → "Gọi số tiếp theo" nhận người đứng đầu hàng của bác sĩ cùng khoa, giữ nguyên số
-    public async Task CallNext_takes_head_of_peer_queue_when_own_queue_is_empty()
+    [Fact] // BS-02: bác sĩ chỉ gọi hàng của mình — hàng trống thì báo trống, không lấy người đang chờ bác sĩ khác
+    public async Task CallNext_only_calls_own_queue()
     {
         var s = new Stack();
-        var (_, doctors, appts) = await Scenario(s, 2, 4);
+        var (_, doctors, appts) = await Scenario(s, 2, 3);
         var d1 = doctors[0].Id; var d2 = doctors[1].Id;
         var rs = new List<CheckinResult>();
         foreach (var a in appts) rs.Add(await s.Checkin.Checkin(new CheckinRequest(a.QrToken, null)));
-        // d1: số 1, 3 — d2: số 2, 4. d1 gọi số 1, d2 gọi số 2
-        await s.Queue.ConfirmArrived(d1, (await s.Queue.CallNext(d1)).Called!.Id);
-        var no2 = (await s.Queue.ConfirmArrived(d2, (await s.Queue.CallNext(d2)).Called!.Id)).Examining!.Id;
-        Assert.Equal(1, (await s.Queue.Snapshot(d1)).PeersWaiting);
+        var mine = rs.Where(r => r.DoctorId == d2).Select(r => r.VisitId).ToList();
+        var others = rs.Where(r => r.DoctorId == d1).Select(r => r.VisitId).ToList();
+        Assert.NotEmpty(others);
 
-        // d2 khám nhanh, gọi tiếp số 4 rồi khám xong; hàng d2 trống trong khi số 3 vẫn chờ d1 đang khám lâu
-        s.Clock.Now = s.Clock.Now.AddMinutes(4);
-        await s.Exam.Complete(d2, no2, new ExamRequest("Ho", "Viêm họng", "Viêm họng cấp", null, null, null, null));
-        var q2 = await s.Queue.CallNext(d2);
-        var no4 = q2.Called!;
-        await s.Exam.Complete(d2, (await s.Queue.ConfirmArrived(d2, no4.Id)).Examining!.Id,
-            new ExamRequest("Ho", "Viêm họng", "Viêm họng cấp", null, null, null, null));
-        // Người quay lại sau cận lâm sàng không bị bác sĩ khác nhận: kết quả do bác sĩ đã chỉ định kết luận
-        await s.Db.Visits.Where(v => v.Id == rs[2].VisitId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ReturnedFromCls, true));
-        Assert.Equal(0, (await s.Queue.Snapshot(d2)).PeersWaiting);
-        await Assert.ThrowsAsync<AppException>(() => s.Queue.CallNext(d2));
-        await s.Db.Visits.Where(v => v.Id == rs[2].VisitId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ReturnedFromCls, false));
+        foreach (var id in mine)
+        {
+            var q = await s.Queue.CallNext(d2);
+            Assert.Equal(id, q.Called!.Id);
+            await s.Exam.Complete(d2, (await s.Queue.ConfirmArrived(d2, id)).Examining!.Id,
+                new ExamRequest("Ho", "Viêm họng", "Viêm họng cấp", null, null, null, null));
+        }
+        var ex = await Assert.ThrowsAsync<AppException>(() => s.Queue.CallNext(d2));
+        Assert.Contains("trống", ex.Message);
+        var stillWaiting = await s.Db.Visits.AsNoTracking().Where(v => others.Contains(v.Id)).ToListAsync();
+        Assert.All(stillWaiting, v => Assert.Equal((d1, VisitStatus.Waiting), (v.DoctorId, v.Status)));
+    }
 
-        var afterTake = await s.Queue.CallNext(d2);
-        Assert.Equal(rs[2].VisitId, afterTake.Called!.Id);            // nhận số 3 từ hàng d1
-        Assert.Empty((await s.Queue.Snapshot(d1)).Waiting);
-        var visit = await s.Db.Visits.AsNoTracking().FirstAsync(v => v.Id == rs[2].VisitId);
-        Assert.Equal((d2, rs[2].QueueNumber), (visit.DoctorId, visit.QueueNumber));
-        Assert.Contains(s.Db.Notifications, n => n.Type == NotificationType.Called && n.VisitId == rs[2].VisitId && n.Body.Contains("khám sớm hơn"));
+    [Fact] // BS-02: bác sĩ không có lịch trực buổi này hoặc đã báo nghỉ thì không gọi số được
+    public async Task CallNext_requires_an_active_shift()
+    {
+        var s = new Stack();
+        var (_, doctors, appts) = await Scenario(s, 2, 2);
+        var d1 = doctors[0].Id;
+        foreach (var a in appts) await s.Checkin.Checkin(new CheckinRequest(a.QrToken, null));
+
+        await s.Db.Shifts.Where(x => x.DoctorId == d1).ExecuteUpdateAsync(x => x.SetProperty(sh => sh.IsOnLeave, true));
+        var onLeave = await Assert.ThrowsAsync<AppException>(() => s.Queue.CallNext(d1));
+        Assert.Contains("báo nghỉ", onLeave.Message);
+
+        await s.Db.Shifts.Where(x => x.DoctorId == d1).ExecuteDeleteAsync();
+        var noShift = await Assert.ThrowsAsync<AppException>(() => s.Queue.CallNext(d1));
+        Assert.Contains("lịch trực", noShift.Message);
     }
 
     [Fact] // Giờ dự kiến vào khám tính cả người đang khám dở: bác sĩ bắt đầu khám lúc T → rảnh khoảng T + 10'
