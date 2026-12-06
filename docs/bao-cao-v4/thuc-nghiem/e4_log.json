@@ -1,0 +1,74 @@
+[
+ {
+  "t": 1795364791105,
+  "type": "connected"
+ },
+ {
+  "t": 1795364791135,
+  "type": "resynced",
+  "status": 204
+ },
+ {
+  "t": 1795364804469,
+  "type": "reconnecting"
+ },
+ {
+  "t": 1795364804488,
+  "type": "server_down"
+ },
+ {
+  "t": 1795364807025,
+  "type": "server_up"
+ },
+ {
+  "t": 1795364811563,
+  "type": "reconnected"
+ },
+ {
+  "t": 1795364811681,
+  "type": "resynced",
+  "status": 204
+ },
+ {
+  "t": 1795364825378,
+  "type": "reconnecting"
+ },
+ {
+  "t": 1795364825424,
+  "type": "server_down"
+ },
+ {
+  "t": 1795364833942,
+  "type": "server_up"
+ },
+ {
+  "t": 1795364842499,
+  "type": "reconnected"
+ },
+ {
+  "t": 1795364842617,
+  "type": "resynced",
+  "status": 204
+ },
+ {
+  "t": 1795364858493,
+  "type": "reconnecting"
+ },
+ {
+  "t": 1795364858536,
+  "type": "server_down"
+ },
+ {
+  "t": 1795364876016,
+  "type": "server_up"
+ },
+ {
+  "t": 1795364890597,
+  "type": "reconnected"
+ },
+ {
+  "t": 1795364890738,
+  "type": "resynced",
+  "status": 204
+ }
+]

@@ -1,0 +1,7 @@
+[] A wait 47.4 p90 70.1 peak 13.5 end 183 | B wait 8.0 p90 19.3 peak 4.0 end 215 MAE 8.5 bias 5.0 w10 0.70 w15 0.83
+[cv=0.3] A wait 47.7 p90 67.3 peak 13.4 end 183 | B wait 6.9 p90 15.3 peak 3.5 end 213 MAE 7.3 bias 3.9 w10 0.75 w15 0.88
+[cv=0.8] A wait 46.9 p90 74.8 peak 13.7 end 185 | B wait 10.1 p90 26.0 peak 4.8 end 221 MAE 10.8 bias 7.1 w10 0.64 w15 0.77
+[per_doctor=15] A wait 26.4 p90 45.3 peak 8.3 end 142 | B wait 7.6 p90 18.4 peak 3.7 end 165 MAE 8.2 bias 4.5 w10 0.72 w15 0.85
+[per_doctor=24] A wait 65.5 p90 96.5 peak 19.6 end 219 | B wait 8.7 p90 20.7 peak 4.4 end 256 MAE 9.0 bias 5.7 w10 0.68 w15 0.81
+[no_show=0.2] A wait 37.9 p90 58.8 peak 11.0 end 163 | B wait 6.2 p90 15.6 peak 3.3 end 212 MAE 7.6 bias 3.1 w10 0.74 w15 0.87
+[late_frac=0.25] A wait 47.3 p90 69.6 peak 13.6 end 183 | B wait 8.4 p90 20.1 peak 4.2 end 220 MAE 11.2 bias 8.3 w10 0.58 w15 0.71
