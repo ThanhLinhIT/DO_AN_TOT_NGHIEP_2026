@@ -44,7 +44,9 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         => await db.Visits.Where(v => v.DoctorId == doctorId && v.Date == day).OrderByDescending(v => v.Session).Select(v => (Session?)v.Session).FirstOrDefaultAsync();
 
     /// <summary>
-    /// BR-05: trong các bác sĩ đang trực (không nghỉ đột xuất) của chuyên khoa, chọn người ít "Đang chờ" nhất; hòa → Id nhỏ hơn.
+    /// BR-05: trong các bác sĩ đang trực (không nghỉ đột xuất) của chuyên khoa, chọn người có ít người nhất; hòa → Id nhỏ hơn.
+    /// Số người của bác sĩ = số "Đang chờ" + 1 nếu bác sĩ đang bận (có người "Đã gọi" hoặc "Đang khám"), để bác sĩ đang rảnh
+    /// được ưu tiên — không phân người mới vào bác sĩ đang khám trong khi bác sĩ khác ngồi không.
     /// Phải gọi bên trong transaction Serializable để hai lần check-in đồng thời không cùng chọn một bác sĩ vì đọc số liệu cũ.
     /// </summary>
     public async Task<(Doctor doctor, string reason)?> PickLeastLoadedDoctor(int specialtyId, DateOnly date, Session session, int? excludeDoctorId = null)
@@ -56,17 +58,21 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             {
                 s.Doctor,
                 Waiting = db.Visits.Count(v => v.DoctorId == s.DoctorId && v.Date == date && v.Session == session && v.Status == VisitStatus.Waiting),
+                Busy = db.Visits.Any(v => v.DoctorId == s.DoctorId && v.Date == date && v.Session == session
+                                          && (v.Status == VisitStatus.Called || v.Status == VisitStatus.Examining)),
             })
             .ToListAsync();
         if (loads.Count == 0) return null;
 
-        var min = loads.Min(x => x.Waiting);
-        var tied = loads.Where(x => x.Waiting == min).Select(x => x.Doctor).OrderBy(d => d.Id).ToList();
+        var load = loads.Select(x => (x.Doctor, x.Waiting, x.Busy, Load: x.Waiting + (x.Busy ? 1 : 0))).ToList();
+        var min = load.Min(x => x.Load);
+        var tied = load.Where(x => x.Load == min).OrderBy(x => x.Doctor.Id).ToList();
         var picked = tied[0];
+        var state = picked.Busy ? $"đang khám, {picked.Waiting} người chờ" : $"đang rảnh, {picked.Waiting} người chờ";
         var reason = tied.Count > 1
-            ? $"{tied.Count} bác sĩ cùng có {min} người chờ — chọn mã nhỏ nhất ({picked.Code})."
-            : $"BS {picked.Code} đang có ít người chờ nhất ({min} người).";
-        return (picked, reason);
+            ? $"{tied.Count} bác sĩ cùng ít người nhất — chọn mã nhỏ nhất ({picked.Doctor.Code}, {state})."
+            : $"BS {picked.Doctor.Code} có ít người nhất ({state}).";
+        return (picked.Doctor, reason);
     }
 
     /// <summary>
@@ -473,21 +479,41 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
     }
 
     /// <summary>
-    /// Số người phía trước của từng lượt đang chờ trong buổi (visitId → số người), tính trong hàng của bác sĩ được phân,
-    /// cộng 1 nếu bác sĩ đó đang có người "Đã gọi" — như app bệnh nhân hiển thị. Lượt không còn chờ không có trong kết quả.
-    /// Hai truy vấn cho cả buổi, dùng được cho danh sách dài; <paramref name="doctorId"/> giới hạn trong một bác sĩ.
+    /// Với từng lượt đang chờ trong buổi (visitId → kết quả): số người phía trước và giờ dự kiến vào khám, tính trong hàng
+    /// của bác sĩ được phân — như app bệnh nhân và phiếu check-in hiển thị. Lượt không còn chờ không có trong kết quả.
+    /// <list type="bullet">
+    /// <item>Số người phía trước = số "Đang chờ" đứng trước + 1 nếu bác sĩ đang có người "Đã gọi" (chưa vào phòng).</item>
+    /// <item>Giờ dự kiến vào khám = lúc bác sĩ rảnh + số người chờ đứng trước × thời gian khám TB. Bác sĩ rảnh lúc: đang khám
+    /// → giờ bắt đầu khám + thời gian khám TB (không sớm hơn bây giờ); đã gọi → bây giờ + thời gian khám TB; không ai → bây giờ.</item>
+    /// </list>
+    /// Ba truy vấn cho cả buổi, dùng được cho danh sách dài; <paramref name="doctorId"/> giới hạn trong một bác sĩ.
     /// </summary>
-    public async Task<Dictionary<int, int>> AheadInSession(DateOnly date, Session session, int? doctorId = null)
+    public async Task<Dictionary<int, WaitingEstimate>> WaitingEstimates(DateOnly date, Session session, int? doctorId = null)
     {
         var inSession = db.Visits.Where(x => x.Date == date && x.Session == session && (doctorId == null || x.DoctorId == doctorId));
         var waiting = await inSession.Where(x => x.Status == VisitStatus.Waiting)
             .InQueueOrder().Select(x => new { x.Id, x.DoctorId }).ToListAsync();
-        var calling = (await inSession.Where(x => x.Status == VisitStatus.Called).Select(x => x.DoctorId).ToListAsync()).ToHashSet();
+        var serving = await inSession.Where(x => x.Status == VisitStatus.Called || x.Status == VisitStatus.Examining)
+            .Select(x => new { x.DoctorId, x.Status, x.StartedAt }).ToListAsync();
+        var avg = await settings.AvgExamMinutes();
+        var now = clock.Now;
+
+        DateTime FreeAt(int doctor)
+        {
+            var cur = serving.FirstOrDefault(x => x.DoctorId == doctor);
+            if (cur == null) return now;
+            if (cur.Status == VisitStatus.Called || cur.StartedAt is not { } started) return now.AddMinutes(avg);
+            var end = started.AddMinutes(avg);
+            return end > now ? end : now;
+        }
 
         // GroupBy giữ nguyên thứ tự hàng đợi trong từng nhóm → vị trí trong nhóm = số người chờ phía trước
-        return waiting.GroupBy(x => x.DoctorId)
-            .SelectMany(g => g.Select((x, index) => (x.Id, Ahead: index + (calling.Contains(g.Key) ? 1 : 0))))
-            .ToDictionary(x => x.Id, x => x.Ahead);
+        return waiting.GroupBy(x => x.DoctorId).SelectMany(g =>
+        {
+            var calling = serving.Any(x => x.DoctorId == g.Key && x.Status == VisitStatus.Called) ? 1 : 0;
+            var free = FreeAt(g.Key);
+            return g.Select((x, index) => (x.Id, Est: new WaitingEstimate(index + calling, free.AddMinutes(index * avg))));
+        }).ToDictionary(x => x.Id, x => x.Est);
     }
 
     // =====================================================================
@@ -524,6 +550,9 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
 }
 
 public record ClsOrderRequest(int ClsServiceId, string? Note);
+
+/// <summary>Lượt đang chờ: số người phía trước và giờ dự kiến vào khám (xem <see cref="QueueService.WaitingEstimates"/>).</summary>
+public record WaitingEstimate(int Ahead, DateTime EstimatedAt);
 
 /// <summary>Người bệnh đã quay lại hàng đợi sau CLS; <paramref name="FromDoctorId"/> là bác sĩ chỉ định (có thể khác bác sĩ khám lần 2).</summary>
 public record ClsReturn(int FromDoctorId);

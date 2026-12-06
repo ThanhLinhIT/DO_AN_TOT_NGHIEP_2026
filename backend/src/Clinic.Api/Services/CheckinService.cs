@@ -124,19 +124,19 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
     /// <summary>Phiếu số thứ tự của một lượt khám (cần Appointment.Specialty, Patient, Doctor đã nạp).</summary>
     private async Task<CheckinResult> ToResult(Visit visit, string reason, string? warning)
     {
-        var ahead = await queue.AheadInSession(visit.Date, visit.Session, visit.DoctorId);
-        return ToResult(visit, reason, warning, ahead, await settings.AvgExamMinutes());
+        var est = await queue.WaitingEstimates(visit.Date, visit.Session, visit.DoctorId);
+        return ToResult(visit, reason, warning, est);
     }
 
-    /// <param name="aheadByVisit">Số người phía trước theo lượt, từ <see cref="QueueService.AheadInSession"/>.</param>
-    /// <param name="avgExamMinutes">Thời gian khám trung bình để ước tính giờ khám.</param>
-    private CheckinResult ToResult(Visit visit, string reason, string? warning, Dictionary<int, int> aheadByVisit, int avgExamMinutes)
+    /// <param name="estimates">Số người phía trước và giờ dự kiến vào khám theo lượt, từ <see cref="QueueService.WaitingEstimates"/>.</param>
+    private CheckinResult ToResult(Visit visit, string reason, string? warning, Dictionary<int, WaitingEstimate> estimates)
     {
         var a = visit.Appointment;
         var d = visit.Doctor;
         var p = visit.Patient;
-        int? ahead = aheadByVisit.TryGetValue(visit.Id, out var n) ? n : null;
-        DateTime? estimated = ahead is { } k ? clock.Now.AddMinutes(k * avgExamMinutes) : null;
+        var est = estimates.TryGetValue(visit.Id, out var e) ? e : null;
+        int? ahead = est?.Ahead;
+        DateTime? estimated = est?.EstimatedAt;
         return new CheckinResult(visit.Id, visit.QueueNumber, d.Id, d.Code, d.FullName, d.Title, a.Specialty!.Name,
             p.FullName, VisitMapper.Age(p, clock.Today), p.Gender, p.AllergyNote, a.Code, reason,
             p.Id, PatientRecordService.CodeOf(p.Id), a.ExpectedAt, visit.QueuedAt, visit.ArrivedLate, a.AssignedAtCounter, warning,
@@ -159,10 +159,9 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
             .Where(v => v.Date == d && v.Session == s)
             .OrderByDescending(v => v.CheckedInAt).ThenByDescending(v => v.Id)
             .ToListAsync();
-        // Số người phía trước và thời gian khám TB lấy một lần cho cả buổi, không truy vấn lại theo từng lượt
-        var ahead = await queue.AheadInSession(d, s.Value);
-        var avgExamMinutes = await settings.AvgExamMinutes();
-        return visits.Select(v => ToResult(v, "", null, ahead, avgExamMinutes)).ToList();
+        // Số người phía trước và giờ dự kiến vào khám lấy một lần cho cả buổi, không truy vấn lại theo từng lượt
+        var est = await queue.WaitingEstimates(d, s.Value);
+        return visits.Select(v => ToResult(v, "", null, est)).ToList();
     }
 
     /// <summary>Đánh dấu / bỏ ưu tiên rồi trả phiếu mới (thứ tự, số người phía trước thay đổi).</summary>

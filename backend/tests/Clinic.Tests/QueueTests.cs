@@ -107,10 +107,43 @@ public class QueueTests
         Assert.Equal(d2, r2.DoctorId); Assert.Equal(2, r2.QueueNumber);  // 1-0 → d2, vẫn giữ số đặt lịch 2
         Assert.Equal(d1, r3.DoctorId); Assert.Equal(3, r3.QueueNumber);  // 1-1 hòa → d1
 
-        // Bác sĩ 1 gọi + xác nhận → Waiting của d1 giảm → người tiếp theo vẫn cân bằng theo số đang chờ
+        // Bác sĩ 1 gọi số 1 → d1 đang bận: 1 chờ + 1 đang gọi = 2; d2 rảnh: 1 chờ = 1 → người tiếp theo sang d2
         await s.Queue.CallNext(d1);
         var r4 = await s.Checkin.Checkin(new CheckinRequest(appts[3].QrToken, null));
-        Assert.Equal(d1, r4.DoctorId); // d1: 1 chờ (1 đã gọi), d2: 1 chờ → hòa → d1
+        Assert.Equal(d2, r4.DoctorId);
+    }
+
+    [Fact] // BR-05: bác sĩ đang khám được tính thêm một người → người mới check-in vào bác sĩ đang rảnh, không chờ bác sĩ bận
+    public async Task Checkin_prefers_idle_doctor_over_busy_one()
+    {
+        var s = new Stack();
+        var (_, doctors, appts) = await Scenario(s, 2, 2);
+        var d1 = doctors[0].Id; var d2 = doctors[1].Id;
+
+        var r1 = await s.Checkin.Checkin(new CheckinRequest(appts[0].QrToken, null));
+        Assert.Equal(d1, r1.DoctorId);
+        var q = await s.Queue.CallNext(d1);
+        await s.Queue.ConfirmArrived(d1, q.Called!.Id);              // d1 đang khám số 1, không ai chờ
+
+        var r2 = await s.Checkin.Checkin(new CheckinRequest(appts[1].QrToken, null));
+        Assert.Equal((d2, 0, s.Clock.Now), (r2.DoctorId, r2.Ahead, r2.EstimatedAt)); // d2 rảnh → vào khám ngay
+    }
+
+    [Fact] // Giờ dự kiến vào khám tính cả người đang khám dở: bác sĩ bắt đầu khám lúc T → rảnh khoảng T + 10'
+    public async Task Estimate_counts_the_patient_being_examined()
+    {
+        var s = new Stack();
+        var (_, doctors, appts) = await Scenario(s, 1, 2);
+        var d1 = doctors[0].Id;
+
+        await s.Checkin.Checkin(new CheckinRequest(appts[0].QrToken, null));
+        var q = await s.Queue.CallNext(d1);
+        await s.Queue.ConfirmArrived(d1, q.Called!.Id);              // bắt đầu khám số 1
+        var started = s.Clock.Now;
+        s.Clock.Now = started.AddMinutes(3);
+
+        var r2 = await s.Checkin.Checkin(new CheckinRequest(appts[1].QrToken, null));
+        Assert.Equal((0, started.AddMinutes(10)), (r2.Ahead, r2.EstimatedAt)); // không ai chờ trước, nhưng phải đợi số 1 khám xong
     }
 
     [Fact] // TC-CI-02 / TV-02 + TV-03: 10 check-in đồng thời, 2 bác sĩ → lệch ≤ 1; cùng một mã 2 lần → 1 thành công
