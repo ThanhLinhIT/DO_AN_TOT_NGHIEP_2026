@@ -37,6 +37,8 @@ public record PendingAppointmentDto(int Id, string Code, string PatientName, str
     int PatientId, string PatientCode, int? PatientAge, Gender? PatientGender, int BookingNo, DateTime ExpectedAt, string? SymptomNote,
     /// <summary>Đã quá giờ hẹn và đã vào khoảng cuối buổi ngừng nhận người đến trễ — check-in sẽ bị từ chối.</summary>
     bool LateClosed,
+    /// <summary>Hạn giữ chỗ = giờ hẹn + số phút cho phép trễ; check-in sau mốc này thì xếp theo giờ check-in.</summary>
+    DateTime KeepSlotUntil,
     AppointmentSource Source = AppointmentSource.App);
 
 /// <summary>Đánh dấu / bỏ đánh dấu đối tượng ưu tiên. <c>Reason</c> null hoặc rỗng = bỏ ưu tiên.</summary>

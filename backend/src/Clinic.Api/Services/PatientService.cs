@@ -44,12 +44,11 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
         // Cùng thứ tự với VisitMapper.InQueueOrder
         var waiting = room.Where(x => x.Status == VisitStatus.Waiting)
             .OrderByDescending(x => x.IsPriority).ThenBy(x => x.QueuedAt).ThenBy(x => x.QueueNumber).ThenBy(x => x.Id).ToList();
-        int? ahead = null;
+        // Số người phía trước + giờ dự kiến vào khám: cùng cách tính với phiếu check-in (QueueService.WaitingEstimates)
+        WaitingEstimate? est = null;
         if (v.Status == VisitStatus.Waiting)
-        {
-            var idx = waiting.FindIndex(x => x.Id == v.Id);
-            ahead = (idx < 0 ? waiting.Count : idx) + (room.Any(x => x.Status == VisitStatus.Called) ? 1 : 0);
-        }
+            (await queue.WaitingEstimates(v.Date, v.Session, v.DoctorId)).TryGetValue(v.Id, out est);
+        int? ahead = est?.Ahead;
         return new PatientVisitDto(
             v.Id, v.QueueNumber, v.Status, v.Date, v.Session, sessionTime.LabelWithTime(v.Session),
             v.DoctorId, v.Doctor.FullName, v.Doctor.Title, v.Doctor.Specialty.Name,
@@ -57,7 +56,7 @@ public class PatientService(ClinicDbContext db, IClock clock, SessionTime sessio
             v.ClsSlipNo, v.ClsOrderedAt, v.ClsOrders.OrderBy(o => o.Id).Select(VisitMapper.ToOrder).ToList(),
             v.CheckedInAt, v.CalledAt, v.StartedAt, v.CompletedAt,
             await settings.NearTurnThreshold(), await settings.AbsentLimit(),
-            ahead is { } n ? clock.Now.AddMinutes(n * await settings.AvgExamMinutes()) : null,
+            est?.EstimatedAt,
             v.Doctor.Room, v.Status == VisitStatus.Done ? v.Exam?.Diagnosis ?? v.Exam?.Conclusion : null,
             v.Appointment?.Code,
             v.ClsOrders.Any(o => !o.Status.IsFinal()) ? v.Appointment?.QrToken : null);

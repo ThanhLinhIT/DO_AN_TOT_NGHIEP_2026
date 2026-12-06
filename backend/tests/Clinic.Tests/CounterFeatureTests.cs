@@ -97,7 +97,9 @@ public class CounterFeatureTests
         var (s, _, a) = await Setup(1, Day.AddDays(2));
         var day = Day.AddDays(2);
         s.Clock.Now = day.ToDateTime(new TimeOnly(10, 0));
-        Assert.False((await s.Checkin.Pending(day, Session.Morning)).Single(x => x.Id == a[0].Id).LateClosed);
+        var row = (await s.Checkin.Pending(day, Session.Morning)).Single(x => x.Id == a[0].Id);
+        Assert.False(row.LateClosed);
+        Assert.Equal(row.ExpectedAt.AddMinutes(5), row.KeepSlotUntil); // hạn giữ chỗ = giờ hẹn + 5 phút cho phép trễ
 
         s.Clock.Now = day.ToDateTime(new TimeOnly(11, 5));
         Assert.True((await s.Checkin.Pending(day, Session.Morning)).Single(x => x.Id == a[0].Id).LateClosed);
