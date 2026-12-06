@@ -87,7 +87,7 @@ public class CheckinService(ClinicDbContext db, IClock clock, SessionTime sessio
                 ?? throw new AppException(ErrorCode.NoDoctorOnDuty, $"Chuyên khoa {appt.Specialty.Name} hiện không có bác sĩ nào đang trực buổi này");
 
             // BR-06: giữ số đặt lịch. Mốc xếp hàng = max(giờ dự kiến, giờ check-in): đến sớm không vượt số trước,
-            // đến trễ (quá LateGraceMinutes, mặc định 0) xếp theo giờ check-in
+            // đến trễ (quá LateGraceMinutes, mặc định 5 phút) xếp theo giờ check-in
             var v = new Visit
             {
                 AppointmentId = appt.Id, PatientId = appt.PatientId, DoctorId = doctor.Id,

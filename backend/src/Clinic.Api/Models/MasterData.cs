@@ -143,7 +143,7 @@ public static class SettingKeys
         [MaxFileMb] = "10",
         [RecheckReminderDays] = "1",
         [AvgExamMinutes] = "10",
-        [LateGraceMinutes] = "0",
+        [LateGraceMinutes] = "5",
         [ArriveBeforeMinutes] = "5",
         [ArrivalReminderMinutes] = "30",
         [LateCheckinCutoffMinutes] = "30",
