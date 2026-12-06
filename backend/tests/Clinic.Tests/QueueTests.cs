@@ -129,6 +129,55 @@ public class QueueTests
         Assert.Equal((d2, 0, s.Clock.Now), (r2.DoctorId, r2.Ahead, r2.EstimatedAt)); // d2 rảnh → vào khám ngay
     }
 
+    [Fact] // BR-05: hai bác sĩ cùng đang khám một người → người mới vào bác sĩ sắp khám xong, không vào bác sĩ vừa bắt đầu khám
+    public async Task Checkin_prefers_doctor_who_finishes_sooner()
+    {
+        var s = new Stack();
+        var (_, doctors, appts) = await Scenario(s, 2, 3);
+        var d1 = doctors[0].Id; var d2 = doctors[1].Id;
+        var t0 = s.Clock.Now;
+
+        var r1 = await s.Checkin.Checkin(new CheckinRequest(appts[0].QrToken, null));
+        Assert.Equal(d1, r1.DoctorId);
+        await s.Queue.ConfirmArrived(d1, (await s.Queue.CallNext(d1)).Called!.Id);   // d1 khám từ t0
+        s.Clock.Now = t0.AddMinutes(7);
+        var r2 = await s.Checkin.Checkin(new CheckinRequest(appts[1].QrToken, null));
+        Assert.Equal(d2, r2.DoctorId);
+        await s.Queue.ConfirmArrived(d2, (await s.Queue.CallNext(d2)).Called!.Id);   // d2 khám từ t0 + 7'
+
+        s.Clock.Now = t0.AddMinutes(8);  // cả hai đều đang khám, không ai chờ: d1 rảnh ~t0+10', d2 rảnh ~t0+17'
+        var r3 = await s.Checkin.Checkin(new CheckinRequest(appts[2].QrToken, null));
+        Assert.Equal((d1, t0.AddMinutes(10)), (r3.DoctorId, r3.EstimatedAt));
+    }
+
+    [Fact] // BR-05b: hàng của bác sĩ trống → "Gọi số tiếp theo" nhận người đứng đầu hàng của bác sĩ cùng khoa, giữ nguyên số
+    public async Task CallNext_takes_head_of_peer_queue_when_own_queue_is_empty()
+    {
+        var s = new Stack();
+        var (_, doctors, appts) = await Scenario(s, 2, 4);
+        var d1 = doctors[0].Id; var d2 = doctors[1].Id;
+        var rs = new List<CheckinResult>();
+        foreach (var a in appts) rs.Add(await s.Checkin.Checkin(new CheckinRequest(a.QrToken, null)));
+        // d1: số 1, 3 — d2: số 2, 4. d1 gọi số 1, d2 gọi số 2
+        await s.Queue.ConfirmArrived(d1, (await s.Queue.CallNext(d1)).Called!.Id);
+        var no2 = (await s.Queue.ConfirmArrived(d2, (await s.Queue.CallNext(d2)).Called!.Id)).Examining!.Id;
+        Assert.Equal(1, (await s.Queue.Snapshot(d1)).PeersWaiting);
+
+        // d2 khám nhanh, gọi tiếp số 4 rồi khám xong; hàng d2 trống trong khi số 3 vẫn chờ d1 đang khám lâu
+        s.Clock.Now = s.Clock.Now.AddMinutes(4);
+        await s.Exam.Complete(d2, no2, new ExamRequest("Ho", "Viêm họng", "Viêm họng cấp", null, null, null, null));
+        var q2 = await s.Queue.CallNext(d2);
+        var no4 = q2.Called!;
+        await s.Exam.Complete(d2, (await s.Queue.ConfirmArrived(d2, no4.Id)).Examining!.Id,
+            new ExamRequest("Ho", "Viêm họng", "Viêm họng cấp", null, null, null, null));
+        var afterTake = await s.Queue.CallNext(d2);
+        Assert.Equal(rs[2].VisitId, afterTake.Called!.Id);            // nhận số 3 từ hàng d1
+        Assert.Empty((await s.Queue.Snapshot(d1)).Waiting);
+        var visit = await s.Db.Visits.AsNoTracking().FirstAsync(v => v.Id == rs[2].VisitId);
+        Assert.Equal((d2, rs[2].QueueNumber), (visit.DoctorId, visit.QueueNumber));
+        Assert.Contains(s.Db.Notifications, n => n.Type == NotificationType.Called && n.VisitId == rs[2].VisitId && n.Body.Contains("khám sớm hơn"));
+    }
+
     [Fact] // Giờ dự kiến vào khám tính cả người đang khám dở: bác sĩ bắt đầu khám lúc T → rảnh khoảng T + 10'
     public async Task Estimate_counts_the_patient_being_examined()
     {
