@@ -72,7 +72,7 @@ public record DoctorQueueDto(
     int NearTurnThreshold, int AbsentLimit, string? DoctorRoom = null,
     /// <summary>Buổi đã hết giờ nhưng bác sĩ vẫn đang khám nốt hàng đợi của buổi đó.</summary>
     bool SessionEnded = false,
-    /// <summary>Số người đang chờ ở hàng các bác sĩ cùng khoa: hàng của mình trống thì "Gọi số tiếp theo" nhận người đứng đầu trong số này (BR-05b).</summary>
+    /// <summary>Số người đang chờ ở hàng các bác sĩ cùng khoa: hàng của mình trống thì "Gọi số tiếp theo" nhận người đứng đầu trong số này (BR-05b); không tính người quay lại sau cận lâm sàng.</summary>
     int PeersWaiting = 0);
 
 // ---------- QT-02: Chuyển hàng đợi ----------

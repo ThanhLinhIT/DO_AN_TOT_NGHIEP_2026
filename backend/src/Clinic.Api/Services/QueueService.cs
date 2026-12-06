@@ -30,7 +30,7 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
         var today = clock.Today;
         var ended = ses is { } se && sessionTime.HasEnded(day, se);
         var peersWaiting = ses == null ? 0 : await db.Visits.CountAsync(v => v.Date == day && v.Session == ses && v.Status == VisitStatus.Waiting
-            && v.DoctorId != doctorId && v.Doctor.SpecialtyId == doctor.SpecialtyId);
+            && v.DoctorId != doctorId && v.Doctor.SpecialtyId == doctor.SpecialtyId && !v.ReturnedFromCls);
 
         return new DoctorQueueDto(
             doctor.Id, doctor.Code, doctor.FullName, doctor.Specialty.Name, day, ses, onLeave,
@@ -165,10 +165,11 @@ public class QueueService(ClinicDbContext db, IClock clock, SessionTime sessionT
             {
                 // BR-05b: hàng của mình trống → nhận người đứng đầu (theo cùng thứ tự BR-06) trong hàng của các bác sĩ cùng khoa
                 // đang trực, để không có cảnh bác sĩ ngồi không trong khi bác sĩ bên cạnh còn người chờ.
+                // Không nhận người quay lại sau cận lâm sàng: kết quả phải do bác sĩ đã chỉ định đọc và kết luận.
                 var me = await db.Doctors.FirstAsync(d => d.Id == doctorId);
                 next = await db.Visits.Include(x => x.Doctor).ThenInclude(d => d.Specialty)
                     .Where(x => x.Date == date && x.Session == session && x.Status == VisitStatus.Waiting && x.DoctorId != doctorId
-                                && x.Doctor.SpecialtyId == me.SpecialtyId)
+                                && x.Doctor.SpecialtyId == me.SpecialtyId && !x.ReturnedFromCls)
                     .InQueueOrder().FirstOrDefaultAsync()
                     ?? throw new AppException(ErrorCode.InvalidState, "Hàng đợi trống, không có bệnh nhân để gọi");
                 takenFrom = next.DoctorId;

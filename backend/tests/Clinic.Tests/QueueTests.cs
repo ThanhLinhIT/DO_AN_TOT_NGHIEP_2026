@@ -170,6 +170,12 @@ public class QueueTests
         var no4 = q2.Called!;
         await s.Exam.Complete(d2, (await s.Queue.ConfirmArrived(d2, no4.Id)).Examining!.Id,
             new ExamRequest("Ho", "Viêm họng", "Viêm họng cấp", null, null, null, null));
+        // Người quay lại sau cận lâm sàng không bị bác sĩ khác nhận: kết quả do bác sĩ đã chỉ định kết luận
+        await s.Db.Visits.Where(v => v.Id == rs[2].VisitId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ReturnedFromCls, true));
+        Assert.Equal(0, (await s.Queue.Snapshot(d2)).PeersWaiting);
+        await Assert.ThrowsAsync<AppException>(() => s.Queue.CallNext(d2));
+        await s.Db.Visits.Where(v => v.Id == rs[2].VisitId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ReturnedFromCls, false));
+
         var afterTake = await s.Queue.CallNext(d2);
         Assert.Equal(rs[2].VisitId, afterTake.Called!.Id);            // nhận số 3 từ hàng d1
         Assert.Empty((await s.Queue.Snapshot(d1)).Waiting);
