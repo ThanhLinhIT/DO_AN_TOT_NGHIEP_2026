@@ -110,7 +110,7 @@ export default function TransferPage() {
             <DataTable bare minWidth={600} columns={docCols} rows={docs} rowKey={(d) => d.doctorId} selected={sel?.doctorId}
               onRowClick={(d) => setSelId(d.doctorId)} rowClassName={(d) => d.isOnLeave && 'bg-warning-tint/50'} />
             <div className="border-t border-line px-3 py-1.5 text-xs text-ink-3">
-              Khi chuyển, các lượt được trộn vào hàng đợi bác sĩ nhận theo giờ check-in gốc — bệnh nhân đến sớm vẫn đứng trước. Bệnh nhân giữ nguyên số thứ tự và được thông báo. Người đang làm cận lâm sàng cũng chuyển theo, có kết quả thì khám lần 2 với bác sĩ nhận.
+              Khi chuyển, các lượt được trộn vào hàng đợi bác sĩ nhận theo mốc xếp hàng gốc. Bệnh nhân giữ nguyên số thứ tự và được thông báo. Người đang chờ kết quả cận lâm sàng cũng chuyển theo, đủ kết quả thì khám tiếp với bác sĩ nhận.
             </div>
           </section>
           <section className="rounded-md border border-line bg-white">
