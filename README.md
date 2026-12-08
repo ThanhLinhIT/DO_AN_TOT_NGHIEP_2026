@@ -7,7 +7,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.29-02569B)
 ![SQL Server](https://img.shields.io/badge/SQL_Server-2022-CC2927)
 ![SignalR](https://img.shields.io/badge/Real--time-SignalR-512BD4)
-![Tests](https://img.shields.io/badge/Tests-89%20%2B%2026%20%2B%20E2E%2013%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-95%20%2B%2026%20%2B%20E2E%2014%20passed-brightgreen)
 
 > Đồ án tốt nghiệp ngành Công nghệ Thông tin — Trường Đại học Kiến trúc Đà Nẵng, năm 2026
 > Sinh viên thực hiện: **Đỗ Thành Linh** (lớp 22CT1) · Giảng viên hướng dẫn: **TS. Lâm Tùng Giang**
@@ -52,7 +52,7 @@ Trọng tâm của đề tài là **mô hình hàng đợi hai giai đoạn**: t
 
 Video trình diễn trọn quy trình: đặt lịch trên ứng dụng, check-in tại quầy, bác sĩ gọi số và khám, chỉ định cận lâm sàng, trả kết quả về ứng dụng bệnh nhân.
 
-[![Video demo TL Health](https://img.youtube.com/vi/Tk6mOMwiW48/hqdefault.jpg)](https://youtu.be/Tk6mOMwiW48)
+[![Video demo TL Health](https://img.youtube.com/vi/s_Oe9pBCnEw/hqdefault.jpg)](https://youtu.be/s_Oe9pBCnEw)
 
 ## 3. Mục tiêu
 
@@ -68,7 +68,7 @@ Video trình diễn trọn quy trình: đặt lịch trên ứng dụng, check-i
 | Người dùng | Phần mềm | Chức năng chính |
 |---|---|---|
 | **Bệnh nhân** | Ứng dụng di động | Đăng ký, khai hồ sơ sức khỏe; đặt lịch theo chuyên khoa, ngày, buổi (hoặc chọn "chưa biết khám khoa nào" và mô tả triệu chứng); nhận mã QR, số thứ tự, giờ khám dự kiến và giờ nên có mặt; theo dõi số đang gọi và số người phía trước; nhận thông báo sắp đến lượt, được gọi, được chỉ định cận lâm sàng, đã đủ kết quả cận lâm sàng; khi đi làm cận lâm sàng, đưa mã QR cho kỹ thuật viên quét và theo dõi trạng thái từng chỉ định; xem kết luận, đơn thuốc, tệp cận lâm sàng (kể cả khi mất mạng); xem lịch sử khám và lịch tái khám |
-| **Nhân viên tiếp nhận** | Website nghiệp vụ | Quét mã QR để check-in, nhập mã lịch hẹn khi không quét được; hệ thống tự phân bác sĩ có ít người chờ nhất; in phiếu số; đăng ký khám tại quầy cho người chưa đặt lịch (kể cả người không dùng ứng dụng, không có số điện thoại), in phiếu hẹn; chọn hoặc đổi chuyên khoa cho bệnh nhân chưa rõ khoa; đánh dấu đối tượng ưu tiên; hủy lịch giúp bệnh nhân; tra cứu hồ sơ; cấp lại mật khẩu; mở màn hình cửa phòng cho từng phòng khám |
+| **Nhân viên tiếp nhận** | Website nghiệp vụ | Quét mã QR để check-in, nhập mã lịch hẹn khi không quét được; hệ thống tự phân bác sĩ dự kiến khám được sớm nhất; in phiếu số; đăng ký khám tại quầy cho người chưa đặt lịch (kể cả người không dùng ứng dụng, không có số điện thoại), in phiếu hẹn; chọn hoặc đổi chuyên khoa cho bệnh nhân chưa rõ khoa; đánh dấu đối tượng ưu tiên; hủy lịch giúp bệnh nhân; tra cứu hồ sơ; cấp lại mật khẩu; mở màn hình cửa phòng cho từng phòng khám |
 | **Bác sĩ** | Website nghiệp vụ | Xem hàng đợi thời gian thực; gọi số (phím F9), gọi lại khi người bệnh chưa vào phòng, xác nhận có mặt, xử lý vắng mặt; lập phiếu khám (sinh hiệu, chẩn đoán, kết luận, đơn thuốc, hẹn tái khám) có tự lưu nháp; chỉ định cận lâm sàng; xem kết quả cận lâm sàng theo từng chỉ định, cập nhật trực tiếp; tra cứu lịch sử khám |
 | **Kỹ thuật viên cận lâm sàng** | Website nghiệp vụ | Xem danh sách chờ của nhóm phòng (Xét nghiệm, Chẩn đoán hình ảnh, Thăm dò chức năng); quét mã QR trên ứng dụng người bệnh hoặc nhập mã lịch hẹn để tiếp nhận; tải tệp PDF hoặc ảnh, ghi kết quả tóm tắt và trả kết quả; ghi nhận không thực hiện kèm lý do. Đủ kết quả thì người bệnh tự về hàng đợi khám lần 2 |
 | **Màn hình cửa phòng** | Website (tài khoản quầy) | Mỗi phòng khám một màn hình: danh sách chờ (số và họ tên rút gọn), số đang mời rất to, âm báo và đọc loa tiếng Việt khi bác sĩ gọi hoặc gọi lại |
@@ -81,7 +81,7 @@ Video trình diễn trọn quy trình: đặt lịch trên ứng dụng, check-i
   Giai đoạn 1: ĐẶT LỊCH (từ xa)              Giai đoạn 2: ĐIỀU PHỐI (tại phòng khám)
 ┌──────────────────────────────┐            ┌──────────────────────────────────┐
 │ Chọn chuyên khoa, ngày, buổi │            │ Quét mã QR tại quầy tiếp nhận    │
-│ Kiểm tra số lượt còn nhận    │  có mặt    │ Phân bác sĩ có ít người chờ nhất │
+│ Kiểm tra số lượt còn nhận    │  có mặt    │ Phân bác sĩ khám được sớm nhất   │
 │ Cấp số thứ tự, mã QR         │ ─────────▶ │ Xếp lượt: ưu tiên → giờ hẹn      │
 │ Báo giờ nên có mặt           │            │ Gọi số, khám, cận lâm sàng       │
 └──────────────────────────────┘            └──────────────────────────────────┘
@@ -89,7 +89,7 @@ Video trình diễn trọn quy trình: đặt lịch trên ứng dụng, check-i
 
 **Giai đoạn 1 — Đặt lịch.** Bệnh nhân chọn chuyên khoa, ngày và buổi khám. Hệ thống kiểm tra buổi đó còn nhận hay đã đủ số lượt, sau đó cấp số thứ tự và mã QR. Giờ khám dự kiến được tính từ số thứ tự, số bác sĩ trực trong buổi và thời lượng khám trung bình; giờ nên có mặt sớm hơn giờ khám dự kiến một khoảng do quản trị viên cấu hình. Ở giai đoạn này bệnh nhân mới giữ chỗ trong buổi, chưa đứng trong hàng chờ của bác sĩ nào.
 
-**Giai đoạn 2 — Điều phối khám.** Khi bệnh nhân đến quầy và được quét mã QR, hệ thống phân bác sĩ đang có ít người chờ nhất trong chuyên khoa và đưa bệnh nhân vào hàng chờ của bác sĩ đó. Thứ tự khám: đối tượng ưu tiên lên trước; những người còn lại xếp theo giờ hẹn nếu đến đúng giờ, hoặc theo giờ check-in nếu đến muộn, nên người đến muộn không chen lên trước người đến đúng giờ. Lịch hẹn quá hạn mà bệnh nhân không đến sẽ tự hủy và không chiếm chỗ trong hàng chờ.
+**Giai đoạn 2 — Điều phối khám.** Khi bệnh nhân đến quầy và được quét mã QR, hệ thống phân bác sĩ dự kiến khám được sớm nhất trong chuyên khoa (thời điểm bác sĩ xong người đang khám cộng số người đang chờ nhân thời lượng khám trung bình) và đưa bệnh nhân vào hàng chờ của bác sĩ đó. Mỗi bác sĩ chỉ gọi hàng của mình, trong buổi có lịch trực; chỉ khi bác sĩ nghỉ đột xuất thì hàng chờ mới được chuyển sang bác sĩ khác. Thứ tự khám: đối tượng ưu tiên lên trước; những người còn lại xếp theo giờ hẹn nếu đến sớm, đúng giờ hoặc trễ không quá 5 phút (quản trị viên cấu hình được), trễ hơn thì xếp theo giờ check-in. Nhờ vậy đến sớm không được khám sớm hơn giờ hẹn, còn người đến muộn không chen lên trước người đến đúng giờ. Lịch hẹn quá hạn mà bệnh nhân không đến sẽ tự hủy và không chiếm chỗ trong hàng chờ.
 
 Cách tách này giúp phân biệt người **đã đặt lịch** với người **thực sự có mặt**: người đến muộn hoặc không đến không làm tắc hàng chờ, còn bác sĩ luôn thấy đúng danh sách người đang ở phòng khám.
 
@@ -231,12 +231,12 @@ Kiểm thử tự động tập trung vào các quy tắc nghiệp vụ và nh�
 - 5 người cùng giành 1 suất cuối cùng: chỉ đúng 1 người đặt được.
 - 10 lượt check-in song song; quét trùng một mã QR.
 - Hủy lịch đúng lúc bệnh nhân đang check-in.
-- Phân bác sĩ, gọi số, gọi lại, vắng mặt, chuyển hàng đợi khi bác sĩ nghỉ.
+- Phân bác sĩ dự kiến khám được sớm nhất; bác sĩ chỉ gọi hàng của mình trong buổi có lịch trực; gọi số, gọi lại, vắng mặt, chuyển hàng đợi khi bác sĩ nghỉ.
+- Xếp lượt theo giờ hẹn, trễ không quá 5 phút vẫn giữ chỗ, trễ hơn thì xếp theo giờ check-in.
 - Kỹ thuật viên cận lâm sàng: chỉ thao tác chỉ định của phòng mình, khóa kết quả đã trả, đủ kết quả thì người bệnh tự về hàng đợi; đóng lượt bỏ dở cuối ngày.
 - Màn hình cửa phòng: chỉ hiện số và họ tên rút gọn.
-- Đăng ký khám tại quầy: dùng chung hạn mức và dãy số với lịch đặt trên ứng dụng, phát hiện hồ sơ trùng, không nhận khi buổi còn dưới 30 phút.
 
-Kiểm thử đầu cuối (E2E) bằng Playwright trong thư mục `e2e/`: tự dựng Web API, website, ứng dụng bản web và một CSDL sạch, rồi đi qua giao diện thật của cả ba phần mềm: trọn lượt khám có cận lâm sàng (đặt lịch → check-in → gọi số → kỹ thuật viên trả kết quả → kết luận), phân quyền theo vai trò, vắng mặt hai lần, màn hình cửa phòng, quầy tiếp nhận (chưa rõ khoa, ưu tiên, hủy hộ), đăng ký khám tại quầy cho người không có ứng dụng và không có số điện thoại, chuyển hàng đợi, người bệnh tự hủy lịch.
+Kiểm thử đầu cuối (E2E) bằng Playwright trong thư mục `e2e/`: tự dựng Web API, website, ứng dụng bản web và một CSDL sạch, rồi đi qua giao diện thật của cả ba phần mềm: trọn lượt khám có cận lâm sàng (đặt lịch → check-in → gọi số → kỹ thuật viên trả kết quả → kết luận), phân quyền theo vai trò, vắng mặt hai lần, màn hình cửa phòng, quầy tiếp đón (chưa rõ khoa, ưu tiên, hủy hộ), chuyển hàng đợi, người bệnh tự hủy lịch, giờ hẹn và giờ đến với 5 phút trễ cho phép.
 
 ```bash
 # Web API: cần SQL Server; dùng CSDL khác thì đặt biến TEST_DB
@@ -253,7 +253,7 @@ cd web && npm run lint && npm run build
 cd e2e && npm install && npm test
 ```
 
-Kết quả chạy ngày 04/12/2026: Web API đạt **89/89** ca, ứng dụng bệnh nhân đạt **26/26** ca, kiểm thử đầu cuối đạt **13/13** kịch bản. GitHub Actions chạy lại kiểm thử Web API, ứng dụng và website mỗi khi có commit đẩy lên; bộ E2E hiện chạy trên máy cục bộ, chưa đưa vào CI.
+Kết quả chạy ngày 06/12/2026: Web API đạt **95/95** ca, ứng dụng bệnh nhân đạt **26/26** ca, kiểm thử đầu cuối đạt **14/14** kịch bản. GitHub Actions chạy lại kiểm thử Web API, ứng dụng và website mỗi khi có commit đẩy lên; bộ E2E hiện chạy trên máy cục bộ, chưa đưa vào CI.
 
 ## 12. Triển khai
 
